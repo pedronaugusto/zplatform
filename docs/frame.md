@@ -63,3 +63,34 @@ allocates once per such event.
 The measurement program for the lock counts and times is not kept in the
 repository; it called the C functions directly, with a breakpoint command
 counting `SDL_LockMutex` calls between two marker functions.
+
+## The dynamic API's jump
+
+SDL is built with its dynamic API on (design section 2). Each public
+function is then a stub that loads its entry from SDL's jump table and jumps
+there: on arm64, `adrp`, `ldr` and `br`, three instructions before the
+implementation runs. The implementation keeps SDL's internal name,
+`SDL_GetVersion_REAL` for `SDL_GetVersion`, as an ordinary symbol of the
+static library, so `bench/dynapi.zig` calls both from the same loop: the
+public name, as `zplatform.c` and every wrapper call it, and the
+implementation directly, as a build without the dynamic API would.
+
+On an Apple M3 Max (macOS 27.2.1, Zig 0.17.1, ReleaseFast for the benchmark
+and for SDL), each row the median of shakedown's 31 samples, and the table
+the median of five runs of the program:
+
+| Function | Public name | Implementation | The jump |
+|---|---:|---:|---:|
+| `SDL_GetVersion` (returns a constant) | 1.116 ns | 0.835 ns | 0.28 ns |
+| `SDL_GetTicksNS` (reads the clock) | 11.755 ns | 11.527 ns | 0.23 ns |
+
+The jump costs about a quarter of a nanosecond, roughly one cycle, and
+2% of the cheapest call that does work. `timer.getTicksNs`, the Zig API's
+wrapper, measured 11.731 ns in the same runs: the same as the raw call, as
+section 8 of the design requires.
+
+The loop calls one function from one call site, so the jump's target is
+always predicted: this is its floor. A program whose calls into SDL are
+scattered over many sites can also pay an occasional mispredicted indirect
+branch. To measure again, `zig build bench` runs the program, and
+`zig-out/bench/dynapi` runs it alone.

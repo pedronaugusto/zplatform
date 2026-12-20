@@ -41,9 +41,14 @@
 //! anything else (a function's result, a `usingnamespace`-style merge) as
 //! unresolved rather than guess.
 //!
-//! On success it prints one line, the tally. A `platform` raw verdict counts as
-//! open, not done: those functions are still to be wrapped for the engine's
-//! mobile targets.
+//! It also refuses a header that declares functions and is in no group of
+//! `groups` (docs/design.md section 1's groups).
+//!
+//! On success it prints one line, the tally; with `--readme`, the tally by
+//! group as the README's table, which preflight's snippets check compares
+//! with the README (`zig build coverage-table`). A `platform` raw verdict
+//! counts as open, not done: those functions are still to be wrapped for
+//! the mobile targets.
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -112,6 +117,8 @@ pub const Report = struct {
     exempt: u32 = 0,
     thread: std.EnumArray(harvest.Thread, u32) = .initFill(0),
     assigned: std.EnumArray(Assigned, u32) = .initFill(0),
+    /// The verdicts by the header that declares each function, "" for none.
+    by_header: std.StringArrayHashMapUnmanaged(Verdicts) = .empty,
 
     pub fn printTally(r: Report, w: *Io.Writer) !void {
         try w.print("coverage: {d} names: done {d} (wrapped {d}, raw std {d}, raw superseded {d}), open {d} (of which raw platform {d}), exempt {d}; " ++
@@ -123,6 +130,114 @@ pub const Report = struct {
         });
     }
 };
+
+/// The verdicts of a set of functions.
+pub const Verdicts = struct {
+    names: u32 = 0,
+    wrapped: u32 = 0,
+    raw_std: u32 = 0,
+    raw_superseded: u32 = 0,
+    raw_platform: u32 = 0,
+    open: u32 = 0,
+    exempt: u32 = 0,
+
+    fn count(self: *Verdicts, verdict: Verdict) void {
+        self.names += 1;
+        switch (verdict) {
+            .open => self.open += 1,
+            .wrapped => self.wrapped += 1,
+            .raw => |raw| switch (raw.reason) {
+                .std => self.raw_std += 1,
+                .superseded => self.raw_superseded += 1,
+                .platform => self.raw_platform += 1,
+            },
+            .exempt => self.exempt += 1,
+        }
+    }
+
+    fn add(self: *Verdicts, other: Verdicts) void {
+        self.names += other.names;
+        self.wrapped += other.wrapped;
+        self.raw_std += other.raw_std;
+        self.raw_superseded += other.raw_superseded;
+        self.raw_platform += other.raw_platform;
+        self.open += other.open;
+        self.exempt += other.exempt;
+    }
+};
+
+/// A group of SDL's headers, as `docs/design.md` section 1 orders the work.
+pub const Group = struct { name: []const u8, headers: []const []const u8 };
+
+/// Every header that declares a function, in its group. A header SDL adds
+/// is in none, and the check refuses it until it is placed here.
+pub const groups = [_]Group{
+    .{ .name = "Core", .headers = &.{ "SDL_init.h", "SDL_hints.h", "SDL_properties.h", "SDL_error.h", "SDL_log.h", "SDL_version.h", "SDL_assert.h", "SDL_guid.h", "SDL_platform.h" } },
+    .{ .name = "Video", .headers = &.{ "SDL_video.h", "SDL_messagebox.h" } },
+    .{ .name = "Events and input", .headers = &.{ "SDL_events.h", "SDL_keyboard.h", "SDL_mouse.h", "SDL_touch.h", "SDL_pen.h" } },
+    .{ .name = "Time", .headers = &.{ "SDL_timer.h", "SDL_time.h" } },
+    .{ .name = "2D", .headers = &.{ "SDL_render.h", "SDL_surface.h", "SDL_pixels.h", "SDL_rect.h", "SDL_blendmode.h", "SDL_clipboard.h" } },
+    .{ .name = "Devices", .headers = &.{ "SDL_gamepad.h", "SDL_joystick.h", "SDL_haptic.h", "SDL_sensor.h", "SDL_hidapi.h" } },
+    .{ .name = "Audio and camera", .headers = &.{ "SDL_audio.h", "SDL_camera.h" } },
+    .{ .name = "GPU", .headers = &.{ "SDL_gpu.h", "SDL_vulkan.h", "SDL_metal.h" } },
+    .{ .name = "Files and processes", .headers = &.{ "SDL_iostream.h", "SDL_asyncio.h", "SDL_filesystem.h", "SDL_storage.h", "SDL_dialog.h", "SDL_process.h", "SDL_loadso.h" } },
+    .{ .name = "Threads", .headers = &.{ "SDL_thread.h", "SDL_mutex.h", "SDL_atomic.h", "SDL_cpuinfo.h" } },
+    .{ .name = "System", .headers = &.{ "SDL_tray.h", "SDL_system.h", "SDL_locale.h", "SDL_power.h", "SDL_misc.h", "SDL_main.h" } },
+    .{ .name = "stdinc", .headers = &.{"SDL_stdinc.h"} },
+};
+
+/// The row of the names no header declares.
+const no_header_row = "Declared by no header";
+
+/// `report`'s verdicts by group, in `groups`' order, then the names no
+/// header declares. Fails with `error.UngroupedHeader`, naming the header
+/// in `out`, for a header no group lists.
+pub fn byGroup(report: Report, out: *Io.Writer) !struct { [groups.len]Verdicts, Verdicts } {
+    var rows: [groups.len]Verdicts = @splat(.{});
+    var none: Verdicts = .{};
+    var ungrouped = false;
+    var it = report.by_header.iterator();
+    next: while (it.next()) |kv| {
+        if (kv.key_ptr.len == 0) {
+            none.add(kv.value_ptr.*);
+            continue;
+        }
+        for (groups, &rows) |group, *row| for (group.headers) |header| {
+            if (std.mem.eql(u8, header, kv.key_ptr.*)) {
+                row.add(kv.value_ptr.*);
+                continue :next;
+            }
+        };
+        try out.print("coverage: {s} declares functions and is in no group of ci/coverage.zig's `groups`\n", .{kv.key_ptr.*});
+        ungrouped = true;
+    }
+    if (ungrouped) return error.UngroupedHeader;
+    return .{ rows, none };
+}
+
+/// The tally by group as the README shows it: a Markdown table, a row per
+/// group with its functions' verdicts, and the totals.
+pub fn printTable(report: Report, out: *Io.Writer, problems: *Io.Writer) !void {
+    const rows, const none = try byGroup(report, problems);
+    try out.writeAll("| Group | Functions | Wrapped | Raw: std | Raw: superseded | Open | Exempt |\n");
+    try out.writeAll("|---|---:|---:|---:|---:|---:|---:|\n");
+    var total: Verdicts = .{};
+    for (groups, rows) |group, row| {
+        try printRow(out, group.name, row);
+        total.add(row);
+    }
+    if (none.names != 0) try printRow(out, no_header_row, none);
+    total.add(none);
+    try out.print("| **Total** | **{d}** | **{d}** | **{d}** | **{d}** | **{d}** | **{d}** |\n", .{
+        total.names, total.wrapped, total.raw_std, total.raw_superseded, total.open + total.raw_platform, total.exempt,
+    });
+}
+
+fn printRow(out: *Io.Writer, name: []const u8, row: Verdicts) !void {
+    try out.print("| {s} | {d} | {d} | {d} | {d} | {d} | {d} |\n", .{
+        name, row.names, row.wrapped, row.raw_std, row.raw_superseded, row.open + row.raw_platform, row.exempt,
+    });
+}
 
 /// One source file of the API layer, by its path from the repository root.
 pub const Source = struct { path: []const u8, text: [:0]const u8 };
@@ -478,6 +593,9 @@ const Context = struct {
         const r = ctx.report;
         r.names += 1;
         const verdict = e.verdict orelse return ctx.problemAt(e.line, e.name, "no .verdict", .{});
+        const by_header = try r.by_header.getOrPut(ctx.a, f.header orelse "");
+        if (!by_header.found_existing) by_header.value_ptr.* = .{};
+        by_header.value_ptr.count(verdict);
         switch (verdict) {
             .open => r.open += 1,
             .wrapped => r.wrapped += 1,
@@ -855,12 +973,14 @@ fn zonField(zoir: *const Zoir, node: Zoir.Node.Index, name: []const u8) ?Zoir.No
 pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
     const io = init.io;
-    const args = try init.minimal.args.toSlice(a);
+    const all_args = try init.minimal.args.toSlice(a);
     var err_buffer: [4096]u8 = undefined;
     var stderr = Io.File.stderr().writerStreaming(io, &err_buffer);
     const err = &stderr.interface;
+    const readme = all_args.len > 1 and std.mem.eql(u8, all_args[1], "--readme");
+    const args = if (readme) all_args[1..] else all_args;
     if (args.len > 2) {
-        try err.writeAll("usage: coverage [sdl tree]   (run from the repository root)\n");
+        try err.writeAll("usage: coverage [--readme] [sdl tree]   (run from the repository root)\n");
         try err.flush();
         std.process.exit(2);
     }
@@ -880,10 +1000,27 @@ pub fn main(init: std.process.Init) !void {
         try err.flush();
         std.process.exit(1);
     }
-    try err.flush();
-    var out_buffer: [512]u8 = undefined;
+    var out_buffer: [4096]u8 = undefined;
     var stdout = Io.File.stdout().writerStreaming(io, &out_buffer);
-    try report.printTally(&stdout.interface);
+    if (readme) printTable(report, &stdout.interface, err) catch |e| switch (e) {
+        error.UngroupedHeader => {
+            try err.flush();
+            std.process.exit(1);
+        },
+        else => return e,
+    } else {
+        // The groups must hold every header in this mode as well, so that a
+        // header SDL adds fails the check, not only the README's table.
+        _ = byGroup(report, err) catch |e| switch (e) {
+            error.UngroupedHeader => {
+                try err.flush();
+                std.process.exit(1);
+            },
+            else => return e,
+        };
+        try report.printTally(&stdout.interface);
+    }
+    try err.flush();
     try stdout.interface.flush();
 }
 
@@ -1214,4 +1351,40 @@ test "an import is found relative to the importing file" {
     try std.testing.expectEqualStrings("src/video/window.zig", try joinRelative(a, "src/video.zig", "video/window.zig"));
     try std.testing.expectEqualStrings("src/surface.zig", try joinRelative(a, "src/video/window.zig", "../surface.zig"));
     try std.testing.expectEqualStrings("src/x.zig", try joinRelative(a, "src/zplatform.zig", "./x.zig"));
+}
+
+test "the README's table counts each header in its group, and refuses a header in no group" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var report: Report = .{};
+    try report.by_header.put(a, "SDL_video.h", .{ .names = 3, .wrapped = 2, .open = 1 });
+    try report.by_header.put(a, "SDL_messagebox.h", .{ .names = 1, .raw_superseded = 1 });
+    try report.by_header.put(a, "SDL_system.h", .{ .names = 2, .raw_platform = 1, .open = 1 });
+    try report.by_header.put(a, "", .{ .names = 1, .exempt = 1 });
+    var table: Io.Writer.Allocating = .init(a);
+    var problems: Io.Writer.Allocating = .init(a);
+    try printTable(report, &table.writer, &problems.writer);
+    const text = table.written();
+    try std.testing.expect(std.mem.find(u8, text, "| Video | 4 | 2 | 0 | 1 | 1 | 0 |\n") != null);
+    // A platform verdict is open, as in the tally.
+    try std.testing.expect(std.mem.find(u8, text, "| System | 2 | 0 | 0 | 0 | 2 | 0 |\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "| " ++ no_header_row ++ " | 1 | 0 | 0 | 0 | 0 | 1 |\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "| **Total** | **7** | **2** | **0** | **1** | **3** | **1** |\n") != null);
+    try std.testing.expectEqualStrings("", problems.written());
+
+    try report.by_header.put(a, "SDL_new.h", .{ .names = 1, .open = 1 });
+    try std.testing.expectError(error.UngroupedHeader, printTable(report, &table.writer, &problems.writer));
+    try std.testing.expect(std.mem.find(u8, problems.written(), "SDL_new.h declares functions and is in no group") != null);
+}
+
+test "a ledger's verdicts are counted by the header that declares each function" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const report, _ = try run(arena.allocator(), good_ledger);
+    const a_h = report.by_header.get("SDL_a.h").?;
+    try std.testing.expectEqual(2, a_h.names);
+    try std.testing.expectEqual(1, a_h.wrapped);
+    try std.testing.expectEqual(1, a_h.raw_platform);
+    try std.testing.expectEqual(1, report.by_header.get("").?.exempt);
 }

@@ -85,6 +85,58 @@ pub fn dev(b: *std.Build, tools: type) void {
         } else test_step.dependOn(&thread_death.step);
     }
 
+    // The caller-buffer contracts' death tests: a short buffer, a
+    // rectangle outside its surface or texture, a vertex attribute short of
+    // the vertices drawn (src/testing/buffer_death.zig). Those checks are
+    // aegis invariants, on in every build, so each case must stop its child
+    // in all three modes, each over zplatform built in that mode.
+    for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| {
+        const buffer_death = b.addExecutable(.{
+            .name = b.fmt("buffer-death-{t}", .{mode}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path("src/testing/buffer_death.zig"),
+                .target = target,
+                .optimize = mode,
+                .imports = &.{.{ .name = "zplatform", .module = zplatformModule(p, package, target, mode) }},
+            }),
+        });
+        if (canRun(b, target.result)) {
+            const run = b.addRunArtifact(buffer_death);
+            run.expectExitCode(0);
+            test_step.dependOn(&run.step);
+        } else test_step.dependOn(&buffer_death.step);
+    }
+
+    //=====================================================================
+    // The examples: the README's code, each block a region of one of them
+    // (preflight's snippets check holds the two the same). Each runs on
+    // SDL's dummy video and audio drivers and the software renderer, and
+    // exits on its own; where the host cannot run the target, it is
+    // compiled.
+    //=====================================================================
+
+    const examples_step = b.step("examples", "Build the README's examples and run them on the dummy drivers");
+    for (examples) |name| {
+        const example = b.addExecutable(.{
+            .name = b.fmt("example-{s}", .{name}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("examples/{s}.zig", .{name})),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
+            }),
+        });
+        if (canRun(b, target.result)) {
+            const run = b.addRunArtifact(example);
+            run.setEnvironmentVariable("SDL_VIDEO_DRIVER", "dummy");
+            run.setEnvironmentVariable("SDL_AUDIO_DRIVER", "dummy");
+            run.setEnvironmentVariable("SDL_RENDER_DRIVER", "software");
+            run.expectExitCode(0);
+            examples_step.dependOn(&run.step);
+        } else examples_step.dependOn(&example.step);
+    }
+    test_step.dependOn(examples_step);
+
     //=====================================================================
     // The ABI check: run for the target, and where the target is the
     // host's own system, compiled for every other family target this host
@@ -100,6 +152,32 @@ pub fn dev(b: *std.Build, tools: type) void {
         addAbi(b, p, sdl, abi_step, other, optimize);
     };
     test_step.dependOn(abi_step);
+
+    // The ABI check's proof: each kind of drift it must refuse, made in a
+    // scratch copy of the sources, refused with the declaration's name
+    // (ci/abi_drift.zig). It builds the check once per mutation, so it is a
+    // step of its own, which the nightly tier runs, and runs on the host.
+    const drift_program = b.addExecutable(.{
+        .name = "abi-drift",
+        .root_module = b.createModule(.{
+            .root_source_file = p.path("ci/abi_drift.zig"),
+            .target = b.graph.host,
+            .optimize = .debug,
+        }),
+    });
+    const drift_inputs = abi.inputs(b, p, sdl, b.graph.host, optimize);
+    const drift = b.addRunArtifact(drift_program);
+    drift.addArg(b.graph.zig_exe);
+    drift.addDirectoryArg2(p.path("."), .{});
+    drift.addDirectoryArg2(sdl.path("."), .{});
+    drift.addFileArg(drift_inputs.header);
+    drift.addFileArg(drift_inputs.lists);
+    drift.addFileArg(p.dependency("aegis", .{ .target = b.graph.host, .optimize = optimize }).module("aegis").root_source_file.?);
+    drift.setCwd(b.tmpPath());
+    drift.has_side_effects = true;
+    drift.expectExitCode(0);
+    b.step("abi-drift", "Prove the ABI check refuses each kind of drift: one build of the check per mutation, on the host").dependOn(&drift.step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "abi-drift-tests", .root_module = drift_program.root_module })).step);
 
     //=====================================================================
     // The C smoke test: a C program over SDL's own API, against a second
@@ -178,16 +256,57 @@ pub fn dev(b: *std.Build, tools: type) void {
         .root_source_file = p.path("tools/harvest.zig"),
         .target = b.graph.host,
     }));
+    // The tally by group, as the README's table: preflight's snippets check
+    // runs this step and compares its output with the README's block.
+    const coverage_table = b.addRunArtifact(coverage);
+    coverage_table.addArg("--readme");
+    coverage_table.setCwd(p.path("."));
+    b.step("coverage-table", "Print the coverage tally by group, the README's table").dependOn(&coverage_table.step);
     // Every test begins with the test setup, so that none reaches SDL before
     // the memory seam and the headless drivers are in place.
     _ = preflight.addCheck(b, p, "check-test-setup", "ci/test_setup.zig");
     // No fuzz targets yet: the parsers' targets (BMP, PNG, WAV, gamepad
     // mappings) come with the API that takes their input.
-    preflight.addCi(b, p, .{ .tests = test_step, .hardened = .{ .fuzz_step = null } });
+    // The benchmarks: the dynamic API's jump against SDL's implementation
+    // called directly (docs/frame.md), over the package as a consumer gets it.
+    preflight.addCi(b, p, .{
+        .tests = test_step,
+        .hardened = .{ .fuzz_step = null },
+        .bench = .{
+            .programs = &.{.{ .name = "dynapi", .source = "bench/dynapi.zig" }},
+            .imports = preflight.Bench.importsFrom(benchImports),
+            .target = target,
+            .optimize = optimize,
+        },
+    });
     // The build a consumer gets: the module and the library, fetching
-    // nothing, calling SDL through zplatform.c.
+    // nothing, a window, a frame and an event on the dummy driver
+    // (ci/consumer.zig).
     preflight.addConsumerCheck(b, p, .{ .package = "zplatform", .program = p.path("ci/consumer.zig") });
+    // preflight builds the consumer and stops there; the check also runs what
+    // it built. The consumer's build is native, so the host always runs it.
+    // Its project is preflight's, under the package's cache, and installs to
+    // its own zig-out.
+    if (b.top_level_steps.get("check-consumer")) |check| {
+        const run = std.Build.Step.Run.create(b, "run consumer");
+        run.addFileArg(p.path(b.fmt(".zig-cache/preflight-consumer/zig-out/bin/consumer{s}", .{b.graph.host.result.exeFileExt()})));
+        run.expectExitCode(0);
+        run.has_side_effects = true;
+        const built = check.step.dependencies.items;
+        for (built) |step| run.step.dependOn(step);
+        check.step.dependOn(&run.step);
+    }
 }
+
+/// What a benchmark imports in `optimize`: module `zplatform` as a consumer
+/// gets it, over SDL built in the same mode.
+fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
+    const package = b.dependency("zplatform", .{ .target = target, .optimize = optimize });
+    return b.allocator.dupe(std.Build.Module.Import, &.{.{ .name = "zplatform", .module = package.module("zplatform") }}) catch @panic("OOM");
+}
+
+/// The examples under examples/, by file name.
+const examples = [_][]const u8{ "window", "text_input", "properties", "raw", "memory" };
 
 /// Module `zplatform` as build() makes it, in `mode`, over the gate's SDL
 /// library.

@@ -1,6 +1,6 @@
 .{
     .name = .zplatform,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .fingerprint = 0xdff45247590e470e,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
@@ -218,6 +218,7 @@
         "build",
         "src",
         "LICENSE",
+        "README.md",
         "CHANGELOG.md",
     },
     .dev_dependencies = .{

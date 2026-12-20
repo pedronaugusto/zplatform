@@ -98,8 +98,12 @@ configuration per target and offers no `-D` options.
     and Steam can ship SDL fixes into old binaries.
   - Every function is reachable through the jump table, so the linker strips
     none of them.
-  - Each call through SDL's public name costs one indirect jump. `bench/`
-    measures that jump and `docs/frame.md` states the number.
+  - Each call through SDL's public name costs one indirect jump.
+    `bench/dynapi.zig` measures it against SDL's implementation called
+    directly (`SDL_GetVersion_REAL`, which the static library keeps as an
+    ordinary symbol): about a quarter of a nanosecond a call on an Apple M3
+    Max, when the jump is predicted. `docs/frame.md` has the numbers and
+    the method.
 
 The targets are the ones the family builds: Linux x86_64 and aarch64 (glibc;
 musl too, see below), macOS aarch64 and x86_64, and Windows x86_64 and aarch64
@@ -146,48 +150,57 @@ XInput, WASAPI, HID, setupapi; any missing header is listed in `UPSTREAM.md`
 once found). MSVC builds use the Windows SDK, so they build on a Windows host,
 as zjolt's do.
 
-**musl** builds only if SDL's Linux build works without glibc-only symbols.
-That is unproven. Step 0 (section 13) decides it at the first build: musl is either
-in the matrix or refused by name.
+**musl** builds, for x86_64 and aarch64, with the same drivers and a few
+`SDL_build_config.h` keys of its own (`build/linux.zig`). CI's release tier
+compiles both targets in its cross job, and the nightly tier runs the whole
+suite on each, Debug, on the Linux runners. Zig links a musl program
+statically, and a static musl program cannot `dlopen`, so it runs only the
+drivers that need no system library: offscreen and dummy video, dummy and
+disk audio, the software renderer. No window system or audio server is
+reachable from it; a musl build is for headless programs and tests.
 
 ## 3. Module layout
 
 There is one module, `zplatform`, because the family uses one module per
-package. Its layout follows the Zig sheet:
+package. Its layout follows the Zig sheet. These are the files of 0.1.0;
+each later group (section 13) adds its subsystems' files to `src/` the same
+way:
 
 ```
-build.zig  build.zig.zon  README.md  CHANGELOG.md  LICENSE  UPSTREAM.md
-docs/       design.md (this), abi.md, threading.md, frame.md, coverage.md, testing.md
-linux/      configured/ (section 2)
+build.zig  build.zig.zon  README.md  CHANGELOG.md  LICENSE  UPSTREAM.md  BINDING.md  glint.json
+docs/       design.md (this), frame.md, threading.md, coverage.md, testing.md
+build/      sdl.zig (SDL's sources and configuration per OS), linux.zig and
+            linux/ (the Linux system headers and their generators, section 2),
+            abi.zig (the ABI check's build)
 src/
   zplatform.zig   the root: re-exports each subsystem namespace, and not the
                   binding's machinery (thread_class, callback, mirror, ownership)
   c.zig  c/       the raw layer: one file per SDL header (c/video.zig, c/gpu.zig ...)
   error.zig       Error, lastError
   memory.zig      the allocator seam (section 9)
-  thread_class.zig  the main-thread assertion and the per-function class table
+  thread_class.zig  the main-thread assertion and the owner of a thread-bound object
   callback.zig    comptime thunk builders (section 7)
   mirror.zig      pointer casts between an API handle or mirror and its Raw
+  ownership.zig   Owned, OwnedString and the slices SDL hands out
   format.zig      Zig formatting for SDL's printf-style functions (section 4)
-  init.zig hints.zig properties.zig log.zig version.zig assert.zig
+  init.zig hints.zig properties.zig log.zig version.zig assert.zig guid.zig platform.zig
   video.zig video/    Window, Display, GL and EGL glue
-  events.zig keyboard.zig mouse.zig touch.zig pen.zig
+  message_box.zig
+  events.zig events/  Event and its payloads, event types, device IDs
+  keyboard.zig keyboard/  mouse.zig touch.zig pen.zig
   render.zig render/  Renderer and Texture, the GPU render state, buffer bounds
-  surface.zig pixels.zig rect.zig clipboard.zig
+  surface.zig pixels.zig rect.zig blend_mode.zig clipboard.zig
   timer.zig time.zig
-  gamepad.zig joystick.zig haptic.zig sensor.zig hid.zig
-  audio.zig camera.zig
-  gpu.zig gpu/        Device, CommandBuffer, the passes, resources
-  vulkan.zig metal.zig
-  io.zig async_io.zig filesystem.zig storage.zig dialog.zig process.zig shared_object.zig
-  thread.zig sync.zig atomic.zig cpu.zig
-  tray.zig system.zig locale.zig power.zig misc.zig message_box.zig app.zig
-  stdinc.zig
+  app.zig         SDL's main callbacks and platform entry (section 7)
   tests.zig       the test entry
-  testing/        package-wide suites: abi, coverage, sweeps, headless fixtures
-tools/          Zig programs: the header harvester behind section 1 and the ledgers
-ci/             preflight.json, workflow.json, layers.zig, consumer.zig, coverage.zig, threading.zig
-tests/consumer/ a downstream build through b.dependency
+  testing/        package-wide suites and support: the ABI check, the headless
+                  setup, the allocation check, the death tests
+tools/          harvest.zig: the header harvester behind section 1 and the ledger
+ci/             preflight.json, workflow.json, layers.zig, ledger.zon, coverage.zig,
+                test_setup.zig, consumer.zig, abi_drift.zig
+tests/          smoke.c (the C smoke test), linux/ (the configured headers'
+                upstream captures and their provenance)
+bench/          dynapi.zig: the dynamic API's jump (section 2)
 examples/       the README's code, compiled and run
 ```
 
@@ -337,11 +350,13 @@ Rules:
 
 ## 6. Threading: stated and enforced
 
-Every function gets exactly one class, recorded in `src/thread_class.zig`.
-The harvester (`tools/`) generates that table from SDL's `\threadsafety`
-lines. `ci/threading.zig` regenerates it and fails on any difference, so an
-SDL upgrade that changes a function's rule fails the build until the new
-rule is reviewed.
+Every function gets exactly one class, recorded in `ci/ledger.zon` beside
+its coverage verdict. The harvester (`tools/harvest.zig`) reads it from
+SDL's `\threadsafety` lines. `ci/coverage.zig` harvests the pinned headers
+again on every run and refuses an entry whose class or rule differs, so an
+SDL upgrade that changes a function's rule fails the check until the new
+rule is reviewed. `docs/threading.md` describes the classes and how each is
+enforced; the ledger is the table.
 
 | Class | Count | Rule | How the wrapper enforces it |
 |---|---:|---|---|
@@ -375,11 +390,11 @@ is `object`-shaped, so `render.GpuRenderState` carries a
 `Renderer.setGpuRenderState`. None of the ledger's `object` entries is in
 `SDL_render.h`.
 
-`docs/threading.md` will list each subsystem's rules and every thread SDL
-creates on its own: the audio device threads, the timer thread, HIDAPI and
-joystick threads, the camera threads and the process I/O threads. The
-family rule is "no hidden threads". SDL has them by design, and the README
-says so, just as zjolt says Jolt's allocator is process-wide.
+`docs/threading.md` lists every thread SDL creates on its own: the audio
+device threads, the timer thread, HIDAPI and joystick threads, the camera
+threads, the asynchronous I/O workers and the dialog threads. The family
+rule is "no hidden threads". SDL has them by design, and the README says
+so, just as zjolt says Jolt's allocator is process-wide.
 
 ## 7. Callbacks
 
@@ -485,7 +500,7 @@ and `quit(*App, Outcome)`.
 
 ## 8. Frame-time behaviour
 
-The engine's bar: no allocations and no hidden locks on per-frame paths.
+A game engine's bar: no allocations and no hidden locks on per-frame paths.
 zplatform cannot remove SDL's locks, but it can add none of its own, use the
 path with the fewest locks, and measure the rest and write it down.
 
@@ -498,9 +513,8 @@ path with the fewest locks, and measure the rest and write it down.
 - In ReleaseFast nothing else is left: the thread checks are compiled out
   and no wrapper allocates.
 
-`bench/` will measure it: each hot path called through the Zig API and
-straight through `zplatform.c`, interleaved, with the difference reported
-as a number. Section 10 lists it.
+`bench/dynapi.zig` measures it for the clock: `timer.getTicksNs` against
+its raw call, in the same runs, takes the same time (`docs/frame.md`).
 
 **The per-frame paths, with napkin math and the plan to measure them:**
 
@@ -591,10 +605,10 @@ as a number. Section 10 lists it.
   again into a 256-byte stack buffer and allocates for a longer one.
 
 **Footprint per subsystem.** Hull measured 240 MB of footprint before its
-first picture. `bench/footprint` will initialise each subsystem alone and
-then in combination, recording resident and footprint memory on each OS. The
-result lists what each subsystem costs, and which hint, if any, reduces it.
-The numbers go to trials, the decisions to the book.
+first picture. Not measured yet: step 6 (section 13) adds a benchmark that
+initialises each subsystem alone and then in combination, recording
+resident and footprint memory on each OS, and lists what each subsystem
+costs and which hint, if any, reduces it.
 
 ## 9. Memory
 
@@ -706,9 +720,16 @@ compares every declaration by name:
   names and 290 property names, compared string for string.
 
 A declaration the walk cannot classify is a compile error.
-`ci/abi_drift.zig` mutates the raw layer the zjolt ways (swap two fields,
-drop a parameter, widen one, renumber an enumerator, and so on) and asserts
-each mutation is refused. Translate-c's `[*c]` residue (a pointer's pointee
+`ci/abi_drift.zig` proves the walk refuses what it promises to. In a
+scratch copy of the sources it makes one edit of one raw file at a time (a
+field's type changed in signedness alone, a field dropped, a constant's
+value, a parameter's type, a return type, a function dropped, an
+enumerator's value, a `va_list` declared as C's own `[*c]u8`, a macro's
+body off by one), builds and runs the check for each, and counts a
+mutation refused only when the check fails with a line that names the
+declaration. The unmutated check must pass first, or no refusal would
+prove anything. It builds the check once per mutation, so it is a step of
+its own (`zig build abi-drift`), run by the nightly tier. Translate-c's `[*c]` residue (a pointer's pointee
 type is compared only by size) is covered the zjolt way, by a C smoke test
 that drives the same scenarios through SDL's header.
 
@@ -750,8 +771,11 @@ Every `STD` and `SUPERSEDED` verdict names its replacement in a structured
 - `PLATFORM` names no replacement and has no `.by`.
 
 The prose stays, for the reason; `.by` is what the check holds to the
-source. The README shows the tally, and a check recomputes every number the
-README states.
+source. The README shows the tally, which is the check's own output
+(`zig build coverage-table`): preflight's snippets check runs it and
+refuses a README whose copy differs. The README's prose states no count of
+the ledger's, so no number there can drift from it. `docs/coverage.md`
+describes the verdicts and the check.
 
 **Thread classes.** Section 6. A second lexical check, in
 `ci/coverage.zig`, verifies that each wrapper of a main-class function
@@ -779,12 +803,15 @@ allows:
   README says so.
 
 The memory seam can be installed only while SDL holds no blocks, which is
-once per process, so the test binary installs one fault-injecting wrapper at
-start and each test sets its failure schedule. An allocation failure inside
-SDL must reach the wrapper as `error.SdlFailed` and never as a crash. Fuzz targets cover each SDL parser a caller can feed
-untrusted bytes: BMP (`SDL_LoadBMP_IO`), PNG (`SDL_LoadPNG_IO`), WAV
-(`SDL_LoadWAV_IO`) and gamepad mapping strings. Crashes found there go in
-`UPSTREAM.md`.
+once per process, so the test binary installs it at start over a
+thread-safe allocator, and the allocation tests read its counts. It counts
+and does not fail: a fault-injecting schedule, under which an allocation
+failure inside SDL must reach the wrapper as `error.SdlFailed` and never
+as a crash, is not built yet. Each SDL parser a caller can feed untrusted
+bytes gets a fuzz target with the API that takes its input: BMP
+(`SDL_LoadBMP_IO`), PNG (`SDL_LoadPNG_IO`), WAV (`SDL_LoadWAV_IO`) and
+gamepad mapping strings. None exists in 0.1.0. Crashes found there go in
+`UPSTREAM.md`. `docs/testing.md` says how the tests run.
 
 **Test setup comes first.** Every test reaches SDL through a process
 whose memory seam must be installed before SDL's first allocation, and
@@ -797,18 +824,29 @@ extra checks) reads the tokens and refuses any other first statement,
 naming the test; a helper that calls `setUp` itself does not count, since
 the check cannot see into it.
 
-**The consumer test** builds through `b.dependency` and runs a window, a
-frame and an event round-trip on the dummy driver. The README's examples are
+**The consumer test** is preflight's consumer check over `ci/consumer.zig`:
+a project that depends on zplatform through `b.dependency`, built with
+nothing fetched, which the check then runs. It opens a window on the dummy
+driver, draws a frame with the software renderer and reads it back, pushes
+an event of its own and polls it, and exits 0. The README's examples are
 quoted from files that are compiled and run.
 
 **CI** is preflight's generated caller, in the family's tiers:
 
-- landing: native Linux, macOS and Windows tests, plus every declared target
-  compiled (macOS targets on the macOS job);
-- release and nightly: the optimise modes, the MSVC ABI, the regeneration of
-  the configured headers, and the ABI-drift mutations.
+- landing: the source checks (coverage, test setup and the consumer check
+  among them), the README's snippets, and the Debug suite on native Linux,
+  macOS and Windows; the macOS job also compiles the other macOS
+  architecture, and the configured headers are compared on every host;
+- release: the ReleaseSafe suite on every host and ReleaseFast on Linux,
+  the hardened run, and the cross job, which compiles every target of
+  `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl,
+  and Windows x86_64 and aarch64 (gnu), linked against the Windows SDK on
+  the Windows runner;
+- nightly: the ARM runners' suites, the Debug suite of each musl target on
+  its Linux runner, ThreadSanitizer, and the ABI-drift mutations.
 
-The caps are preflight's.
+`x86_64-windows-msvc` needs a Windows host with the Windows SDK and is not in
+CI yet. The caps are preflight's.
 
 ## 12. The family rows zplatform uses
 
@@ -819,7 +857,7 @@ The caps are preflight's.
 | glint | lint, with the aegis pack gated |
 | gantry | `ci/layers.zig`: raw layer < seams (error, memory, thread_class, callback) < subsystems < root |
 | aegis | `int.cast` at every `usize`→`int` narrowing; `units` for SDL's clock, wall time and timer intervals; `MustUse` for command buffers and mappings; `assert.invariant` where a path must not run; `input.Untrusted` at the four parsers that fuzz targets cover |
-| shakedown | failing allocators, fuzz targets |
+| shakedown | the benchmark harness (`bench/`); failing allocators and fuzz targets, once built (section 11) |
 | retrofit | only if SDL ever needs a patch |
 
 Not used: airlock, since zplatform publishes no files (SDL's own
@@ -832,10 +870,10 @@ Each step is bound, wrapped, tested and counted before the next one starts.
 
 0. **Foundation.**
    - The repo with the generated CI caller.
-   - `build.zig` compiling SDL for all six targets, with the Linux header
+   - `build.zig` compiling SDL for every target, with the Linux header
      dependencies and the wayland-scanner step.
-   - The harvester, the coverage ledger, the thread-class table, the ABI
-     check with its drift mutations, the memory seam, `error.zig` and
+   - The harvester, the coverage ledger with each function's thread class,
+     the ABI check with its drift mutations, the memory seam, `error.zig` and
      `callback.zig`.
    - Every one of the 1,269 functions declared raw in `src/c/` from the
      start, so coverage is a count of wrapped functions and never of missing

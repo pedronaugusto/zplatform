@@ -2,8 +2,13 @@
   "targets": [
     "x86_64-linux-gnu",
     "aarch64-linux-gnu",
+    "x86_64-linux-musl",
+    "aarch64-linux-musl",
     "x86_64-windows-gnu",
     "aarch64-windows-gnu"
+  ],
+  "jobs": [
+    {"name": "ABI drift", "step": "abi-drift", "tiers": ["nightly"]}
   ],
   "hardened": true,
   "fuzz_minutes": 0,

@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Added
 
 - SDL 3.4.22 built from source for Linux (x86_64 and aarch64), macOS (aarch64
@@ -90,6 +92,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zig build check-test-setup`, run as one of preflight's extra checks:
   every test begins with `try headless.setUp();` or
   `try headless.requireSeam();`.
+- The README, whose Zig blocks are regions of the programs in `examples/`
+  (a window with its renderer and event loop, text input with an input
+  method, properties, the raw layer, the memory seam), each built and run on
+  SDL's dummy drivers; preflight's snippets check holds the two the same.
+- `zig build coverage-table` prints the coverage tally by group of headers,
+  the README's table, which the snippets check compares; the coverage check
+  refuses a header that declares functions and is in no group.
+- Death tests of the caller-buffer contracts (`surface.Surface.createFrom`,
+  `surface.convertPixels`, the unchecked blits, `Texture.update` and
+  `updateYuv`, `Texture.lock`, `renderGeometryRaw`): each stops the process
+  with its message in Debug, ReleaseSafe and ReleaseFast, and a call at its
+  bound runs through.
+- `zig build bench`: `bench/dynapi.zig` measures what SDL's dynamic API
+  costs a call, its public name against its implementation called
+  directly; `docs/frame.md` states the result.
+- `zig build abi-drift` (`ci/abi_drift.zig`), run nightly: nine kinds of
+  drift, each made in a scratch copy of one raw file, must each be refused
+  by the ABI check with a message naming the declaration.
+- The consumer check runs the consumer it builds: a window on the dummy
+  driver, a frame drawn with the software renderer and read back, and an
+  event pushed and polled.
+- CI compiles `x86_64-linux-musl` and `aarch64-linux-musl` in the release
+  tier and runs the test suite on both in the nightly tier.
+- `docs/threading.md`, `docs/coverage.md` and `docs/testing.md`.
 
 ### Changed
 
@@ -102,3 +128,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 - `Owned` of a slice of pointers (`Owned([]const *T)`) did not compile:
   its `deinit` passed SDL_free a pointer to pointers.
+
+[Unreleased]: https://github.com/pedronaugusto/zplatform/commits/main

@@ -1,6 +1,8 @@
 # Upstream
 
-Draft.
+What zplatform takes from upstream, at which revision, and how SDL behaves
+where it surprises: the pin, the Linux headers' pins, and each SDL behaviour
+the package works around or documents.
 
 ## Pin
 

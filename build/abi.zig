@@ -6,32 +6,27 @@
 //! compiled by C against the same headers.
 const std = @import("std");
 
-/// The test artifact of the ABI check for `target`, made in `b` from the
-/// sources of `package`. Every comparison is made at compile time, so
-/// compiling it for a target checks that target's layout.
-pub fn addCheck(
+/// What the ABI check compiles against for `target`, beside the package's
+/// own sources: SDL's header as translate-c reads it, and the lists
+/// `abi_lists.zig` takes from it.
+pub const Inputs = struct {
+    /// `sdl_h`: the shim's translation, SDL's headers with the wrappers'
+    /// prototypes.
+    header: std.Build.LazyPath,
+    /// `sdl_lists`: the functions each header exports, and the names
+    /// translate-c could not render.
+    lists: std.Build.LazyPath,
+};
+
+/// The translated header and its lists for `target`, made in `b` from the
+/// sources of `package` and the pinned `sdl`.
+pub fn inputs(
     b: *std.Build,
     package: *std.Build,
     sdl: *std.Build.Dependency,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
-) *std.Build.Step.Compile {
-    // The two modules that declare externs, the API's and SDL's translated
-    // header, are stripped: the check is made at compile time, and their debug
-    // info would make every extern it inspects a symbol the link must find.
-    // The check's own module keeps its debug info, which glint's lint reads.
-    // The API, rooted at `src/zplatform.zig`, holds the raw layer as `c`: the
-    // check reaches both through it, since one file cannot be in two modules.
-    const api = b.createModule(.{
-        .root_source_file = package.path("src/zplatform.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = true,
-        .imports = &.{
-            .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-        },
-    });
-
+) Inputs {
     // SDL's headers as translate-c reads them, through the shim, which
     // includes `SDL3/SDL.h`, `SDL3/SDL_vulkan.h` and `SDL3/SDL_main.h`
     // (without the last two their functions and types would have no C twin on
@@ -62,10 +57,38 @@ pub fn addCheck(
     list.addFileArg(header.getOutput());
     list.addDirectoryArg2(sdl.path("include/SDL3"), .{});
     list.addFileArg(shim);
-    const lists = list.addOutputFileArg2("sdl_lists.zig", .{});
+    return .{ .header = header.getOutput(), .lists = list.addOutputFileArg2("sdl_lists.zig", .{}) };
+}
 
-    const header_module = header.createModule();
-    header_module.strip = true;
+/// The test artifact of the ABI check for `target`, made in `b` from the
+/// sources of `package`. Every comparison is made at compile time, so
+/// compiling it for a target checks that target's layout.
+pub fn addCheck(
+    b: *std.Build,
+    package: *std.Build,
+    sdl: *std.Build.Dependency,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+) *std.Build.Step.Compile {
+    // The two modules that declare externs, the API's and SDL's translated
+    // header, are stripped: the check is made at compile time, and their debug
+    // info would make every extern it inspects a symbol the link must find.
+    // The check's own module keeps its debug info, which glint's lint reads.
+    // The API, rooted at `src/zplatform.zig`, holds the raw layer as `c`: the
+    // check reaches both through it, since one file cannot be in two modules.
+    const api = b.createModule(.{
+        .root_source_file = package.path("src/zplatform.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = true,
+        .imports = &.{
+            .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+        },
+    });
+    const shim = package.path("src/testing/abi_macros.c");
+    const read = inputs(b, package, sdl, target, optimize);
+
+    const header_module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true });
 
     const check = b.addTest(.{
         .name = "abi",
@@ -77,7 +100,7 @@ pub fn addCheck(
             .imports = &.{
                 .{ .name = "zplatform", .module = api },
                 .{ .name = "sdl_h", .module = header_module },
-                .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = lists }) },
+                .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
             },
         }),
     });

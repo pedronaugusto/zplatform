@@ -11,6 +11,14 @@
     ["zig", "build", "check-coverage"],
     ["zig", "build", "check-test-setup"]
   ],
+  "docs": {
+    "zig build docs -- window": {"source": "examples/window.zig", "region": "window", "imports": ["zplatform"]},
+    "zig build docs -- text_input": {"source": "examples/text_input.zig", "region": "text_input", "imports": ["zplatform"]},
+    "zig build docs -- properties": {"source": "examples/properties.zig", "region": "properties", "imports": ["zplatform"]},
+    "zig build docs -- raw": {"source": "examples/raw.zig", "region": "raw", "imports": ["zplatform"]},
+    "zig build docs -- memory": {"source": "examples/memory.zig", "region": "memory", "imports": ["std", "zplatform"]},
+    "zig build docs -- tally": {"command": ["zig", "build", "coverage-table"]}
+  },
   "site": {
     "description": "All of SDL 3 for Zig, built from source with no options",
     "category": "platform",
