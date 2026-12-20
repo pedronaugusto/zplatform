@@ -1,26 +1,35 @@
-//! The ABI check's build: `src/testing/abi.zig` over `zplatform.c`, against
-//! SDL's own `SDL3/SDL.h`, with `SDL3/SDL_vulkan.h` and `SDL3/SDL_main.h`
-//! which `SDL.h` does not include, as translate-c reads them from the pinned
+//! The ABI check's build: `src/testing/abi.zig` over `zplatform.c` and the
+//! API's types, against SDL's own `SDL3/SDL.h`, with `SDL3/SDL_vulkan.h` and
+//! `SDL3/SDL_main.h` which `SDL.h` does not include, as translate-c reads them from the pinned
 //! `sdl` dependency, with SDL's export list and each header's functions for
 //! the completeness checks, and the macro shim `src/testing/abi_macros.c`
 //! compiled by C against the same headers.
 const std = @import("std");
 
-/// The test artifact of the ABI check for `target`. Every comparison is made
-/// at compile time, so compiling it for a target checks that target's layout.
+/// The test artifact of the ABI check for `target`, made in `b` from the
+/// sources of `package`. Every comparison is made at compile time, so
+/// compiling it for a target checks that target's layout.
 pub fn addCheck(
     b: *std.Build,
+    package: *std.Build,
     sdl: *std.Build.Dependency,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
 ) *std.Build.Step.Compile {
-    // Stripped: the check is made at compile time, and debug info would make
-    // every extern it inspects a symbol the link must find.
-    const raw = b.createModule(.{
-        .root_source_file = b.path("src/c.zig"),
+    // The two modules that declare externs, the API's and SDL's translated
+    // header, are stripped: the check is made at compile time, and their debug
+    // info would make every extern it inspects a symbol the link must find.
+    // The check's own module keeps its debug info, which glint's lint reads.
+    // The API, rooted at `src/zplatform.zig`, holds the raw layer as `c`: the
+    // check reaches both through it, since one file cannot be in two modules.
+    const api = b.createModule(.{
+        .root_source_file = package.path("src/zplatform.zig"),
         .target = target,
         .optimize = optimize,
         .strip = true,
+        .imports = &.{
+            .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+        },
     });
 
     // SDL's headers as translate-c reads them, through the shim, which
@@ -28,7 +37,7 @@ pub fn addCheck(
     // (without the last two their functions and types would have no C twin on
     // any target) and with ZP_ABI_PROTOTYPES adds only its wrappers'
     // prototypes: one translation gives the check both.
-    const shim = b.path("src/testing/abi_macros.c");
+    const shim = package.path("src/testing/abi_macros.c");
     const header = b.addTranslateC(.{
         .root_source_file = shim,
         .target = target,
@@ -44,28 +53,30 @@ pub fn addCheck(
     const lister = b.addExecutable(.{
         .name = "abi_lists",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/testing/abi_lists.zig"),
+            .root_source_file = package.path("src/testing/abi_lists.zig"),
             .target = b.graph.host,
             .optimize = .debug,
         }),
     });
     const list = b.addRunArtifact(lister);
     list.addFileArg(header.getOutput());
-    list.addDirectoryArg(sdl.path("include/SDL3"));
+    list.addDirectoryArg2(sdl.path("include/SDL3"), .{});
     list.addFileArg(shim);
-    const lists = list.addOutputFileArg("sdl_lists.zig");
+    const lists = list.addOutputFileArg2("sdl_lists.zig", .{});
+
+    const header_module = header.createModule();
+    header_module.strip = true;
 
     const check = b.addTest(.{
         .name = "abi",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/testing/abi.zig"),
+            .root_source_file = package.path("src/testing/abi.zig"),
             .target = target,
             .optimize = optimize,
-            .strip = true,
             .link_libc = true,
             .imports = &.{
-                .{ .name = "zplatform_c", .module = raw },
-                .{ .name = "sdl_h", .module = header.createModule() },
+                .{ .name = "zplatform", .module = api },
+                .{ .name = "sdl_h", .module = header_module },
                 .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = lists }) },
             },
         }),

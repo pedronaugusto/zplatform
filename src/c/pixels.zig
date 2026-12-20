@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const stdinc = @import("stdinc.zig");
 
 /// SDL_endian.h's SDL_BYTEORDER, which picks the `*32` aliases of SDL_PixelFormat.
-const big_endian = builtin.cpu.arch.endian() == .big;
+const big_endian = builtin.target.cpu.arch.endian() == .big;
 
 pub const SDL_ALPHA_OPAQUE: u8 = 255;
 pub const SDL_ALPHA_OPAQUE_FLOAT: f32 = 1.0;

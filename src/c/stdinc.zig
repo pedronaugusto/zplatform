@@ -2,7 +2,7 @@
 const std = @import("std");
 
 pub inline fn SDL_FOURCC(A: u8, B: u8, C: u8, D: u8) u32 {
-    return @as(u32, A) << 0 | @as(u32, B) << 8 | @as(u32, C) << 16 | @as(u32, D) << 24;
+    return (@as(u32, A) << 0) | (@as(u32, B) << 8) | (@as(u32, C) << 16) | (@as(u32, D) << 24);
 }
 
 pub const Sint8 = i8;

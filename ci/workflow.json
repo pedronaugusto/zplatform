@@ -1,0 +1,20 @@
+{
+  "targets": [
+    "x86_64-linux-gnu",
+    "aarch64-linux-gnu",
+    "x86_64-windows-gnu",
+    "aarch64-windows-gnu"
+  ],
+  "hardened": true,
+  "fuzz_minutes": 0,
+  "toolchain": {
+    "tag": "v0.22.0",
+    "hashes": {
+      "linux-zig-0.17.1": "N-V-__8AAACRKgW_t51h_DnEf9nziqi2hA3o-f00xAKe-KyF",
+      "linux-arm-zig-0.17.1": "N-V-__8AAGArBwWhQJS8yiNmoR-720ktTbZEVI24XJEn_zL2",
+      "macos-zig-0.17.1": "N-V-__8AAOiGxwAWEyxgvlkD-q3moZGHvIPyl5V4bRQ5dppb",
+      "windows-zig-0.17.1": "N-V-__8AAABy1QA2exCyI9GKG9zatuTpqHrv7dCwlLzlm1zh",
+      "windows-arm-zig-0.17.1": "N-V-__8AAABmuAAP15j8xQF0AIa-0YH8uZi_h1YydIZDJaJ0"
+    }
+  }
+}

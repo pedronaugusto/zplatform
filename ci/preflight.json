@@ -1,0 +1,18 @@
+{
+  "policy": "family",
+  "sources": ["src"],
+  "test_roots": ["src/tests.zig"],
+  "test_dependencies": ["shakedown", "sdl_h", "sdl_lists", "zplatform"],
+  "shipped": {
+    "build": "the build's own files build.zig imports: SDL's source lists and configuration tables, and the Linux system headers' generation"
+  },
+  "extra_checks": [
+    ["zig", "build", "check-consumer"],
+    ["zig", "build", "check-coverage"]
+  ],
+  "site": {
+    "description": "All of SDL 3 for Zig, built from source with no options",
+    "category": "platform",
+    "license": "MIT AND Zlib"
+  }
+}

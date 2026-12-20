@@ -71,11 +71,14 @@ exact script that produced them; its header gives the `docker run` command.
   `Compiler:` is `/usr/bin/cc`.
 - Pins: the fixtures were captured from the tag trees that `build.zig.zon`
   pinned on that date (git URLs at the tags above), and `capture.sh`'s mounts
-  name those trees' package hashes. The pins have since moved to the
-  upstreams' release archives (see the top of `build/linux.zig`). For six of
-  the mounted projects (glib, IBus, PulseAudio, FriBidi, libX11, libXcursor)
-  the archive hashes differently from the tree, so those directories are no
-  longer in `zig-pkg/`: re-running `capture.sh` means fetching the tag trees
-  again (IBus's release archive has no meson build at all).
-  `build/linux/configured_test.zig` passing against the archives shows the
-  headers did not change.
+  name those trees' package hashes. The pins have since moved (see the top of
+  `build/linux.zig`). Upstreams on GitLab (glib, D-Bus, wayland, PulseAudio,
+  PipeWire, libX11, libXcursor) are pinned at GitLab's archives of only the
+  paths of the same tags that the build reads. IBus and FriBidi are pinned at
+  their release archives. Of the mounted trees, only alsa-lib's and SDL's are
+  still pins. Re-running `capture.sh` means fetching the other tag trees again
+  (IBus's release archive has no meson build at all). The sources the
+  fixtures were made from are unchanged. libXcursor's `Xcursor.h` is now
+  configured by the build from the tag's `Xcursor.h.in`, the same input
+  `configure` read here. `build/linux/configured_test.zig` passing against
+  the current pins shows the headers did not change.

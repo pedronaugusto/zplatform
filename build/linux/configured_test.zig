@@ -1,16 +1,14 @@
 //! The configured system headers of SDL's Linux build, compared with what
 //! each upstream's own build system writes for x86_64-linux-gnu.
 //!
-//! Run from the repository root:
-//!
-//!     zig test build/linux/configured_test.zig
-//!
-//! It runs `zig build linux-configured-headers -Dtarget=x86_64-linux-gnu`
-//! into a temporary prefix, then compares each header with its capture in
-//! tests/linux/x86_64-linux-gnu/ (see tests/linux/PROVENANCE.md for how each
-//! was made). The generator's one-line banner is the only difference allowed:
-//! the first line is dropped from both sides when it is Zig's ConfigHeader
-//! banner or autoconf's "Generated from ... by configure." line.
+//! The development build (`bay test`) configures the headers for
+//! x86_64-linux-gnu on any host and names their directory in the environment
+//! as `ZPLATFORM_LINUX_CONFIGURED`; the tests run from the repository root and
+//! compare each header with its capture in tests/linux/x86_64-linux-gnu/ (see
+//! tests/linux/PROVENANCE.md for how each was made). The generator's one-line
+//! banner is the only difference allowed: the first line is dropped from both
+//! sides when it is Zig's ConfigHeader banner or autoconf's "Generated from
+//! ... by configure." line.
 const std = @import("std");
 
 const fixtures = "tests/linux/x86_64-linux-gnu";
@@ -82,6 +80,7 @@ test "the build configures exactly the headers tested here" {
     const gpa = std.testing.allocator;
     const io = std.testing.io;
     const dir_path = try built();
+    defer gpa.free(dir_path);
     var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
     defer dir.close(io);
     var walker = try dir.walk(gpa);
@@ -124,37 +123,28 @@ const tested = [_][]const u8{
     "wayland/src/wayland-version.h",
 };
 
-/// Under the repository's own .zig-cache/tmp; the build's output is small
-/// and stays there for inspection after a failure.
-const prefix = ".zig-cache/tmp/linux-configured-test";
-var built_once = false;
+/// The environment variable naming the directory of configured headers.
+const configured_variable = "ZPLATFORM_LINUX_CONFIGURED";
 
-/// Runs the build once for all tests; returns <prefix>/linux-configured.
-fn built() ![]const u8 {
-    const out = prefix ++ "/linux-configured";
-    if (built_once) return out;
-    const gpa = std.testing.allocator;
-    const io = std.testing.io;
-    const result = try std.process.run(gpa, io, .{
-        .argv = &.{ "zig", "build", "linux-configured-headers", "-Dtarget=x86_64-linux-gnu", "--prefix", prefix },
-    });
-    defer gpa.free(result.stdout);
-    defer gpa.free(result.stderr);
-    if (!result.term.success()) {
-        std.debug.print("zig build linux-configured-headers failed:\n{s}\n", .{result.stderr});
-        return error.BuildFailed;
-    }
-    built_once = true;
-    return out;
+/// The directory the build configured the headers into; the caller frees it.
+fn built() ![]u8 {
+    return std.testing.environ.getAlloc(std.testing.allocator, configured_variable) catch |err| switch (err) {
+        error.EnvironmentVariableMissing => {
+            std.debug.print("{s} is not set: run these tests through the development build (bay test)\n", .{configured_variable});
+            return error.ConfiguredHeadersUnnamed;
+        },
+        else => |e| return e,
+    };
 }
 
 fn expectMatches(comptime name: []const u8) !void {
     const gpa = std.testing.allocator;
     const io = std.testing.io;
     const dir_path = try built();
+    defer gpa.free(dir_path);
     const cwd = std.Io.Dir.cwd();
 
-    const ours_path = try std.fs.path.join(gpa, &.{ dir_path, name });
+    const ours_path = try std.Io.Dir.path.join(gpa, &.{ dir_path, name });
     defer gpa.free(ours_path);
     const ours = try cwd.readFileAlloc(io, ours_path, gpa, .limited(16 << 20));
     defer gpa.free(ours);

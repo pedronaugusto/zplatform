@@ -21,8 +21,68 @@ headers). The `#define`s that `build/sdl.zig` generates for those targets are
 identical to CMake's, and its translation units are the ones CMake compiles:
 249 on macOS and 265 on Windows.
 
+## Linux pins from GitLab path archives
+
+The Linux upstreams hosted on GitLab are pinned at GitLab's archive of a
+single path of their tag, `…/-/archive/<tag>/<project>-<tag>.tar.gz?path=<path>`,
+one lazy pin per path (`build/linux.zig` explains why). Zig strips the
+archive's top directory and hash-pins the unpacked contents, so the files keep
+their upstream paths, and the pin stays exact even if GitLab's archive bytes
+vary. All were checked on 2026-12-20. For the paths read, the archives are
+identical to the release archives they replaced. The one exception is
+`include/X11/Xcursor/Xcursor.h`, which only libXcursor's release archive
+ships configured. The build configures it from `Xcursor.h.in`.
+
+| Pin | Project, tag | Archive (`https://gitlab.freedesktop.org` unless shown) | Read from it |
+|---|---|---|---|
+| `mesa_gbm` | mesa, `mesa-26.3.2` | `/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=src/gbm/main` | `gbm.h` |
+| `mesa_gl` | mesa, `mesa-26.3.2` | `/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=include/GL` | `*.h` |
+| `libdrm_drm` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=include/drm` | include path |
+| `libdrm_xf86drm` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drm.h` | `xf86drm.h` |
+| `libdrm_xf86drmmode` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drmMode.h` | `xf86drmMode.h` |
+| `wayland_src` | wayland, `1.26.0` | `/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=src` | include path; `wayland-version.h.in`; `scanner.c`, `wayland-util.c` |
+| `wayland_cursor` | wayland, `1.26.0` | `/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=cursor` | include path |
+| `wayland_egl` | wayland, `1.26.0` | `/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=egl` | include path |
+| `wayland_protocol` | wayland, `1.26.0` | `/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=protocol` | `wayland.xml`; scanner include path |
+| `pipewire_src` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=src/pipewire` | `*.h`, `version.h.in` |
+| `pipewire_spa` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include` | include path |
+| `pulseaudio` | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=src/pulse` | `*.h`, `version.h.in` |
+| `dbus` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus` | `*.h`, `dbus-arch-deps.h.in` |
+| `libx11` | libX11, `libX11-1.8.14` | `/xorg/lib/libx11/-/archive/libX11-1.8.14/libx11-libX11-1.8.14.tar.gz?path=include` | include path; `X11/XlibConf.h.in` |
+| `xorgproto` | xorgproto, `xorgproto-2026.1` | `/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include` | include path |
+| `libxext` | libXext, `libXext-1.3.7` | `/xorg/lib/libxext/-/archive/libXext-1.3.7/libxext-libXext-1.3.7.tar.gz?path=include` | include path |
+| `libxrandr` | libXrandr, `libXrandr-1.5.5` | `/xorg/lib/libxrandr/-/archive/libXrandr-1.5.5/libxrandr-libXrandr-1.5.5.tar.gz?path=include` | include path |
+| `libxrender` | libXrender, `libXrender-0.9.13` | `/xorg/lib/libxrender/-/archive/libXrender-0.9.13/libxrender-libXrender-0.9.13.tar.gz?path=include` | include path |
+| `libxi` | libXi, `libXi-1.8.4` | `/xorg/lib/libxi/-/archive/libXi-1.8.4/libxi-libXi-1.8.4.tar.gz?path=include` | include path |
+| `libxfixes` | libXfixes, `libXfixes-6.0.2` | `/xorg/lib/libxfixes/-/archive/libXfixes-6.0.2/libxfixes-libXfixes-6.0.2.tar.gz?path=include` | include path |
+| `libxcursor` | libXcursor, `libXcursor-1.2.3` | `/xorg/lib/libxcursor/-/archive/libXcursor-1.2.3/libxcursor-libXcursor-1.2.3.tar.gz?path=include` | include path; `X11/Xcursor/Xcursor.h.in` |
+| `libxscrnsaver` | libXScrnSaver, `libXScrnSaver-1.2.5` | `/xorg/lib/libxscrnsaver/-/archive/libXScrnSaver-1.2.5/libxscrnsaver-libXScrnSaver-1.2.5.tar.gz?path=include` | include path |
+| `libxtst` | libXtst, `libXtst-1.2.6` | `/xorg/lib/libxtst/-/archive/libXtst-1.2.6/libxtst-libXtst-1.2.6.tar.gz?path=include` | include path |
+| `glib_glib` | GLib, `2.90.3` | `https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=glib` | include path; `glibconfig.h.in`, `gversionmacros.h.in`, `gunicode.h` |
+| `glib_gobject` | GLib, `2.90.3` | `https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gobject` | include path; `glib-enumtypes.h.template` |
+| `glib_gio` | GLib, `2.90.3` | `https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gio` | include path; `gioenumtypes.h.template`, `meson.build` and the headers it lists |
+| `glib_gmodule` | GLib, `2.90.3` | `https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gmodule/gmodule.h` | `gmodule.h` |
+| `glib_tools` | GLib, `2.90.3` | `https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=tools/gen-visibility-macros.py` | `gen-visibility-macros.py` |
+
+libdecor (`0.2.5`) is also on GitLab, but it stays at its 384 KB release
+archive, because a path archive would save less than 1 MB. The upstreams
+hosted elsewhere are pinned at their whole archives: systemd, IBus, FriBidi,
+libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
+
 ## Known upstream behaviour
 
+- **SDL counts its allocations only when built to.**
+  `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
+  commented out, and without it `SDL_GetNumAllocations` returns -1
+  (`:6442-6449`). SDL's own doc for `SDL_SetMemoryFunctions` says replacing
+  the functions after any allocation is unsafe, but a default build gives no
+  way to know whether any has happened. zplatform's build defines it.
+- **The GPU API cannot report a lost device.** `include/SDL3/SDL_gpu.h` has
+  no event, return value or property for it. The Vulkan and D3D12 backends
+  put `VK_ERROR_DEVICE_LOST` (`src/gpu/vulkan/SDL_gpu_vulkan.c:1262`) and
+  `DXGI_ERROR_DEVICE_REMOVED` (`src/gpu/d3d12/SDL_gpu_d3d12.c:1272`) into
+  the error string only. The 2D renderer, by contrast, sends
+  `SDL_EVENT_RENDER_DEVICE_LOST`.
 - **On macOS, a window that asks for no graphics API gets OpenGL, on every
   video driver.** `SDL_DefaultGraphicsBackends` (`src/video/SDL_video.c:287`)
   returns `SDL_WINDOW_OPENGL` whenever the video driver has a
@@ -82,8 +142,8 @@ identical to CMake's, and its translation units are the ones CMake compiles:
   alsa-lib publishes `.tar.bz2` only (`alsa-project.org/files/pub/lib`), and
   libusb `.tar.bz2` and `.7z` (its GitHub release assets). Zig's package
   fetch unpacks `.tar.gz`, `.tar.xz` and `.tar.zst`, so both are pinned at
-  their GitHub tag archives, as are the four that publish no release archive:
-  libxkbcommon, PipeWire, JACK2 and systemd.
+  their GitHub tag archives, as are the three that publish no release archive:
+  libxkbcommon, JACK2 and systemd.
 - **FriBidi 1.0.18's release archive ships a stale generated header.**
   `lib/fribidi-unicode-version.h` in `fribidi-1.0.18.tar.xz` says Unicode
   14.0.0 and "generated by gen-unicode-version (GNU FriBidi 1.0.12)", while

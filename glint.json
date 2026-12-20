@@ -1,0 +1,24 @@
+{
+  "seams": [
+    {
+      "module": "src/c/",
+      "rules": ["P007", "P008"],
+      "reason": "the raw layer is SDL's C ABI exactly: one extern per function SDL exports, with SDL's own types, checked against SDL's header by the ABI check"
+    },
+    {
+      "file": "src/memory.zig",
+      "rules": ["P007"],
+      "reason": "SDL's free and realloc hand back only the address the seam gave out, so the seam steps back 16 bytes to its block, slices the block by the length in its header, and reads and writes that header as the block's first bytes"
+    },
+    {
+      "file": "src/ownership.zig",
+      "rules": ["P007"],
+      "reason": "SDL returns its terminated arrays as many-item pointers, sliced once here at SDL's reported count with the terminator checked by the sentinel slice in safe builds, and SDL_free takes a non-const void *, so an owned read-only view is freed with its constness removed"
+    },
+    {
+      "file": "src/callback.zig",
+      "rules": ["P007"],
+      "reason": "SDL's userdata is a non-const void *, so a const context crosses it with its constness removed, and the thunk casts userdata back to the context's own const pointer type"
+    }
+  ]
+}

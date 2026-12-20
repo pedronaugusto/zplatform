@@ -23,7 +23,8 @@
 //!
 //! The walk also proves the file list complete, and each file complete
 //! against its header: every function SDL exports from `SDL_<file>.h` is
-//! declared in `c/<file>.zig`, and nothing else is. A second test proves
+//! declared in `c/<file>.zig`, and nothing else is. The one file named
+//! otherwise is `c/sdl_main.zig`, for `SDL_main.h` (`renamed_headers`). A second test proves
 //! that every function SDL exports (`SDL_dynapi.sym`) is declared somewhere.
 //!
 //! A function the host's headers hide (Android, iOS, GDK) has no twin here;
@@ -36,10 +37,17 @@
 //! What it does not catch: translate-c renders a C pointer as `[*c]T`, so
 //! single-versus-many, the sentinel, and a pointee's signedness are the Zig
 //! side's word alone; and type info carries no parameter names.
+//!
+//! A third test walks the API layer and proves that each of its types that
+//! stands for an SDL type matches its raw twin (BINDING.md, "API mirrors"):
+//! an enum each value, a flag word each bit, a typed ID its integer, an
+//! aegis scalar the integer it crosses SDL as, all by size and alignment
+//! too; an extern struct must be the raw layer's own.
 
 const std = @import("std");
 const builtin = @import("builtin");
-const c = @import("zplatform_c");
+const zplatform = @import("zplatform");
+const c = zplatform.c;
 const h = @import("sdl_h");
 const lists = @import("sdl_lists");
 
@@ -77,16 +85,33 @@ fn assertPinned() void {
 /// A raw file's name, `init` for `c/init.zig`, from its type name.
 fn fileName(comptime F: type) []const u8 {
     const full = @typeName(F);
-    const dot = std.mem.lastIndexOfScalar(u8, full, '.') orelse return full;
+    const dot = std.mem.findScalarLast(u8, full, '.') orelse return full;
     return full[dot + 1 ..];
 }
 
+/// The raw files not named after their header. `SDL_main.h` would be
+/// `c/main.zig`, an import preflight's structure check refuses, so it is
+/// `c/sdl_main.zig`. Every other file is its header's name without `SDL_`
+/// and `.h`, and an entry here is an exception to that rule, not a second
+/// rule.
+const renamed_headers = [_]struct { file: []const u8, header: []const u8 }{
+    .{ .file = "sdl_main", .header = "SDL_main.h" },
+};
+
+/// The SDL header a raw file binds: `SDL_init.h` for `init`.
+fn headerName(comptime file: []const u8) []const u8 {
+    for (renamed_headers) |renamed| {
+        if (std.mem.eql(u8, renamed.file, file)) return renamed.header;
+    }
+    return "SDL_" ++ file ++ ".h";
+}
+
 /// A type's own name with its namespace and translate-c's tag prefix removed:
-/// `zplatform_c.assert.SDL_AssertData` and `sdl_h.struct_SDL_AssertData` are
+/// `zplatform.c.assert.SDL_AssertData` and `sdl_h.struct_SDL_AssertData` are
 /// both `SDL_AssertData`.
 fn baseName(comptime T: type) []const u8 {
     var name: []const u8 = @typeName(T);
-    if (std.mem.lastIndexOfScalar(u8, name, '.')) |dot| name = name[dot + 1 ..];
+    if (std.mem.findScalarLast(u8, name, '.')) |dot| name = name[dot + 1 ..];
     for ([_][]const u8{ "struct_", "union_", "enum_" }) |tag| {
         if (std.mem.startsWith(u8, name, tag)) return name[tag.len..];
     }
@@ -172,9 +197,9 @@ fn isExported(comptime name: []const u8) bool {
     return exported_set.has(name);
 }
 
-/// The functions `SDL_<file>.h` declares `extern SDL_DECLSPEC`.
+/// The functions `file`'s header declares `extern SDL_DECLSPEC`.
 fn headerFunctions(comptime file: []const u8) []const []const u8 {
-    const header = "SDL_" ++ file ++ ".h";
+    const header = headerName(file);
     if (!@hasDecl(lists.header_functions, header)) fail("`c." ++ file ++ "` names no SDL header: there is no " ++ header);
     return &@field(lists.header_functions, header);
 }
@@ -204,7 +229,7 @@ fn pointerOf(comptime T: type) ?Pointer {
 /// `Ours` (the Zig side) against `Theirs` (translate-c's), as a value crosses
 /// the boundary.
 fn sameType(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    if (std.mem.indexOf(u8, @typeName(Ours), "VaList") != null) {
+    if (std.mem.find(u8, @typeName(Ours), "VaList") != null) {
         fail(what ++ " is `" ++ @typeName(Ours) ++ "`; `std.builtin.VaList` is not C's va_list as passed, and a va_list parameter is `?*anyopaque`");
     }
     if (isDistinctVaList(Theirs)) {
@@ -347,7 +372,7 @@ fn samePointee(comptime what: []const u8, comptime Ours: type, comptime Theirs: 
 }
 
 fn isNamed(comptime T: type) bool {
-    return std.mem.indexOf(u8, @typeName(T), "unnamed") == null and std.mem.indexOf(u8, @typeName(T), "anon") == null;
+    return std.mem.find(u8, @typeName(T), "unnamed") == null and std.mem.find(u8, @typeName(T), "anon") == null;
 }
 
 fn sameName(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
@@ -427,7 +452,7 @@ fn sameLayout(comptime what: []const u8, comptime Ours: type, comptime Theirs: t
 }
 
 const Fields = struct {
-    layout: std.builtin.Type.ContainerLayout,
+    layout: std.lang.Type.ContainerLayout,
     names: []const [:0]const u8,
     types: []const type,
 };
@@ -496,7 +521,7 @@ fn checkFile(comptime F: type, comptime tally: *Tally) void {
     for (headerFunctions(file)) |name| {
         if (!isExported(name)) continue;
         if (!@hasDecl(F, name) or @typeInfo(@TypeOf(@field(F, name))) != .@"fn") {
-            fail("SDL_" ++ file ++ ".h declares `" ++ name ++ "`, which SDL exports, but `c." ++ file ++ "` does not declare it");
+            fail(headerName(file) ++ " declares `" ++ name ++ "`, which SDL exports, but `c." ++ file ++ "` does not declare it");
         }
     }
 }
@@ -545,7 +570,7 @@ fn checkFnDecl(
     }
     if (!isExported(name)) fail(what ++ " is declared extern, but SDL does not export `" ++ name ++ "`");
     if (!inHeader(file, name)) {
-        fail(what ++ " is not declared by SDL_" ++ file ++ ".h; each function lives in the file of its header");
+        fail(what ++ " is not declared by " ++ headerName(file) ++ "; each function lives in the file of its header");
     }
     if (!@hasDecl(h, name)) {
         // Hidden on this host (Android, iOS, GDK): exported, so present.
@@ -582,7 +607,7 @@ fn checkMacro(
     }
     const wrapped_in: []const u8 = @field(lists.macro_wrappers, name);
     if (!std.mem.eql(u8, wrapped_in, file)) {
-        fail(what ++ " is wrapped in abi_macros.c as a macro of SDL_" ++ wrapped_in ++ ".h, but `c." ++ file ++ "` declares it");
+        fail(what ++ " is wrapped in abi_macros.c as a macro of " ++ headerName(wrapped_in) ++ ", but `c." ++ file ++ "` declares it");
     }
     const V = @TypeOf(@field(F, name));
     sameWrapper(what, V, @TypeOf(@field(h, "zp_" ++ name)));
@@ -622,7 +647,7 @@ fn checkWrappers() void {
                 .@"fn" => |f| f.attrs.@"callconv" == .@"inline",
                 else => false,
             };
-            if (!ok) fail("abi_macros.c wraps `" ++ name ++ "` of SDL_" ++ file ++ ".h, but `c." ++ file ++ "` declares no pub inline fn of that name");
+            if (!ok) fail("abi_macros.c wraps `" ++ name ++ "` of " ++ headerName(file) ++ ", but `c." ++ file ++ "` declares no pub inline fn of that name");
         }
     }
 }
@@ -672,6 +697,209 @@ fn isString(comptime T: type) bool {
 }
 
 // ---------------------------------------------------------------------------
+// The API's mirrors
+
+/// API enums that stand for no one SDL type, each with the reason. Every
+/// other enum of the API declares `Raw`.
+const unpaired = .{
+    .{ zplatform.@"error".Recoverable, "a subset of SDL_EventType, which error_test.zig checks value by value" },
+};
+
+/// The aegis scalars of the API, each with the raw type it crosses SDL as,
+/// read from the raw function that takes or returns it.
+const scalar_twins = .{
+    .{ zplatform.timer.Ticks, ReturnOf(c.timer.SDL_GetTicksNS) },
+    .{ zplatform.timer.TicksMs, ReturnOf(c.timer.SDL_GetTicks) },
+    .{ zplatform.timer.Milliseconds, ParamOf(c.timer.SDL_Delay, 0) },
+    .{ zplatform.timer.Nanoseconds, ParamOf(c.timer.SDL_DelayNS, 0) },
+    .{ zplatform.time.Time, ReturnOf(c.time.SDL_TimeFromWindows) },
+};
+
+fn ReturnOf(comptime function: anytype) type {
+    return @typeInfo(@TypeOf(function)).@"fn".return_type.?;
+}
+
+fn ParamOf(comptime function: anytype, comptime index: usize) type {
+    return @typeInfo(@TypeOf(function)).@"fn".param_types[index].?;
+}
+
+const Mirrors = struct {
+    enums: usize = 0,
+    flags: usize = 0,
+    ids: usize = 0,
+    scalars: usize = 0,
+    sdl_types: usize = 0,
+    unpaired: usize = 0,
+};
+
+fn upper(comptime text: []const u8) []const u8 {
+    var out: [text.len]u8 = undefined;
+    for (text, 0..) |byte, i| out[i] = std.ascii.toUpper(byte);
+    const done = out;
+    return &done;
+}
+
+fn sameSizeAlign(comptime what: []const u8, comptime Ours: type, comptime Raw: type) void {
+    if (@sizeOf(Ours) != @sizeOf(Raw)) fail(what ++ " is " ++ num(@sizeOf(Ours)) ++ " bytes, its raw twin " ++ num(@sizeOf(Raw)));
+    if (@alignOf(Ours) != @alignOf(Raw)) fail(what ++ " aligns to " ++ num(@alignOf(Ours)) ++ ", its raw twin to " ++ num(@alignOf(Raw)));
+}
+
+/// The value of the raw constant `name`, which must have type `Raw`.
+fn rawConstant(comptime what: []const u8, comptime name: []const u8, comptime Raw: type) Raw {
+    for (c.files) |File| {
+        if (@hasDecl(File, name)) {
+            const value = @field(File, name);
+            if (@TypeOf(value) != Raw) fail(what ++ ": " ++ name ++ " is not a " ++ @typeName(Raw));
+            return value;
+        }
+    }
+    fail(what ++ ": the raw layer declares no " ++ name);
+}
+
+fn isOmitted(comptime T: type, comptime name: []const u8) bool {
+    if (!@hasDecl(T, "raw_omitted")) return false;
+    for (T.raw_omitted) |omitted| {
+        if (std.mem.eql(u8, omitted, name)) return true;
+    }
+    return false;
+}
+
+/// Every raw constant of type `T.Raw` named with `T.raw_prefix` is one of
+/// `names` or listed in `T.raw_omitted`, and every omitted name is such a
+/// constant that `names` does not hold.
+fn checkComplete(comptime what: []const u8, comptime T: type, comptime names: []const []const u8) void {
+    const prefix = T.raw_prefix;
+    for (c.files) |File| {
+        for (@typeInfo(File).@"struct".decl_names) |decl| {
+            if (!std.mem.startsWith(u8, decl, prefix)) continue;
+            if (@TypeOf(@field(File, decl)) != T.Raw) continue;
+            var named = false;
+            for (names) |name| named = named or std.mem.eql(u8, prefix ++ upper(name), decl);
+            if (!named and !isOmitted(T, decl)) fail(what ++ " has no value for " ++ decl ++ "; add one, or list it in `raw_omitted` with the reason");
+        }
+    }
+    if (@hasDecl(T, "raw_omitted")) {
+        for (T.raw_omitted) |omitted| {
+            _ = rawConstant(what ++ ".raw_omitted", omitted, T.Raw);
+            for (names) |name| {
+                if (std.mem.eql(u8, prefix ++ upper(name), omitted)) fail(what ++ " both names and omits " ++ omitted);
+            }
+        }
+    }
+}
+
+fn checkEnumMirror(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    if (@hasDecl(T, "aegis_scalar")) return checkScalar(what, T, tally);
+    for (unpaired) |entry| {
+        if (entry[0] == T) {
+            if (@hasDecl(T, "Raw")) fail(what ++ " declares `Raw`; drop it from `unpaired`");
+            tally.unpaired += 1;
+            return;
+        }
+    }
+    if (!@hasDecl(T, "Raw")) fail(what ++ " is an API enum: declare `Raw`, its raw twin, or list it in `unpaired` with the reason");
+    const info = @typeInfo(T).@"enum";
+    if (info.tag_type != T.Raw) fail(what ++ "'s tag type is " ++ @typeName(info.tag_type) ++ ", not its `Raw`, " ++ @typeName(T.Raw));
+    sameSizeAlign(what, T, T.Raw);
+    if (info.field_names.len == 0) {
+        if (info.mode != .nonexhaustive) fail(what ++ " has no values, so it is a typed ID, which is non-exhaustive");
+        if (@hasDecl(T, "raw_prefix")) fail(what ++ " is a typed ID, whose values SDL does not name: drop `raw_prefix`");
+        tally.ids += 1;
+        return;
+    }
+    if (!@hasDecl(T, "raw_prefix")) fail(what ++ " names values: declare `raw_prefix`, the prefix of SDL's constants for them");
+    for (info.field_names, info.field_values) |field, value| {
+        const name = T.raw_prefix ++ upper(field);
+        const constant = rawConstant(what ++ "." ++ field, name, T.Raw);
+        if (constant != value) fail(what ++ "." ++ field ++ " is " ++ num(value) ++ ", but " ++ name ++ " is " ++ num(constant));
+    }
+    checkComplete(what, T, info.field_names);
+    tally.enums += 1;
+}
+
+fn checkFlags(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    if (!@hasDecl(T, "Raw") or !@hasDecl(T, "raw_prefix")) fail(what ++ " is an API flag word: declare `Raw` and `raw_prefix`");
+    const info = @typeInfo(T).@"struct";
+    if (info.backing_integer.? != T.Raw) fail(what ++ "'s backing integer is not its `Raw`, " ++ @typeName(T.Raw));
+    sameSizeAlign(what, T, T.Raw);
+    var flags: []const []const u8 = &.{};
+    for (info.field_names, info.field_types) |field, Field| {
+        if (Field == bool) {
+            const name = T.raw_prefix ++ upper(field);
+            const bit = rawConstant(what ++ "." ++ field, name, T.Raw);
+            if (@popCount(bit) != 1) fail(what ++ "." ++ field ++ ": " ++ name ++ " is not a single bit");
+            if (@bitOffsetOf(T, field) != @ctz(bit)) fail(what ++ "." ++ field ++ " is bit " ++ num(@bitOffsetOf(T, field)) ++ ", but " ++ name ++ " is bit " ++ num(@ctz(bit)));
+            flags = flags ++ .{field};
+        } else if (!std.mem.startsWith(u8, field, "reserved_")) {
+            fail(what ++ "." ++ field ++ " is no flag: a flag is a bool, and padding is named reserved_<first bit>_<last bit>");
+        }
+    }
+    // Every field has a default, and the defaults are all zero bits.
+    const empty: T = .{};
+    if (@backingInt(empty) != 0) fail(what ++ "'s defaults are not all zero bits");
+    checkComplete(what, T, flags);
+    tally.flags += 1;
+}
+
+fn checkScalar(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    for (scalar_twins) |twin| {
+        if (twin[0] == T) {
+            if (T.Representation != twin[1]) fail(what ++ " is a " ++ @typeName(T.Representation) ++ ", but SDL takes it as " ++ @typeName(twin[1]));
+            sameSizeAlign(what, T, twin[1]);
+            if (@typeInfo(T).@"enum".mode != .nonexhaustive) fail(what ++ " must hold every value of its raw twin");
+            tally.scalars += 1;
+            return;
+        }
+    }
+    fail(what ++ " is an aegis scalar: list it in `scalar_twins` with the raw type it crosses SDL as");
+}
+
+/// An extern struct in the API is the raw layer's own, by the same name.
+fn checkSdlOwn(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    const base = baseName(T);
+    for (c.files) |File| {
+        if (@hasDecl(File, base) and @TypeOf(@field(File, base)) == type and @field(File, base) == T) {
+            tally.sdl_types += 1;
+            return;
+        }
+    }
+    fail(what ++ " is an extern struct, which the API takes from the raw layer, not its own");
+}
+
+/// Walks every public type of the API reachable from `zplatform`, past the
+/// raw layer, and checks each that stands for an SDL type.
+fn checkMirrors() Mirrors {
+    var tally: Mirrors = .{};
+    var seen: []const type = &.{zplatform};
+    var pending: []const struct { []const u8, type } = &.{.{ "zplatform", zplatform }};
+    while (pending.len > 0) {
+        const what, const Namespace = pending[0];
+        pending = pending[1..];
+        for (@typeInfo(Namespace).@"struct".decl_names) |name| {
+            if (Namespace == zplatform and std.mem.eql(u8, name, "c")) continue;
+            const value = @field(Namespace, name);
+            if (@TypeOf(value) != type) continue;
+            const T = value;
+            var known = false;
+            for (seen) |S| known = known or S == T;
+            if (known) continue;
+            seen = seen ++ .{T};
+            const path = what ++ "." ++ name;
+            switch (@typeInfo(T)) {
+                .@"enum" => checkEnumMirror(path, T, &tally),
+                .@"struct" => |info| switch (info.layout) {
+                    .@"packed" => checkFlags(path, T, &tally),
+                    .@"extern" => checkSdlOwn(path, T, &tally),
+                    .auto => pending = pending ++ .{.{ path, T }},
+                },
+                else => {},
+            }
+        }
+    }
+    return tally;
+}
+
+// ---------------------------------------------------------------------------
 // The tests
 
 test "abi: every declaration matches SDL's header" {
@@ -693,6 +921,11 @@ test "abi: every declaration matches SDL's header" {
             listed += 1;
         }
         if (listed != c.files.len) fail("`c.files` lists a file that `c` does not export");
+        for (renamed_headers) |renamed| {
+            var named = false;
+            for (c.files) |F| named = named or std.mem.eql(u8, fileName(F), renamed.file);
+            if (!named) fail("`renamed_headers` names `c." ++ renamed.file ++ "`, which `c.files` does not list; drop the entry here and in BINDING.md");
+        }
 
         var tally: Tally = .{};
         for (c.files) |F| checkFile(F, &tally);
@@ -1141,4 +1374,14 @@ test "abi: every inline fn computes what C does" {
         std.debug.print("zplatform ABI: {d} calls of the {d} inline fns differ from C's own macros\n", .{ mismatches, compared });
         return error.MacroMismatch;
     }
+}
+
+test "abi: every API type that stands for an SDL type matches its raw twin" {
+    const tally = comptime blk: {
+        @setEvalBranchQuota(quota);
+        break :blk checkMirrors();
+    };
+    // The walk reached the API: each kind it checks is there.
+    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0);
+    try std.testing.expectEqual(@as(usize, unpaired.len), tally.unpaired);
 }

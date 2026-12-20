@@ -5,7 +5,7 @@ pub const SDL_LIL_ENDIAN: c_int = 1234;
 pub const SDL_BIG_ENDIAN: c_int = 4321;
 
 /// The target's byte order, as SDL's header reads it from the compiler.
-pub const SDL_BYTEORDER: c_int = switch (builtin.cpu.arch.endian()) {
+pub const SDL_BYTEORDER: c_int = switch (builtin.target.cpu.arch.endian()) {
     .little => SDL_LIL_ENDIAN,
     .big => SDL_BIG_ENDIAN,
 };

@@ -1,6 +1,8 @@
 //! The raw layer: SDL 3.4.22 exactly, one namespace per header, each named
-//! after its header (`SDL_init.h` is `c.init`). `files` lists every one of
-//! them; it is what the ABI check walks.
+//! after its header (`SDL_init.h` is `c.init`). The one exception is
+//! `SDL_main.h`, which is `c.sdl_main`: preflight's structure check refuses
+//! an import of any `main.zig`. `files` lists every one of them; it is what
+//! the ABI check walks.
 
 pub const assert = @import("c/assert.zig");
 pub const asyncio = @import("c/asyncio.zig");
@@ -30,7 +32,6 @@ pub const keycode = @import("c/keycode.zig");
 pub const loadso = @import("c/loadso.zig");
 pub const locale = @import("c/locale.zig");
 pub const log = @import("c/log.zig");
-pub const main = @import("c/main.zig");
 pub const messagebox = @import("c/messagebox.zig");
 pub const metal = @import("c/metal.zig");
 pub const misc = @import("c/misc.zig");
@@ -45,6 +46,7 @@ pub const properties = @import("c/properties.zig");
 pub const rect = @import("c/rect.zig");
 pub const render = @import("c/render.zig");
 pub const scancode = @import("c/scancode.zig");
+pub const sdl_main = @import("c/sdl_main.zig");
 pub const sensor = @import("c/sensor.zig");
 pub const stdinc = @import("c/stdinc.zig");
 pub const storage = @import("c/storage.zig");
@@ -88,7 +90,6 @@ pub const files = .{
     loadso,
     locale,
     log,
-    main,
     messagebox,
     metal,
     misc,
@@ -103,6 +104,7 @@ pub const files = .{
     rect,
     render,
     scancode,
+    sdl_main,
     sensor,
     stdinc,
     storage,

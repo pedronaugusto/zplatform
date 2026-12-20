@@ -7,12 +7,39 @@
 //! every one of those libraries with dlopen() at run time, so the library
 //! needs only libc, libm, libdl and libpthread to load.
 //!
-//! Each upstream is pinned at the release archive it publishes for its tag,
-//! where Zig's package fetch can unpack it (.tar.gz, .tar.xz or .tar.zst).
-//! The others are pinned at the archive their forge makes of the tag, which
-//! is the tag's tree:
+//! Every pin is lazy, and a Linux consumer fetches all of them, so their
+//! unpacked size is the size of that fetch. Most of each upstream's tree is
+//! never read: mesa's release archive is 414 MB for gbm.h and GL/, glib's
+//! 57 MB for its headers and three generator inputs.
 //!
-//! - libxkbcommon, PipeWire, JACK2 and systemd publish no release archive.
+//! An upstream hosted on GitLab (gitlab.freedesktop.org, gitlab.gnome.org) is
+//! therefore pinned at GitLab's archive of only the paths of its tag that this
+//! build reads:
+//!
+//!   https://<host>/<group>/<project>/-/archive/<tag>/<project>-<tag>.tar.gz?path=<dir or file>
+//!
+//! one lazy pin per path, named `<upstream>_<part>` when there are several
+//! (mesa_gbm and mesa_gl, for example). Zig strips the archive's top
+//! directory, so every file keeps its path in the upstream tree, and it
+//! hash-pins the unpacked contents, so the pin stays exact even if GitLab's
+//! gzip bytes for the same path change. These archives are the tag's tree. For
+//! the paths read here they are byte for byte the release archives they
+//! replaced, except libXcursor's Xcursor.h, which only the release archive
+//! ships configured. It is configured here from the tag's Xcursor.h.in.
+//!
+//! An upstream on GitLab keeps its whole archive where the paths it needs
+//! would save under 1 MB or take more than four pins. libdecor is the one
+//! case (384 KB). glib is the one exception to the four-pin limit: it takes
+//! five, because SDL's include path needs its glib/, gobject/ and gio/
+//! directories, gmodule/gmodule.h, and tools/gen-visibility-macros.py for the
+//! generators. Together they are 35 MB, against 57 MB for the release archive.
+//!
+//! An upstream hosted elsewhere (GitHub, or its own server) is pinned whole,
+//! at the release archive it publishes for its tag, where Zig's package fetch
+//! can unpack it (.tar.gz, .tar.xz or .tar.zst). The others are pinned at the
+//! archive their forge makes of the tag, which is the tag's tree:
+//!
+//! - libxkbcommon, JACK2 and systemd publish no release archive.
 //! - alsa-lib and libusb publish theirs only as .tar.bz2 (libusb also as
 //!   .7z), which Zig's package fetch cannot unpack.
 //!
@@ -22,10 +49,9 @@
 //! - expat's archive is the repository's expat/ directory, so its paths have
 //!   no expat/ prefix. It also ships an expat_config.h configured on the
 //!   release machine; the host tools configure their own.
-//! - libXcursor's archive ships Xcursor.h as configure wrote it, and IBus's
-//!   (made by `make dist`, with no meson.build) ships ibusversion.h and
-//!   ibusenumtypes.h. All three are the same for every target and are used
-//!   as shipped.
+//! - IBus's archive (made by `make dist`, with no meson.build) ships
+//!   ibusversion.h and ibusenumtypes.h. Both are the same for every target and
+//!   are used as shipped.
 //! - FriBidi's archive ships a stale lib/fribidi-unicode-version.h (Unicode
 //!   14.0.0, from fribidi 1.0.12). It is left out, and the header is generated
 //!   from the archive's Unicode data, as FriBidi's own meson build does.
@@ -81,6 +107,7 @@ const alsa_version = "1.2.16.1";
 const xkbcommon_version = .{ 1, 13, 3 };
 const libdecor_version = .{ 0, 2, 5 };
 const expat_version = "2.11.0";
+const xcursor_version = .{ 1, 2, 3 };
 
 /// The sonames SDL opens at run time: the names SDL's CMake records when it
 /// finds each library (target_get_dynamic_library, cmake/macros.cmake), as
@@ -136,9 +163,15 @@ const Deps = struct {
     libxtst: *std.Build.Dependency,
     /// <xkbcommon/xkbcommon.h>: src/video/wayland/SDL_waylanddyn.h, SDL_x11video.h.
     libxkbcommon: *std.Build.Dependency,
-    /// wayland-client.h, wayland-cursor.h, wayland-egl.h, wayland.xml and
-    /// wayland-scanner: src/video/wayland.
-    wayland: *std.Build.Dependency,
+    /// wayland's src/: wayland-client.h, wayland-version.h.in and the
+    /// scanner's sources: src/video/wayland.
+    wayland_src: *std.Build.Dependency,
+    /// wayland's cursor/: wayland-cursor.h.
+    wayland_cursor: *std.Build.Dependency,
+    /// wayland's egl/: wayland-egl.h.
+    wayland_egl: *std.Build.Dependency,
+    /// wayland's protocol/: wayland.xml.
+    wayland_protocol: *std.Build.Dependency,
     /// The XML parser wayland-scanner is built with.
     expat: *std.Build.Dependency,
     /// <libdecor.h>: SDL_waylanddyn.h.
@@ -147,26 +180,46 @@ const Deps = struct {
     alsa_lib: *std.Build.Dependency,
     /// <pulse/pulseaudio.h>: src/audio/pulseaudio/SDL_pulseaudio.c.
     pulseaudio: *std.Build.Dependency,
-    /// <pipewire/pipewire.h>, <spa/...>: src/audio/pipewire, src/camera/pipewire.
-    pipewire: *std.Build.Dependency,
+    /// pipewire's src/pipewire/: <pipewire/pipewire.h>: src/audio/pipewire,
+    /// src/camera/pipewire.
+    pipewire_src: *std.Build.Dependency,
+    /// pipewire's spa/include/: <spa/...>, through <pipewire/pipewire.h>.
+    pipewire_spa: *std.Build.Dependency,
     /// <jack/jack.h>: src/audio/jack/SDL_jackaudio.c.
     jack2: *std.Build.Dependency,
     /// <sndio.h>: src/audio/sndio/SDL_sndioaudio.c.
     sndio: *std.Build.Dependency,
     /// <dbus/dbus.h>: src/core/linux/SDL_dbus.h.
     dbus: *std.Build.Dependency,
-    /// <glib.h>, <gio/gio.h>, <glib-object.h>: through <ibus.h>.
-    glib: *std.Build.Dependency,
+    /// glib's glib/: <glib.h> and <glib/...>, through <ibus.h>;
+    /// glibconfig.h.in, gversionmacros.h.in and gunicode.h for the generators.
+    glib_glib: *std.Build.Dependency,
+    /// glib's gobject/: <glib-object.h> and <gobject/...>;
+    /// glib-enumtypes.h.template.
+    glib_gobject: *std.Build.Dependency,
+    /// glib's gio/: <gio/gio.h> and <gio/...>; gioenumtypes.h.template and
+    /// the meson.build that lists the headers glib-mkenums reads.
+    glib_gio: *std.Build.Dependency,
+    /// glib's gmodule/gmodule.h, which gio/giomodule.h includes.
+    glib_gmodule: *std.Build.Dependency,
+    /// glib's tools/gen-visibility-macros.py.
+    glib_tools: *std.Build.Dependency,
     /// <ibus.h>: src/core/linux/SDL_ibus.c.
     ibus: *std.Build.Dependency,
     /// <libudev.h> (systemd's src/libudev): src/core/linux/SDL_udev.h.
     systemd: *std.Build.Dependency,
     /// <libusb.h>: src/misc/SDL_libusb.h, src/hidapi/libusb/hid.c.
     libusb: *std.Build.Dependency,
-    /// <xf86drm.h>, <xf86drmMode.h>, <drm.h>: src/video/kmsdrm/SDL_kmsdrmvideo.h.
-    libdrm: *std.Build.Dependency,
-    /// <gbm.h>: SDL_kmsdrmvideo.h. <GL/glx.h>: src/video/x11/SDL_x11opengl.h.
-    mesa: *std.Build.Dependency,
+    /// libdrm's include/drm/: <drm.h>, through xf86drm.h.
+    libdrm_drm: *std.Build.Dependency,
+    /// libdrm's xf86drm.h: src/video/kmsdrm/SDL_kmsdrmvideo.h.
+    libdrm_xf86drm: *std.Build.Dependency,
+    /// libdrm's xf86drmMode.h: SDL_kmsdrmvideo.h.
+    libdrm_xf86drmmode: *std.Build.Dependency,
+    /// mesa's src/gbm/main/: <gbm.h>: SDL_kmsdrmvideo.h.
+    mesa_gbm: *std.Build.Dependency,
+    /// mesa's include/GL/: <GL/glx.h>: src/video/x11/SDL_x11opengl.h.
+    mesa_gl: *std.Build.Dependency,
     /// <fribidi.h>: src/core/unix/SDL_fribidi.h.
     fribidi: *std.Build.Dependency,
     /// <thai/thcell.h>: src/core/unix/SDL_libthai.h.
@@ -177,9 +230,9 @@ fn lazyDeps(b: *std.Build) ?Deps {
     var deps: Deps = undefined;
     var complete = true;
     inline for (@typeInfo(Deps).@"struct".field_names) |name| {
-        if (b.lazyDependency(name, .{})) |dep| {
+        if (b.dependencyLazy(name, .{})) |dep| {
             @field(deps, name) = dep;
-        } else complete = false;
+        } else |_| complete = false;
     }
     return if (complete) deps else null;
 }
@@ -274,13 +327,18 @@ pub fn configure(
         .{ deps.libxscrnsaver, "include" },
         .{ deps.libxtst, "include" },
         .{ deps.libxkbcommon, "include" },
-        .{ deps.wayland, "src" },
-        .{ deps.wayland, "cursor" },
-        .{ deps.wayland, "egl" },
-        .{ deps.pipewire, "spa/include" },
-        .{ deps.glib, "." },
+        .{ deps.wayland_src, "src" },
+        .{ deps.wayland_cursor, "cursor" },
+        .{ deps.wayland_egl, "egl" },
+        .{ deps.pipewire_spa, "spa/include" },
+        // glib's root, as <glib/...>, <gobject/...>, <gio/...>, <gmodule/...>:
+        // one pin per directory, each unpacked under its own name.
+        .{ deps.glib_glib, "." },
+        .{ deps.glib_gobject, "." },
+        .{ deps.glib_gio, "." },
+        .{ deps.glib_gmodule, "." },
         .{ deps.ibus, "src" },
-        .{ deps.libdrm, "include/drm" },
+        .{ deps.libdrm_drm, "include/drm" },
         .{ deps.libthai, "include" },
     };
     for (plain_includes) |inc| module.addSystemIncludePath(inc[0].path(inc[1]));
@@ -290,27 +348,22 @@ pub fn configure(
     for (generated.protocol_sources) |file| {
         module.addCSourceFile(.{ .file = file, .flags = &c_flags });
     }
-
-    addConfiguredHeadersStep(b, generated);
 }
 
 /// SDL_AddCommonCompilerFlags for clang, as sdl.zig compiles SDL's other
 /// sources.
 const c_flags = @import("sdl.zig").c_flags;
 
-/// `zig build linux-configured-headers` installs every configured header
-/// under <prefix>/linux-configured/, in the layout of tests/linux/<triple>/.
-/// build/linux/configured_test.zig runs it and compares.
-fn addConfiguredHeadersStep(b: *std.Build, generated: Generated) void {
-    if (b.top_level_steps.contains("linux-configured-headers")) return;
-    const step = b.step(
-        "linux-configured-headers",
-        "Install the system headers SDL's Linux build configures, for build/linux/configured_test.zig",
-    );
-    for (generated.configured) |c| {
-        const install = b.addInstallFileWithDir(c.file, .{ .custom = "linux-configured" }, c.name);
-        step.dependOn(&install.step);
-    }
+/// Every header the Linux build configures for `target`, in one directory with
+/// the layout of tests/linux/<triple>/, which build/linux/configured_test.zig
+/// compares with upstream's own output. Null while a lazy dependency is still
+/// to be fetched: the build is configured again once it is.
+pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
+    const deps = lazyDeps(b) orelse return null;
+    const generated = generate(b, sdl, deps, target);
+    const dir = b.addWriteFiles();
+    for (generated.configured) |c| _ = dir.addCopyFile(c.file, c.name);
+    return dir.getDirectory();
 }
 
 fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.Build.ResolvedTarget) Generated {
@@ -331,9 +384,17 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         .include_path = "X11/XlibConf.h",
     }, .{ .XTHREADS = 1, .XUSE_MTSAFE_API = 1 });
     stage(b, inc, &configured, xlibconf.getOutputFile(), "X11/XlibConf.h", "libx11/include/X11/XlibConf.h");
-    // The release archive ships Xcursor.h as configure wrote it: only the
-    // library version is substituted, so it is the same for every target.
-    stage(b, inc, &configured, deps.libxcursor.path("include/X11/Xcursor/Xcursor.h"), "X11/Xcursor/Xcursor.h", "libxcursor/include/X11/Xcursor/Xcursor.h");
+    // libXcursor configure.ac: AC_CONFIG_HEADERS substitutes only the
+    // library version, so Xcursor.h is the same for every target.
+    const xcursor_h = b.addConfigHeader(.{
+        .style = .{ .autoconf_undef = deps.libxcursor.path("include/X11/Xcursor/Xcursor.h.in") },
+        .include_path = "X11/Xcursor/Xcursor.h",
+    }, .{
+        .XCURSOR_LIB_MAJOR = xcursor_version[0],
+        .XCURSOR_LIB_MINOR = xcursor_version[1],
+        .XCURSOR_LIB_REVISION = xcursor_version[2],
+    });
+    stage(b, inc, &configured, xcursor_h.getOutputFile(), "X11/Xcursor/Xcursor.h", "libxcursor/include/X11/Xcursor/Xcursor.h");
 
     // khronos vulkan.h includes <xcb/xcb.h> when VK_USE_PLATFORM_XCB_KHR is
     // defined (src/video/SDL_vulkan_internal.h), and vulkan_xcb.h needs three
@@ -360,12 +421,12 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     _ = inc.addCopyFile(deps.systemd.path("src/libudev/libudev.h"), "libudev.h");
     _ = inc.addCopyFile(deps.libusb.path("libusb/libusb.h"), "libusb.h");
     _ = inc.addCopyFile(deps.sndio.path("libsndio/sndio.h"), "sndio.h");
-    _ = inc.addCopyFile(deps.libdrm.path("xf86drm.h"), "xf86drm.h");
-    _ = inc.addCopyFile(deps.libdrm.path("xf86drmMode.h"), "xf86drmMode.h");
-    _ = inc.addCopyFile(deps.mesa.path("src/gbm/main/gbm.h"), "gbm.h");
+    _ = inc.addCopyFile(deps.libdrm_xf86drm.path("xf86drm.h"), "xf86drm.h");
+    _ = inc.addCopyFile(deps.libdrm_xf86drmmode.path("xf86drmMode.h"), "xf86drmMode.h");
+    _ = inc.addCopyFile(deps.mesa_gbm.path("src/gbm/main/gbm.h"), "gbm.h");
     // Only GL/: mesa's include/ also has EGL/, GLES2/ and KHR/, which must
     // not shadow SDL's own Khronos headers.
-    _ = inc.addCopyDirectory(deps.mesa.path("include/GL"), "GL", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(deps.mesa_gl.path("include/GL"), "GL", .{ .include_extensions = &.{".h"} });
     _ = inc.addCopyDirectory(deps.jack2.path("common/jack"), "jack", .{ .include_extensions = &.{".h"} });
 
     // -- ALSA ---------------------------------------------------------------
@@ -374,8 +435,8 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         const run = b.addRunArtifact(tools.gen);
         run.addArg("alsa-asoundlib");
         run.addFileArg(deps.alsa_lib.path("configure.ac"));
-        run.addDirectoryArg(deps.alsa_lib.path("include"));
-        const out = run.addOutputFileArg("asoundlib.h");
+        run.addDirectoryArg2(deps.alsa_lib.path("include"), .{});
+        const out = run.addOutputFileArg2("asoundlib.h", .{});
         stage(b, inc, &configured, out, "alsa/asoundlib.h", "alsa-lib/include/asoundlib.h");
     }
     {
@@ -383,7 +444,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         run.addArg("alsa-version");
         run.addFileArg(deps.alsa_lib.path("include/Makefile.am"));
         run.addArg(alsa_version);
-        const out = run.addOutputFileArg("version.h");
+        const out = run.addOutputFileArg2("version.h", .{});
         stage(b, inc, &configured, out, "alsa/version.h", "alsa-lib/include/version.h");
     }
 
@@ -400,9 +461,9 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     });
     stage(b, inc, &configured, pulse_version_h.getOutputFile(), "pulse/version.h", "pulseaudio/src/pulse/version.h");
 
-    _ = inc.addCopyDirectory(deps.pipewire.path("src/pipewire"), "pipewire", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(deps.pipewire_src.path("src/pipewire"), "pipewire", .{ .include_extensions = &.{".h"} });
     const pipewire_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.pipewire.path("src/pipewire/version.h.in") },
+        .style = .{ .meson = deps.pipewire_src.path("src/pipewire/version.h.in") },
         .include_path = "pipewire/version.h",
     }, .{
         .PIPEWIRE_VERSION_MAJOR = pipewire_version[0],
@@ -425,22 +486,22 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // The headers stay where they are (include path: glib's root, as
     // <glib/...>, <gobject/...>, <gio/...>, <gmodule/...>); the top-level
     // ones and the generated ones are staged.
-    _ = inc.addCopyFile(deps.glib.path("glib/glib.h"), "glib.h");
-    _ = inc.addCopyFile(deps.glib.path("glib/glib-object.h"), "glib-object.h");
-    _ = inc.addCopyFile(deps.glib.path("gmodule/gmodule.h"), "gmodule.h");
+    _ = inc.addCopyFile(deps.glib_glib.path("glib/glib.h"), "glib.h");
+    _ = inc.addCopyFile(deps.glib_glib.path("glib/glib-object.h"), "glib-object.h");
+    _ = inc.addCopyFile(deps.glib_gmodule.path("gmodule/gmodule.h"), "gmodule.h");
     const glibconfig = b.addConfigHeader(.{
-        .style = .{ .meson = deps.glib.path("glib/glibconfig.h.in") },
+        .style = .{ .meson = deps.glib_glib.path("glib/glibconfig.h.in") },
         .include_path = "glibconfig.h",
     }, glibConfig(t));
     stage(b, inc, &configured, glibconfig.getOutputFile(), "glibconfig.h", "glib/glib/glibconfig.h");
     {
-        const script = deps.glib.path("tools/gen-visibility-macros.py");
+        const script = deps.glib_tools.path("tools/gen-visibility-macros.py");
         const run = b.addRunArtifact(tools.gen);
         run.addArg("glib-versions");
         run.addFileArg(script);
-        run.addFileArg(deps.glib.path("glib/gversionmacros.h.in"));
+        run.addFileArg(deps.glib_glib.path("glib/gversionmacros.h.in"));
         run.addArg(glib_version);
-        const out = run.addOutputFileArg("gversionmacros.h");
+        const out = run.addOutputFileArg2("gversionmacros.h", .{});
         stage(b, inc, &configured, out, "glib/gversionmacros.h", "glib/glib/gversionmacros.h");
         for ([_][3][]const u8{
             .{ "GLIB", "glib/glib-visibility.h", "glib/glib/glib-visibility.h" },
@@ -453,7 +514,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
             vis.addFileArg(script);
             vis.addArg(v[0]);
             vis.addArg(glib_version);
-            const vis_out = vis.addOutputFileArg(std.fs.path.basename(v[1]));
+            const vis_out = vis.addOutputFileArg2(std.Io.Dir.path.basename(v[1]), .{});
             stage(b, inc, &configured, vis_out, v[1], v[2]);
         }
     }
@@ -461,9 +522,9 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         // gobject/meson.build: glib-mkenums over glib's gunicode.h.
         const run = b.addRunArtifact(tools.gen);
         run.addArg("mkenums");
-        const out = run.addOutputFileArg("glib-enumtypes.h");
-        run.addFileArg(deps.glib.path("gobject/glib-enumtypes.h.template"));
-        run.addFileArg(deps.glib.path("glib/gunicode.h"));
+        const out = run.addOutputFileArg2("glib-enumtypes.h", .{});
+        run.addFileArg(deps.glib_gobject.path("gobject/glib-enumtypes.h.template"));
+        run.addFileArg(deps.glib_glib.path("glib/gunicode.h"));
         stage(b, inc, &configured, out, "gobject/glib-enumtypes.h", "glib/gobject/glib-enumtypes.h");
     }
     {
@@ -473,12 +534,12 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         // which declares no enumeration.
         const run = b.addRunArtifact(tools.gen);
         run.addArg("mkenums");
-        const out = run.addOutputFileArg("gioenumtypes.h");
-        run.addFileArg(deps.glib.path("gio/gioenumtypes.h.template"));
+        const out = run.addOutputFileArg2("gioenumtypes.h", .{});
+        run.addFileArg(deps.glib_gio.path("gio/gioenumtypes.h.template"));
         run.addArg("--meson-files");
-        run.addFileArg(deps.glib.path("gio/meson.build"));
+        run.addFileArg(deps.glib_gio.path("gio/meson.build"));
         run.addArg("gio_headers,application_headers,settings_headers,gdbus_headers");
-        addDirectoryInput(run, deps.glib.path("gio"));
+        addDirectoryInput(run, deps.glib_gio.path("gio"));
         stage(b, inc, &configured, out, "gio/gioenumtypes.h", "glib/gio/gioenumtypes.h");
     }
 
@@ -531,7 +592,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
 
     // -- Wayland ----------------------------------------------------------------
     const wayland_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.wayland.path("src/wayland-version.h.in") },
+        .style = .{ .meson = deps.wayland_src.path("src/wayland-version.h.in") },
         .include_path = "wayland-version.h",
     }, waylandVersion());
     stage(b, inc, &configured, wayland_version_h.getOutputFile(), "wayland-version.h", "wayland/src/wayland-version.h");
@@ -541,7 +602,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // The core protocol from wayland itself (SDL's wayland-protocols/wayland.xml
     // is the same file), then every protocol SDL carries, as SDL's CMake
     // globs them (cmake/sdlchecks.cmake WaylandProtocolGen).
-    scanProtocol(b, tools, protocols, &protocol_sources, deps.wayland.path("protocol/wayland.xml"), "wayland");
+    scanProtocol(b, tools, protocols, &protocol_sources, deps.wayland_protocol.path("protocol/wayland.xml"), "wayland");
     for (sdlProtocols(b, sdl)) |name| {
         if (std.mem.eql(u8, name, "wayland")) continue;
         const xml = sdl.path(b.fmt("wayland-protocols/{s}.xml", .{name}));
@@ -590,13 +651,13 @@ fn scanProtocol(
     header.addArg("client-header");
     header.addFileArg(xml);
     const header_name = b.fmt("{s}-client-protocol.h", .{name});
-    _ = protocols.addCopyFile(header.addOutputFileArg(header_name), header_name);
+    _ = protocols.addCopyFile(header.addOutputFileArg2(header_name, .{}), header_name);
 
     // SDL's CMake uses private-code with a wayland-scanner of 1.15 or newer.
     const code = b.addRunArtifact(tools.wayland_scanner);
     code.addArg("private-code");
     code.addFileArg(xml);
-    sources.append(b.allocator, code.addOutputFileArg(b.fmt("{s}-protocol.c", .{name}))) catch @panic("OOM");
+    sources.append(b.allocator, code.addOutputFileArg2(b.fmt("{s}-protocol.c", .{name}), .{})) catch @panic("OOM");
 }
 
 /// The stems of SDL's wayland-protocols/*.xml, sorted.
@@ -609,7 +670,7 @@ fn sdlProtocols(b: *std.Build, sdl: *std.Build.Dependency) []const []const u8 {
     var it = dir.iterate();
     while (it.next(io) catch |err| std.process.fatal("zplatform: cannot list SDL's wayland-protocols: {t}", .{err})) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".xml")) continue;
-        names.append(b.allocator, b.dupe(entry.name[0 .. entry.name.len - ".xml".len])) catch @panic("OOM");
+        names.append(b.allocator, b.graph.dupeString(entry.name[0 .. entry.name.len - ".xml".len])) catch @panic("OOM");
     }
     std.mem.sort([]const u8, names.items, {}, struct {
         fn lessThan(_: void, a: []const u8, c: []const u8) bool {
@@ -628,7 +689,7 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
         .root_module = b.createModule(.{
             .root_source_file = b.path("build/linux/gen.zig"),
             .target = host,
-            .optimize = .Debug,
+            .optimize = .debug,
         }),
     });
 
@@ -640,13 +701,13 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
         .style = .{ .cmake = deps.expat.path("expat_config.h.cmake") },
         .include_path = "expat_config.h",
     }, expatConfig(host.result));
-    const scanner_module = b.createModule(.{ .target = host, .optimize = .ReleaseSafe, .link_libc = true });
+    const scanner_module = b.createModule(.{ .target = host, .optimize = .safe, .link_libc = true });
     scanner_module.addConfigHeader(expat_config);
     scanner_module.addIncludePath(deps.expat.path("lib"));
-    scanner_module.addIncludePath(deps.wayland.path("src"));
-    scanner_module.addIncludePath(deps.wayland.path("protocol"));
+    scanner_module.addIncludePath(deps.wayland_src.path("src"));
+    scanner_module.addIncludePath(deps.wayland_protocol.path("protocol"));
     const wayland_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.wayland.path("src/wayland-version.h.in") },
+        .style = .{ .meson = deps.wayland_src.path("src/wayland-version.h.in") },
         .include_path = "wayland-version.h",
     }, waylandVersion());
     scanner_module.addConfigHeader(wayland_version_h);
@@ -663,14 +724,14 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
             "lib/random_dev_urandom.c"),
     });
     scanner_module.addCSourceFiles(.{
-        .root = deps.wayland.path("src"),
+        .root = deps.wayland_src.path("src"),
         .files = &.{ "scanner.c", "wayland-util.c" },
     });
     const wayland_scanner = b.addExecutable(.{ .name = "wayland-scanner", .root_module = scanner_module });
 
     // fribidi gen.tab/meson.build, gen-unicode-version: built without
     // fribidi's config.h, with the few defines it passes on the command line.
-    const fribidi_module = b.createModule(.{ .target = host, .optimize = .ReleaseSafe, .link_libc = true });
+    const fribidi_module = b.createModule(.{ .target = host, .optimize = .safe, .link_libc = true });
     for ([_][]const u8{ ".", "lib", "gen.tab" }) |p| fribidi_module.addIncludePath(deps.fribidi.path(p));
     fribidi_module.addCMacro("HAVE_STRINGIZE", "1");
     fribidi_module.addCMacro("DONT_HAVE_FRIBIDI_CONFIG_H", "1");
@@ -785,7 +846,9 @@ const WaylandVersion = struct {
 /// dbus meson.build:236-307, for the LP64 targets this build supports:
 /// the first type of each size in short, int, long, long long.
 fn dbusArchDeps(t: std.Target) DbusArchDeps {
-    std.debug.assert(t.cTypeByteSize(.long) == 8 and t.cTypeByteSize(.int) == 4 and t.cTypeByteSize(.short) == 2);
+    std.debug.assert(t.cTypeByteSize(.long) == 8);
+    std.debug.assert(t.cTypeByteSize(.int) == 4);
+    std.debug.assert(t.cTypeByteSize(.short) == 2);
     return .{
         .DBUS_INT64_TYPE = "long",
         .DBUS_INT64_CONSTANT = "(val##L)",
@@ -819,15 +882,25 @@ fn quoted(comptime s: []const u8) []const u8 {
     return "\"" ++ s ++ "\"";
 }
 
+/// The minor and micro numbers of `glib_version`, read at compile time.
+fn glibMinorMicro() struct { i64, i64 } {
+    var it = std.mem.splitScalar(u8, glib_version, '.');
+    _ = it.next();
+    const minor = std.fmt.parseInt(i64, it.next() orelse @compileError("glib_version has no minor"), 10) catch
+        @compileError("glib_version's minor is no number");
+    const micro = std.fmt.parseInt(i64, it.next() orelse @compileError("glib_version has no micro"), 10) catch
+        @compileError("glib_version's micro is no number");
+    return .{ minor, micro };
+}
+
 /// glib meson.build, for the LP64 Linux targets this build supports. A
 /// set_quoted value carries its quotes here, since a meson-style ConfigHeader
 /// substitutes @VAR@ text as given.
 fn glibConfig(t: std.Target) GlibConfig {
-    std.debug.assert(t.os.tag == .linux and t.cTypeByteSize(.long) == 8 and t.ptrBitWidth() == 64);
-    var minor_it = std.mem.splitScalar(u8, glib_version, '.');
-    _ = minor_it.next();
-    const minor = std.fmt.parseInt(i64, minor_it.next().?, 10) catch unreachable;
-    const micro = std.fmt.parseInt(i64, minor_it.next().?, 10) catch unreachable;
+    std.debug.assert(t.os.tag == .linux);
+    std.debug.assert(t.cTypeByteSize(.long) == 8);
+    std.debug.assert(t.ptrBitWidth() == 64);
+    const minor, const micro = comptime glibMinorMicro();
     return .{
         .gint16 = "short",
         .gint16_modifier = quoted("h"),

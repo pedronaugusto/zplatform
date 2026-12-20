@@ -18,15 +18,22 @@
 //! - an untagged function without a thread assignment (`.family`, or
 //!   `.thread_assigned` with non-empty `.evidence`), and an assignment on a
 //!   function SDL tags itself;
-//! - a family no function uses, or one without evidence.
+//! - a family no function uses, or one without evidence;
+//! - a `wrapped` verdict that nothing in the API layer calls: no
+//!   `c.<header>.SDL_Name` appears in the API's sources (`src/**/*.zig` but
+//!   `src/c/`, `src/c.zig`, `src/testing/`, `src/tests.zig` and the
+//!   `*_test.zig` files);
+//! - a reference to a main-class function (SDL's `.main`, or assigned
+//!   `.main` itself or by its family) in an API source with no call
+//!   `thread_class.main()` before it in the innermost function around it.
+//!
+//! The last two are lexical: they read tokens, not types, so a call through
+//! an alias of `c` or of the function escapes them, which BINDING.md's
+//! naming rule rules out.
 //!
 //! On success it prints one line, the tally. A `platform` raw verdict counts as
 //! open, not done: those functions are still to be wrapped for the engine's
 //! mobile targets.
-//!
-//! Two checks wait for the API layer, and are not here yet: that a `wrapped`
-//! verdict has a caller in `src/*.zig` outside `src/c/`, and that a wrapper of
-//! a main-class function calls the main-thread assertion.
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -107,9 +114,25 @@ pub const Report = struct {
     }
 };
 
-/// Checks `source` (the ledger's text) against `functions` (a harvest),
-/// writing each problem to `out` as `ci/ledger.zon:LINE: NAME: what`.
-pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Function, out: *Io.Writer) !Report {
+/// One source file of the API layer, by its path from the repository root.
+pub const Source = struct { path: []const u8, text: [:0]const u8 };
+
+/// One `c.<header>.SDL_Name` in an API source.
+const Reference = struct {
+    path: []const u8,
+    line: u32,
+    /// The innermost function around it, or null at container level.
+    function: ?[]const u8,
+    /// Whether `thread_class.main()` comes before it in that function.
+    after_main: bool,
+};
+
+const References = std.StringHashMapUnmanaged(std.ArrayList(Reference));
+
+/// Checks `source` (the ledger's text) against `functions` (a harvest) and
+/// `sources` (the API layer's files), writing each problem to `out` as
+/// `ci/ledger.zon:LINE: NAME: what`.
+pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Function, sources: []const Source, out: *Io.Writer) !Report {
     var report: Report = .{};
     var ctx: Context = .{ .a = a, .out = out, .report = &report, .ast = undefined, .zoir = undefined };
     ctx.ast = try Ast.parse(a, source, .{ .mode = .zon });
@@ -143,6 +166,9 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
         }
     }
 
+    var references: References = .empty;
+    for (sources) |file| try ctx.scan(file, &references);
+
     var by_name: std.StringHashMapUnmanaged(*const harvest.Function) = .empty;
     for (functions) |*f| try by_name.put(a, f.name, f);
     var listed: std.StringHashMapUnmanaged(void) = .empty;
@@ -154,6 +180,7 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
             continue;
         };
         try ctx.checkEntry(e, f, &families);
+        try ctx.checkCallers(e, f, &families, references.get(e.name));
     }
     for (functions) |f| {
         if (!listed.contains(f.name)) try ctx.problemAt(0, f.name, "exported by SDL (SDL_dynapi.sym) but has no ledger entry", .{});
@@ -482,6 +509,69 @@ const Context = struct {
         r.assigned.getPtr(t).* += 1;
     }
 
+    /// Records every `c.<header>.SDL_Name` in `file`, with the function
+    /// around it and whether `thread_class.main()` precedes it there.
+    fn scan(ctx: *Context, file: Source, references: *References) !void {
+        var tree = try Ast.parse(ctx.a, file.text, .{ .mode = .zig });
+        if (tree.errors.len != 0) return ctx.problemAt(0, file.path, "the source does not parse, so its calls cannot be read", .{});
+
+        const Body = struct { first: Ast.TokenIndex, last: Ast.TokenIndex, name: []const u8 };
+        var bodies: std.ArrayList(Body) = .empty;
+        for (0..tree.nodes.len) |i| {
+            const node: Ast.Node.Index = @fromBackingInt(@as(u32, @intCast(i)));
+            if (tree.nodeTag(node) != .fn_decl) continue;
+            const body = tree.nodeData(node).node_and_node[1];
+            const name_token = tree.nodeMainToken(node) + 1;
+            const name = if (tree.tokenTag(name_token) == .identifier) tree.tokenSlice(name_token) else "(anonymous)";
+            try bodies.append(ctx.a, .{ .first = tree.firstToken(body), .last = tree.lastToken(body), .name = name });
+        }
+
+        const tags = tree.tokens.items(.tag);
+        var t: Ast.TokenIndex = 0;
+        while (t + 4 < tags.len) : (t += 1) {
+            if (!isToken(&tree, t, .identifier, "c")) continue;
+            if (t > 0 and tags[t - 1] == .period) continue;
+            if (tags[t + 1] != .period or tags[t + 2] != .identifier or tags[t + 3] != .period or tags[t + 4] != .identifier) continue;
+            const name = tree.tokenSlice(t + 4);
+            if (!std.mem.startsWith(u8, name, "SDL_")) continue;
+
+            var around: ?Body = null;
+            for (bodies.items) |body| {
+                if (body.first > t or body.last < t) continue;
+                if (around == null or body.last - body.first < around.?.last - around.?.first) around = body;
+            }
+            const after_main = if (around) |body| callsMainBetween(&tree, body.first, t) else false;
+            const entry = try references.getOrPut(ctx.a, name);
+            if (!entry.found_existing) entry.value_ptr.* = .empty;
+            try entry.value_ptr.append(ctx.a, .{
+                .path = file.path,
+                .line = @intCast(tree.tokenLocation(0, t).line + 1),
+                .function = if (around) |body| body.name else null,
+                .after_main = after_main,
+            });
+        }
+    }
+
+    /// The two caller checks for one entry: a `wrapped` verdict has a
+    /// caller, and every caller of a main-class function asserts the main
+    /// thread first.
+    fn checkCallers(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family), found: ?std.ArrayList(Reference)) !void {
+        const callers = if (found) |list| list.items else &.{};
+        if (e.verdict) |verdict| {
+            if (verdict == .wrapped and callers.len == 0)
+                try ctx.problemAt(e.line, e.name, "verdict .wrapped, but no API source calls it (no c.<header>.{s} in src/ outside src/c/ and the tests)", .{e.name});
+        }
+        if (!isMainClass(e, f, families)) return;
+        for (callers) |caller| {
+            if (caller.after_main) continue;
+            if (caller.function) |function| {
+                try ctx.problemAt(e.line, e.name, "a main-thread function, but {s}:{d} (fn {s}) calls it with no thread_class.main() before it in that function", .{ caller.path, caller.line, function });
+            } else {
+                try ctx.problemAt(e.line, e.name, "a main-thread function, but {s}:{d} names it outside any function, where no thread_class.main() can precede it", .{ caller.path, caller.line });
+            }
+        }
+    }
+
     fn compareString(ctx: *Context, e: *const Entry, field: []const u8, have: ?[]const u8, want: []const u8) !void {
         if (have) |h| {
             if (!std.mem.eql(u8, h, want)) try ctx.problemAt(e.line, e.name, "field {s}: ledger says \"{s}\", SDL says \"{s}\"", .{ field, h, want });
@@ -494,6 +584,59 @@ const Context = struct {
         } else try ctx.problemAt(e.line, e.name, "field {s} missing; SDL's doc says {}", .{ field, want });
     }
 };
+
+/// Whether SDL, the entry or its family puts the function on the main thread.
+fn isMainClass(e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family)) bool {
+    if (f.thread == .main) return true;
+    if (e.thread_assigned) |t| return t == .main;
+    if (e.family) |name| {
+        if (families.get(name)) |fam| return fam.thread == .main;
+    }
+    return false;
+}
+
+fn isToken(tree: *const Ast, t: Ast.TokenIndex, tag: std.zig.Token.Tag, text: []const u8) bool {
+    return tree.tokenTag(t) == tag and std.mem.eql(u8, tree.tokenSlice(t), text);
+}
+
+/// Whether `thread_class.main(` appears in the tokens from `first` up to,
+/// not including, `end`.
+fn callsMainBetween(tree: *const Ast, first: Ast.TokenIndex, end: Ast.TokenIndex) bool {
+    var t = first;
+    while (t + 3 < end) : (t += 1) {
+        if (isToken(tree, t, .identifier, "thread_class") and tree.tokenTag(t + 1) == .period and
+            isToken(tree, t + 2, .identifier, "main") and tree.tokenTag(t + 3) == .l_paren) return true;
+    }
+    return false;
+}
+
+/// Whether the file at `path`, from the repository root, is part of the API
+/// layer: a Zig file under `src/` that is not the raw layer, the test entry,
+/// a test, or test support.
+pub fn isApiSource(path: []const u8) bool {
+    if (!std.mem.startsWith(u8, path, "src/") or !std.mem.endsWith(u8, path, ".zig")) return false;
+    if (std.mem.startsWith(u8, path, "src/c/") or std.mem.startsWith(u8, path, "src/testing/")) return false;
+    if (std.mem.eql(u8, path, "src/c.zig") or std.mem.eql(u8, path, "src/tests.zig")) return false;
+    return !std.mem.endsWith(u8, path, "_test.zig");
+}
+
+/// The API layer's sources, read from `src/`.
+fn readSources(io: Io, a: Allocator) ![]const Source {
+    var src = try Io.Dir.cwd().openDir(io, "src", .{ .iterate = true });
+    defer src.close(io);
+    var walker = try src.walk(a);
+    defer walker.deinit();
+    var sources: std.ArrayList(Source) = .empty;
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        const path = try std.mem.concat(a, u8, &.{ "src/", entry.path });
+        std.mem.replaceScalar(u8, path, '\\', '/');
+        if (!isApiSource(path)) continue;
+        const text = try src.readFileAllocOptions(io, entry.path, a, .limited(16 << 20), .of(u8), 0);
+        try sources.append(a, .{ .path = path, .text = text });
+    }
+    return sources.items;
+}
 
 fn isBlank(s: []const u8) bool {
     return std.mem.trim(u8, s, " \t\r\n").len == 0;
@@ -510,7 +653,7 @@ fn defaultSdlTree(io: Io, a: Allocator) ![]const u8 {
     const sdl = zonField(&zoir, deps, "sdl") orelse return error.NoSdlDependency;
     const hash = zonField(&zoir, sdl, "hash") orelse return error.NoSdlDependency;
     return switch (hash.get(&zoir)) {
-        .string_literal => |s| try std.fmt.allocPrint(a, "zig-pkg/{s}", .{s}),
+        .string_literal => |s| try a.print("zig-pkg/{s}", .{s}),
         else => error.NoSdlDependency,
     };
 }
@@ -545,7 +688,8 @@ pub fn main(init: std.process.Init) !void {
     defer sdl.close(io);
     const harvested = try harvest.harvest(io, a, sdl);
     const source = try Io.Dir.cwd().readFileAllocOptions(io, ledger_path, a, .limited(16 << 20), .of(u8), 0);
-    const report = try check(a, source, harvested.functions, err);
+    const sources = try readSources(io, a);
+    const report = try check(a, source, harvested.functions, sources, err);
     if (report.problems != 0) {
         try err.print("coverage: {d} problem(s) in {s}\n", .{ report.problems, ledger_path });
         try err.flush();
@@ -583,18 +727,41 @@ const good_ledger =
     \\}
 ;
 
+/// The API source `good_ledger` needs: SDL_A, the one `wrapped` verdict and
+/// a main-thread function, called after the main-thread assertion.
+const good_source =
+    \\const c = @import("c.zig");
+    \\const thread_class = @import("thread_class.zig");
+    \\
+    \\/// Calls SDL_A.
+    \\pub fn a() void {
+    \\    thread_class.main();
+    \\    c.a.SDL_A();
+    \\}
+    \\
+;
+
 /// Runs `check` on `ledger`, returning the report and what it wrote.
 fn run(a: Allocator, ledger: []const u8) !struct { Report, []const u8 } {
+    return runWith(a, ledger, &.{.{ .path = "src/a.zig", .text = good_source }});
+}
+
+/// Runs `check` on `ledger` and the API sources `sources`.
+fn runWith(a: Allocator, ledger: []const u8, sources: []const Source) !struct { Report, []const u8 } {
     var out: Io.Writer.Allocating = .init(a);
     const source = try a.dupeSentinel(u8, ledger, 0);
-    const report = try check(a, source, &test_functions, &out.writer);
+    const report = try check(a, source, &test_functions, sources, &out.writer);
     return .{ report, out.written() };
 }
 
 fn expectRefused(ledger: []const u8, needles: []const []const u8) !void {
+    return expectRefusedWith(ledger, &.{.{ .path = "src/a.zig", .text = good_source }}, needles);
+}
+
+fn expectRefusedWith(ledger: []const u8, sources: []const Source, needles: []const []const u8) !void {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const report, const text = try run(arena.allocator(), ledger);
+    const report, const text = try runWith(arena.allocator(), ledger, sources);
     if (report.problems == 0) {
         std.debug.print("expected a refusal, got none\n", .{});
         return error.TestExpectedRefusal;
@@ -696,4 +863,71 @@ test "a refused entry still counts as listed, so it is reported once" {
     const report, const text = try run(a, try replaceOnce(a, good_ledger, ".verdict = .wrapped", ".verdict = .bogus"));
     try std.testing.expectEqual(1, report.problems);
     try std.testing.expect(std.mem.find(u8, text, "no ledger entry") == null);
+}
+
+/// `good_source` with `from` replaced by `to`, as one API source.
+fn sourceWith(a: Allocator, from: []const u8, to: []const u8) ![]const Source {
+    const text = try a.dupeSentinel(u8, try replaceOnce(a, good_source, from, to), 0);
+    const sources = try a.alloc(Source, 1);
+    sources[0] = .{ .path = "src/a.zig", .text = text };
+    return sources;
+}
+
+test "a wrapped verdict that no API source calls is refused, naming the function" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const wanted = "SDL_A: verdict .wrapped, but no API source calls it";
+    try expectRefusedWith(good_ledger, &.{}, &.{wanted});
+    try expectRefusedWith(good_ledger, try sourceWith(a, "    c.a.SDL_A();\n", ""), &.{wanted});
+    // Another name, a comment or a string is no call.
+    try expectRefusedWith(good_ledger, try sourceWith(a, "    c.a.SDL_A();\n", "    c.a.SDL_AB();\n    // c.a.SDL_A();\n    _ = \"c.a.SDL_A\";\n"), &.{wanted});
+}
+
+test "a main-thread function called with no thread_class.main() before it is refused, naming the function and the wrapper" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const wanted = "SDL_A: a main-thread function, but src/a.zig:6 (fn a) calls it with no thread_class.main() before it";
+    try expectRefusedWith(good_ledger, try sourceWith(a, "    thread_class.main();\n", ""), &.{wanted});
+    // After the call is too late.
+    try expectRefusedWith(good_ledger, try sourceWith(a, "    thread_class.main();\n    c.a.SDL_A();\n", "    c.a.SDL_A();\n    thread_class.main();\n"), &.{"SDL_A: a main-thread function, but src/a.zig:6 (fn a)"});
+    // An assertion in another function does not count, nor a mere mention.
+    try expectRefusedWith(good_ledger, try sourceWith(a, "    thread_class.main();\n    c.a.SDL_A();\n}\n", "    thread_class.main();\n}\n\nfn b() void {\n    _ = thread_class.main;\n    c.a.SDL_A();\n}\n"), &.{"(fn b) calls it with no thread_class.main()"});
+    // A reference outside any function has no assertion to follow.
+    try expectRefusedWith(good_ledger, try sourceWith(a, "const c = @import(\"c.zig\");\n", "const c = @import(\"c.zig\");\nconst alias = c.a.SDL_A;\n"), &.{"SDL_A: a main-thread function, but src/a.zig:2 names it outside any function"});
+}
+
+test "the innermost function is the one that must assert, and a family or an assignment makes a function main-class" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // The assertion in the outer function does not cover a nested one.
+    const nested = try sourceWith(a, "    c.a.SDL_A();\n", "    const Inner = struct {\n        fn call() void {\n            c.a.SDL_A();\n        }\n    };\n    Inner.call();\n");
+    try expectRefusedWith(good_ledger, nested, &.{"(fn call) calls it with no thread_class.main()"});
+
+    // SDL_C is untagged; its family puts it on the main thread.
+    const main_family = try replaceOnce(a, good_ledger, ".thread = .object", ".thread = .main");
+    const calls_c = try sourceWith(a, "}\n", "}\n\nfn c2() void {\n    c.c.SDL_C();\n}\n");
+    try expectRefusedWith(main_family, calls_c, &.{"SDL_C: a main-thread function, but src/a.zig:11 (fn c2)"});
+    // An object-class family asks for nothing.
+    const report, const text = try runWith(a, good_ledger, calls_c);
+    try std.testing.expectEqualStrings("", text);
+    try std.testing.expectEqual(0, report.problems);
+    // SDL_D is assigned .any; assigned .main, it needs the assertion too.
+    const main_assigned = try replaceOnce(a, good_ledger, ".thread_assigned = .any", ".thread_assigned = .main");
+    const calls_d = try sourceWith(a, "}\n", "}\n\nfn d() void {\n    c.c.SDL_D();\n}\n");
+    try expectRefusedWith(main_assigned, calls_d, &.{"SDL_D: a main-thread function, but src/a.zig:11 (fn d)"});
+}
+
+test "only the API layer's files are read for callers" {
+    try std.testing.expect(isApiSource("src/init.zig"));
+    try std.testing.expect(isApiSource("src/nested/thing.zig"));
+    try std.testing.expect(!isApiSource("src/c/init.zig"));
+    try std.testing.expect(!isApiSource("src/c.zig"));
+    try std.testing.expect(!isApiSource("src/tests.zig"));
+    try std.testing.expect(!isApiSource("src/init_test.zig"));
+    try std.testing.expect(!isApiSource("src/testing/headless.zig"));
+    try std.testing.expect(!isApiSource("src/notes.md"));
+    try std.testing.expect(!isApiSource("ci/coverage.zig"));
 }

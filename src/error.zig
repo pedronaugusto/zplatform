@@ -1,0 +1,169 @@
+//! Errors: SDL's failure convention as Zig errors, and SDL's message read
+//! without allocating.
+//!
+//! SDL reports a failure as `false`, `NULL`, `0` or `-1`, depending on the
+//! function, and leaves a message in a string that belongs to the calling
+//! thread. `ok`, `nonNull`, `nonZero` and `nonNegative` turn each of those
+//! return shapes into `Error`. `lastError` and `copyLastError` read the
+//! message. A wrapper makes no other SDL call between the call that failed
+//! and its return, so the message is still the failed call's. `setError`,
+//! `outOfMemory` and `clearError` write it, for Zig code that SDL calls and
+//! that reports a failure the way SDL's own functions do.
+//!
+//! Some failures are states an engine recovers from. They never arrive as
+//! `error.SdlFailed`:
+//!
+//! - the swapchain is unavailable (a minimised window): the call returns
+//!   an optional, and null is not an error;
+//! - a device handle's device was unplugged: the call returns
+//!   `error.Disconnected` (`Disconnected`), decided by SDL's own
+//!   `SDL_*Connected` check;
+//! - SDL reports the rest as events: `Recoverable` names them.
+
+const std = @import("std");
+const c = @import("c.zig");
+const format = @import("format.zig");
+
+/// The errors a wrapper returns. SDL has no error codes, only messages, so
+/// `SdlFailed` stands for every failure SDL reports.
+pub const Error = error{
+    /// SDL reported a failure. `lastError` has its message.
+    SdlFailed,
+    /// A length does not fit the integer type SDL takes. SDL was not called.
+    TooLong,
+    /// The wrapper knew before calling that this target cannot do it. SDL
+    /// was not called.
+    NotSupported,
+};
+
+/// A call on a device handle (a gamepad, a joystick) whose device was
+/// unplugged. A wrapper returns it in place of `error.SdlFailed` when SDL's
+/// `SDL_*Connected` check on the same handle says the device is gone. That
+/// check sets no message for a valid handle, so `lastError` is unchanged.
+/// The handle stays valid until it is closed.
+pub const Disconnected = error{Disconnected};
+
+/// A recoverable state that SDL reports as an event. Each tag's value is
+/// the SDL event type that reports it.
+pub const Recoverable = enum(c.events.SDL_EventType) {
+    /// An audio device was removed. Streams bound to it stop receiving and
+    /// producing data. `SDL_EVENT_AUDIO_DEVICE_REMOVED`.
+    audio_device_removed = c.events.SDL_EVENT_AUDIO_DEVICE_REMOVED,
+    /// A camera was removed. An open camera on it stops producing frames.
+    /// `SDL_EVENT_CAMERA_DEVICE_REMOVED`.
+    camera_removed = c.events.SDL_EVENT_CAMERA_DEVICE_REMOVED,
+    /// An opened joystick was unplugged. Calls on its handle return
+    /// `error.Disconnected`. `SDL_EVENT_JOYSTICK_REMOVED`.
+    joystick_removed = c.events.SDL_EVENT_JOYSTICK_REMOVED,
+    /// A gamepad was unplugged. Calls on its handle return
+    /// `error.Disconnected`. `SDL_EVENT_GAMEPAD_REMOVED`.
+    gamepad_removed = c.events.SDL_EVENT_GAMEPAD_REMOVED,
+    /// The renderer's render targets lost their contents and must be drawn
+    /// again. `SDL_EVENT_RENDER_TARGETS_RESET`.
+    render_targets_reset = c.events.SDL_EVENT_RENDER_TARGETS_RESET,
+    /// The renderer's device was reset. Every texture must be created
+    /// again. `SDL_EVENT_RENDER_DEVICE_RESET`.
+    render_device_reset = c.events.SDL_EVENT_RENDER_DEVICE_RESET,
+    /// The renderer's device was lost for good. The renderer must be
+    /// destroyed and created again. `SDL_EVENT_RENDER_DEVICE_LOST`.
+    render_device_lost = c.events.SDL_EVENT_RENDER_DEVICE_LOST,
+
+    /// The recoverable state an SDL event type reports, or null when it
+    /// reports none.
+    pub fn fromEventType(event_type: c.events.SDL_EventType) ?Recoverable {
+        return std.enums.fromInt(Recoverable, event_type);
+    }
+
+    /// The SDL event type that reports this state.
+    pub fn eventType(self: Recoverable) c.events.SDL_EventType {
+        return @backingInt(self);
+    }
+};
+
+/// Succeeds when SDL returned `true`. Fails with `error.SdlFailed` when it
+/// returned `false`.
+pub inline fn ok(result: bool) Error!void {
+    if (!result) return error.SdlFailed;
+}
+
+/// The pointer SDL returned. Fails with `error.SdlFailed` when it is null.
+pub inline fn nonNull(pointer: anytype) Error!NonNull(@TypeOf(pointer)) {
+    return pointer orelse error.SdlFailed;
+}
+
+/// The value SDL returned. Fails with `error.SdlFailed` when it is 0, which
+/// is how SDL reports failure for an ID (`SDL_WindowID`, `SDL_TimerID`).
+pub inline fn nonZero(value: anytype) Error!@TypeOf(value) {
+    if (value == 0) return error.SdlFailed;
+    return value;
+}
+
+/// The value SDL returned. Fails with `error.SdlFailed` when it is negative,
+/// which is how SDL reports failure for a count or a size (`-1`).
+pub inline fn nonNegative(value: anytype) Error!@TypeOf(value) {
+    if (value < 0) return error.SdlFailed;
+    return value;
+}
+
+/// The pointer type inside the optional pointer `Optional`.
+fn NonNull(comptime Optional: type) type {
+    return switch (@typeInfo(Optional)) {
+        .optional => |optional| switch (@typeInfo(optional.child)) {
+            .pointer => optional.child,
+            else => @compileError("nonNull takes an optional pointer, not " ++ @typeName(Optional)),
+        },
+        else => @compileError("nonNull takes an optional pointer, not " ++ @typeName(Optional)),
+    };
+}
+
+/// SDL's message for the last failure on the calling thread, borrowed from
+/// SDL. Empty when SDL has no message.
+///
+/// The slice points into SDL's buffer for this thread. Read it right after
+/// the call that failed: the next SDL call on this thread may replace it,
+/// and SDL frees it when the thread exits. Copy it with `copyLastError` to
+/// keep it longer. Reading it allocates nothing.
+pub fn lastError() [:0]const u8 {
+    const message = c.@"error".SDL_GetError() orelse return "";
+    return std.mem.span(message);
+}
+
+/// Copies SDL's message for the last failure on the calling thread into
+/// `buffer`, and returns the part written. A message longer than `buffer` is
+/// cut before the first UTF-8 sequence that does not fit whole. Copying
+/// allocates nothing.
+pub fn copyLastError(buffer: []u8) []u8 {
+    const message = lastError();
+    var len = @min(message.len, buffer.len);
+    if (len < message.len) {
+        // message[len] is the first byte left out. While it continues a
+        // sequence, that sequence began inside the copy: leave it out whole.
+        while (len > 0 and message[len] & 0xC0 == 0x80) len -= 1;
+    }
+    @memcpy(buffer[0..len], message[0..len]);
+    return buffer[0..len];
+}
+
+/// The longest message, in bytes, that `setError` sets whole.
+pub const max_error_len = 1023;
+
+/// Sets SDL's message for the calling thread to `args` formatted by `fmt`,
+/// as `std.fmt` does, as a failing SDL call would. Zig formats it into a
+/// buffer of `max_error_len + 1` bytes on the stack, and a longer message is
+/// cut short as `log`'s are. SDL copies it into its buffer for the thread,
+/// which it grows as needed.
+pub fn setError(comptime fmt: []const u8, args: anytype) void {
+    var buffer: [max_error_len + 1]u8 = undefined;
+    _ = c.@"error".SDL_SetError("%s", format.bounded(&buffer, fmt, args).ptr);
+}
+
+/// Sets SDL's message for the calling thread to SDL's own "Out of memory",
+/// without formatting or copying a message.
+pub fn outOfMemory() void {
+    _ = c.@"error".SDL_OutOfMemory();
+}
+
+/// Empties SDL's message for the calling thread.
+pub fn clearError() void {
+    _ = c.@"error".SDL_ClearError();
+}

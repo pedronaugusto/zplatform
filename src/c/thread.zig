@@ -33,11 +33,11 @@ const _beginthreadex = fn (_Security: ?*anyopaque, _StackSize: c_uint, _StartAdd
 const _endthreadex = fn (_Retval: c_uint) callconv(.c) void;
 
 inline fn SDL_BeginThreadFunction() SDL_FunctionPointer {
-    return if (builtin.os.tag == .windows) @ptrCast(@extern(*const _beginthreadex, .{ .name = "_beginthreadex", .is_dll_import = true })) else null;
+    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _beginthreadex, .{ .name = "_beginthreadex", .is_dll_import = true })) else null;
 }
 
 inline fn SDL_EndThreadFunction() SDL_FunctionPointer {
-    return if (builtin.os.tag == .windows) @ptrCast(@extern(*const _endthreadex, .{ .name = "_endthreadex", .is_dll_import = true })) else null;
+    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _endthreadex, .{ .name = "_endthreadex", .is_dll_import = true })) else null;
 }
 
 pub inline fn SDL_CreateThread(@"fn": SDL_ThreadFunction, name: ?[*:0]const u8, data: ?*anyopaque) ?*SDL_Thread {

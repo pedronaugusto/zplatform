@@ -166,6 +166,7 @@ src/
   memory.zig      the allocator seam (section 9)
   thread_class.zig  the main-thread assertion and the per-function class table
   callback.zig    comptime thunk builders (section 7)
+  format.zig      Zig formatting for SDL's printf-style functions (section 4)
   init.zig hints.zig properties.zig log.zig version.zig assert.zig
   video.zig video/    Window, Display, GL and EGL glue
   events.zig keyboard.zig mouse.zig touch.zig pen.zig
@@ -203,15 +204,21 @@ Types cross as SDL's own, never copied:
 
 - Each SDL ID (`SDL_WindowID`, `SDL_DisplayID`, `SDL_JoystickID`,
   `SDL_AudioDeviceID`, `SDL_CameraID`, `SDL_KeyboardID`, `SDL_MouseID`,
-  `SDL_TouchID`, `SDL_PenID`, `SDL_SensorID`, `SDL_PropertiesID`) becomes its
-  own `enum(u32) { _ }` (or `u64` where SDL's is). A joystick ID cannot be
-  passed where a window ID is expected.
+  `SDL_TouchID`, `SDL_PenID`, `SDL_SensorID`, `SDL_PropertiesID`,
+  `SDL_TimerID`) becomes its own `enum(u32) { _ }` (or `u64` where SDL's
+  is). A joystick ID cannot be passed where a window ID is expected.
 - Flag words (`SDL_WindowFlags`, `SDL_InitFlags`, `SDL_GPUTextureUsageFlags`,
   …) become `packed struct(uN)`.
 - C enums become Zig enums with SDL's values: non-exhaustive where SDL adds
   values at run time (event types, pixel formats), exhaustive elsewhere.
+- A time or a span is an aegis unit over SDL's own integer: `timer.Ticks`
+  is SDL's `Uint64` of nanoseconds on SDL's clock, `time.Time` is
+  `SDL_Time`, nanoseconds since the Unix epoch on the real clock, and a
+  timer's interval is a `Duration(.millisecond, u32)`. The unit and the
+  clock are in the type; the bits are SDL's.
 - Each of those is layout-identical to SDL's type. The ABI check (section 11)
-  proves it.
+  proves it, from declarations each type carries (BINDING.md, "API
+  mirrors").
 
 ## 4. Errors
 
@@ -235,7 +242,9 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
 - **The recoverable states have types, never `SdlFailed`.** An engine must
   be able to tell these apart without parsing strings:
   - the swapchain is unavailable (a minimised window): an optional texture;
-  - the GPU device is lost or removed;
+  - the 2D renderer's device is reset or lost:
+    `SDL_EVENT_RENDER_TARGETS_RESET`, `SDL_EVENT_RENDER_DEVICE_RESET`,
+    `SDL_EVENT_RENDER_DEVICE_LOST`;
   - an audio device is lost: `SDL_EVENT_AUDIO_DEVICE_REMOVED`;
   - a gamepad or joystick is unplugged: `SDL_EVENT_*_REMOVED`, plus a
     disconnected handle reporting so through its own call.
@@ -243,8 +252,22 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
   Wherever SDL reports one of these distinctly (an event, a return shape, a
   property), the wrapper surfaces it as an event variant or a named error.
   Each one is listed in this section as its subsystem lands.
+
+  SDL's GPU API has no such signal: a lost Vulkan or D3D12 device reaches
+  the caller only as text in SDL's error string (`VK_ERROR_DEVICE_LOST`,
+  `DXGI_ERROR_DEVICE_REMOVED`). zplatform does not parse strings, so GPU
+  device loss is `error.SdlFailed` until SDL reports it distinctly
+  (UPSTREAM.md).
 - A lossy narrowing (Zig's `usize` to SDL's `int`) goes through
   `aegis.int.cast` and fails by name. It never truncates.
+- **Formatted text never reaches C's printf.** `error.setError` and the log
+  functions take a Zig format string; `format.bounded` formats it into a
+  buffer on the caller's stack (1,024 bytes for both), and the wrapper
+  passes the result to SDL as one `%s`. Longer text is cut after the last
+  whole UTF-8 sequence that fits with `...` after it, and ends with `...`;
+  it is never an error, since the caller cannot act on it. A log message
+  below its category's priority is dropped before it is formatted. SDL's
+  `va_list` functions are `SUPERSEDED` by this.
 
 ## 5. Ownership and lifetimes
 
@@ -293,9 +316,12 @@ rule is reviewed.
 | conditional | 164 | the thread that created the object, one thread per object at a time (renderer, command buffer, IO stream, surface), or not thread-safe at all (`SDL_SetMemoryFunctions`, some setters) | object-bound: the handle records its creating thread in safe builds (zero-sized in ReleaseFast/Small) and checks it; the rest: the doc comment, and a check wherever one is possible |
 | untagged → assigned | 192 | prose-only rules | each gets a class by reading SDL's source, recorded in the ledger with the line that justifies it |
 
-The main-thread check costs one thread-ID compare in safe builds and is
-compiled out of ReleaseFast. "Main thread" means SDL's definition: the
-thread that initialised video, else events, else the process main thread.
+The main-thread check costs one call to `SDL_IsMainThread` in safe builds
+(through the dynamic API: a current-thread query and up to three compares)
+and is compiled out of ReleaseFast and ReleaseSmall. "Main thread" means
+SDL's definition: the thread that initialised video, else events, else the
+first thread to call `SDL_Init` or `SDL_SetMainReady`. Before either has
+run, SDL answers yes on every thread, so the check cannot fire then.
 On macOS that must be the process's real main thread, which AppKit requires
 and SDL checks.
 
@@ -326,16 +352,34 @@ lives:
   window hit-testing, tray entries, property cleanup, `SDL_RunOnMainThread`)
   takes a pointer to a context type. Registration returns a token that holds
   the `(thunk, userdata)` pair SDL needs for removal, so the removal call
-  cannot name a different pair. The token is `MustUse`, so a registration
-  that is never removed fails a safe build instead of leaving SDL to call a
-  dangling pointer.
+  cannot name a different pair. Two shapes differ:
+  - **One slot SDL replaces** (the log output function, the assertion
+    handler): the token also holds the pair it replaced, and `remove` puts
+    that back. Tokens nest, and removing one that is not the latest stops
+    the program in every build, since SDL would otherwise keep calling a
+    dead context.
+  - **A call SDL makes once and then forgets** (property cleanup,
+    `init.queueOnMainThread`): SDL has no removal call, so there is no
+    token, and the doc comment says how long the context must live.
+    `init.runOnMainThread`, which waits, is a one-call callback. Safe builds count live registrations, and
+  `callback.live()` lets a test assert that every one was removed, so a
+  leaked registration fails the test instead of leaving SDL to call a
+  dangling pointer. (aegis `MustUse` checks only in its own `deinit`, so a
+  token that is simply dropped would pass it.)
 - **Each stored callback's doc comment names the thread it runs on.** Event
   watches run on the pushing thread, audio callbacks on SDL's audio thread
   with the stream locked, timers on the timer thread.
 - **Nothing unwinds into SDL.** A Zig callback cannot return an error into
   C. The thunk's signature only accepts a handler that returns SDL's own
-  decision type (`bool`, `SDL_HitTestResult`, `SDL_AppResult`), so an error
-  union is a compile error. The exceptions are the main callbacks, below.
+  decision type (`bool`, `SDL_HitTestResult`, `SDL_AppResult`), or its Zig
+  mirror, so an error union is a compile error. The exceptions are the main
+  callbacks, below.
+- **Handlers take the API's types.** The thunk converts where nothing can
+  be lost (BINDING.md, "Callback conversions"): SDL's integer to a typed ID,
+  an aegis unit or a flag word bit for bit, to `?E` for an exhaustive enum
+  (null for a value `E` lacks), and a C string to `?[:0]const u8`. A timer's
+  handler is `fire(self, id: TimerId, interval: Milliseconds) Milliseconds`,
+  not `(u32, u32) u32`.
 - **Callbacks do not allocate.** No thunk allocates, so a context can be
   stack- or arena-owned by the caller.
 
@@ -418,6 +462,16 @@ as a number. Section 10 lists it.
   callback runs on SDL's audio thread with that mutex held. The doc comment
   of every callback that runs under a lock says which lock.
 - **The renderer** batches commands internally and flushes on present.
+- **The clock.** `timer.getTicksNs` and the performance counter take no
+  lock and allocate nothing after SDL's first read of its clock, which
+  registers a hint callback once. A test pins zero allocations.
+- **Properties.** A read of a property's own type takes the group's lock
+  once and allocates nothing, which a test pins. Reading a number or float
+  as a string allocates its text once per value.
+- **Logging.** A message below its category's priority costs one
+  `SDL_GetLogPriority`, with no lock for SDL's own categories, and is not
+  formatted. One that shows is formatted on the stack, then SDL formats it
+  again into a 256-byte stack buffer and allocates for a longer one.
 
 **Footprint per subsystem.** Hull measured 240 MB of footprint before its
 first picture. `bench/footprint` will initialise each subsystem alone and
@@ -433,9 +487,12 @@ The numbers go to trials, the decisions to the book.
 - **It is process-wide** because SDL's is: four global function pointers.
   It must be the first SDL call. SDL's own doc says replacing them after
   any allocation corrupts later frees. `set` refuses with
-  `error.AlreadyAllocated` once `SDL_GetNumAllocations` is non-zero (SDL
-  counts allocations in every build), so the refusal is checked, not just
-  documented.
+  `error.AlreadyAllocated` once `SDL_GetNumAllocations` is non-zero, so the
+  refusal is checked, not just documented. SDL counts only when built with
+  `SDL_TRACK_ALLOCATION_COUNT`, which zplatform's build defines (one atomic
+  increment or decrement per SDL allocation or free). An SDL substituted
+  through the dynamic API without it returns -1, and `set` refuses with
+  `error.CountingDisabled`.
 - **Blocks carry a header.** SDL's `free(ptr)` and `realloc(ptr, n)` pass no
   size or alignment, while Zig's allocator needs both. Each block therefore
   carries a 16-byte header, as in zjolt's seam.
@@ -541,8 +598,10 @@ that drives the same scenarios through SDL's header.
 **Coverage.** `tools/` harvests the 1,269 functions from `SDL_dynapi.sym`.
 `ci/coverage.zig` fails unless each one is accounted for:
 
-- **wrapped**: a Zig API function calls it. This is found by scanning
-  `src/*.zig` for `c.SDL_X` and needs no ledger line.
+- **wrapped**: a Zig API function calls it. The ledger says `.wrapped`,
+  and the check refuses the verdict unless `c.<header>.SDL_X` appears in an
+  API source: `src/**/*.zig` but `src/c/`, `src/c.zig`, `src/testing/`,
+  `src/tests.zig` and the `*_test.zig` files.
 - **raw**: declared in `zplatform.c` but deliberately not wrapped, with a
   verdict from a closed list:
   - `STD`: Zig's std does the same job (`SDL_strlen`, `SDL_sinf`,
@@ -562,8 +621,16 @@ Every raw verdict is checked against the tree: a `SUPERSEDED` line must name
 a function that exists. The README shows the tally, and a check recomputes
 every number the README states.
 
-**Thread classes.** Section 6. A second lexical check verifies that each
-wrapper of a main-class function calls the assertion.
+**Thread classes.** Section 6. A second lexical check, in
+`ci/coverage.zig`, verifies that each wrapper of a main-class function
+calls the assertion: every `c.<header>.SDL_X` of a function SDL tags
+`main`, or that the ledger assigns `main` itself or through its family,
+must follow `thread_class.main(` in the innermost function around it. A
+reference outside any function is refused.
+
+**API mirrors.** The ABI check's third test walks the API's public types and
+proves each typed ID, flag word, enum and aegis scalar against its raw twin
+(BINDING.md, "API mirrors").
 
 **Tests.** There is one characteristic test per subsystem, not one per
 function, with each fixture built in code. They run headless where SDL
@@ -579,9 +646,10 @@ allows:
 - the camera stays untested on CI, since SDL has no virtual camera. The
   README says so.
 
-Each test runs under shakedown's failing allocator through the memory seam,
-so an allocation failure inside SDL reaches the wrapper as `error.SdlFailed`
-and never as a crash. Fuzz targets cover each SDL parser a caller can feed
+The memory seam can be installed only while SDL holds no blocks, which is
+once per process, so the test binary installs one fault-injecting wrapper at
+start and each test sets its failure schedule. An allocation failure inside
+SDL must reach the wrapper as `error.SdlFailed` and never as a crash. Fuzz targets cover each SDL parser a caller can feed
 untrusted bytes: BMP (`SDL_LoadBMP_IO`), PNG (`SDL_LoadPNG_IO`), WAV
 (`SDL_LoadWAV_IO`) and gamepad mapping strings. Crashes found there go in
 `UPSTREAM.md`.
@@ -607,7 +675,7 @@ The caps are preflight's.
 | preflight | the gate and the generated CI |
 | glint | lint, with the aegis pack gated |
 | gantry | `ci/layers.zig`: raw layer < seams (error, memory, thread_class, callback) < subsystems < root |
-| aegis | `int.cast` at every `usize`→`int` narrowing; `MustUse` for command buffers, mappings and callback tokens; `assert.invariant` where a path must not run; `input.Untrusted` at the four parsers that fuzz targets cover |
+| aegis | `int.cast` at every `usize`→`int` narrowing; `units` for SDL's clock, wall time and timer intervals; `MustUse` for command buffers and mappings; `assert.invariant` where a path must not run; `input.Untrusted` at the four parsers that fuzz targets cover |
 | shakedown | failing allocators, fuzz targets |
 | retrofit | only if SDL ever needs a patch |
 
@@ -654,3 +722,18 @@ Each step is bound, wrapped, tested and counted before the next one starts.
   as tested.
 - Recoverable states are types or events. `PLATFORM` verdicts stay open. The
   zero-allocation proof extends to the GPU frame path.
+- **Hints have one generic accessor**, `hints.set(name, value)` and
+  `hints.get(name)`, over the raw layer's 267 `SDL_HINT_*` names, not one
+  typed accessor each. SDL documents each hint's values in prose ("0",
+  "1", a driver list, a number, a comma-separated mapping), not in a form a
+  generator can turn into types, and new SDL versions add hints. 267
+  hand-written accessors would be guesses that drift from SDL; the raw
+  constant is checked against SDL's header byte for byte, and
+  `hints.getBoolean` reads SDL's own boolean rule.
+- **Properties are typed by their SDL name.** `props.set(.SDL_PROP_X_NUMBER,
+  640)` takes the raw constant's name as an enum literal; the last word of
+  that name (`_STRING`, `_NUMBER`, `_FLOAT`, `_BOOLEAN`, `_POINTER`) gives
+  the value's type at compile time, and the raw layer gives the string. A
+  misspelt name or a wrong value type does not compile, and nothing is
+  looked up or allocated at run time. Names of the app's own go through
+  `setNumber`, `getString` and the rest.

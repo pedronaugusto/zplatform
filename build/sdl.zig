@@ -143,6 +143,12 @@ pub fn library(
     module.addCMacro("SDL_BUILD_MAJOR_VERSION", "3");
     module.addCMacro("SDL_BUILD_MINOR_VERSION", "4");
     module.addCMacro("SDL_BUILD_MICRO_VERSION", "22");
+    // SDL_GetNumAllocations returns -1 unless this is defined
+    // (src/stdlib/SDL_malloc.c). zplatform.memory needs the live count to know
+    // when SDL_SetMemoryFunctions is safe, and the zero-allocation tests need
+    // it to prove a path allocates nothing. Its cost is one atomic increment
+    // or decrement per SDL allocation or free.
+    module.addCMacro("SDL_TRACK_ALLOCATION_COUNT", "1");
     // CMake defines DEBUG for SDL's Debug configuration.
     if (optimize == .debug) module.addCMacro("DEBUG", "1");
 
@@ -215,9 +221,9 @@ pub fn addAppleSdk(b: *std.Build, module: *std.Build.Module, target: std.Build.R
 }
 
 fn addSdkPaths(b: *std.Build, module: *std.Build.Module, sdk: []const u8) void {
-    module.addSystemIncludePath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "usr/include" }) });
-    module.addSystemFrameworkPath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "System/Library/Frameworks" }) });
-    module.addLibraryPath(.{ .cwd_relative = b.pathJoin(&.{ sdk, "usr/lib" }) });
+    module.addSystemIncludePath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/include" })));
+    module.addSystemFrameworkPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "System/Library/Frameworks" })));
+    module.addLibraryPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/lib" })));
 }
 
 /// The path of Apple's macOS SDK, from `xcrun`. It is found at configure

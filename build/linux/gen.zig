@@ -125,9 +125,8 @@ fn minorOf(version: []const u8) !u32 {
 /// The body of the `index`-th f-string (`f"""...""""`) after `def <func>(`,
 /// as Python reads the literal: a backslash right after the opening quotes
 /// joins the next line.
-fn pyFString(script: []const u8, func: []const u8, index: usize) []const u8 {
-    var buf: [128]u8 = undefined;
-    const def = std.fmt.bufPrint(&buf, "def {s}(", .{func}) catch unreachable;
+fn pyFString(script: []const u8, comptime func: []const u8, index: usize) []const u8 {
+    const def = "def " ++ func ++ "(";
     var pos = std.mem.find(u8, script, def) orelse fatal("gen-visibility-macros.py: no {s}", .{def});
     var n: usize = 0;
     while (true) {
@@ -580,8 +579,7 @@ fn enumNames(arena: Allocator, enumname: []const u8, underscore_name: ?[]const u
         const rest = if (leadingWord(enumname)) |w| enumname[w.len..] else enumname;
         const short = try upper(arena, try splitAcronym(arena, try splitLowerUpper(arena, rest)));
         const space_up = try upper(arena, space);
-        var sym = try std.mem.concat(arena, u8, &.{ try lower(arena, space), "_", try lower(arena, short) });
-        if (lowercase_name) |l| sym = @constCast(l);
+        const sym: []const u8 = lowercase_name orelse try std.mem.concat(arena, u8, &.{ try lower(arena, space), "_", try lower(arena, short) });
         return .{
             .sym = sym,
             .long = try std.mem.concat(arena, u8, &.{ space_up, "_", short }),

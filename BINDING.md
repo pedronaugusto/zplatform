@@ -14,6 +14,10 @@ The contract every part of the binding follows. The reasons are in
 
 **One file per SDL header**, named after the header without its `SDL_` prefix
 or `.h`: `SDL_video.h` → `src/c/video.zig`, `SDL_gpu.h` → `src/c/gpu.zig`.
+The one exception is `SDL_main.h` → `src/c/sdl_main.zig` (`zplatform.c.sdl_main`),
+because preflight's structure check refuses an import of any `main.zig`. The
+ABI check knows it from a one-entry table in `src/testing/abi.zig`
+(`renamed_headers`); a new exception goes there and here.
 `src/c.zig` lists every file. That list is what the ABI check walks, so a file
 missing from it is a file nothing checks.
 
@@ -103,6 +107,9 @@ reflection and compares each with the C declaration of the same name:
   offset, size and scalar identity;
 - **constants:** value, and for a string, the bytes.
 
+A third test checks the API layer's types against their raw twins: "API
+mirrors", below.
+
 A declaration the walk cannot classify is a compile error, never a pass. A
 declaration that is not `pub` (`thread.zig`'s `_beginthreadex`) is not walked.
 
@@ -132,14 +139,75 @@ presence only.
 Each subsystem is a Zig file over the raw layer. Its rules are in
 `docs/design.md` §3–§7:
 
-- `Error!T` from `error.zig`;
+- `Error!T` from `error.zig`, or an optional where SDL's failure value
+  means "nothing";
 - typed IDs (`enum(u32) { _ }`), flags as `packed struct`, and enums as Zig
   enums whose every field equals a raw constant;
 - slices in place of pointer and length;
-- `Owned` for memory SDL tells the caller to free;
+- `Owned` for memory SDL tells the caller to free, `[:0]const u8` for a
+  string SDL keeps, with its lifetime in the doc comment;
 - `thread_class.main()` at the top of every main-thread-only function;
 - callbacks through `callback.zig`'s thunks.
 
-A Zig enum or flag type declares which raw constants it mirrors (its
-`raw_prefix`), and a test proves that every field equals its raw constant and
-that every raw constant with that prefix has a field.
+**Names.** A wrapper is SDL's name without `SDL_`, in lower camel case,
+with the namespace's own noun dropped where it would repeat:
+`SDL_SetHint` is `hints.set`, `SDL_AddTimer` is `timer.add`,
+`SDL_GetLogPriority` is `log.getPriority`. A function on a typed ID is a
+method of that ID: `SDL_SetNumberProperty(props, …)` is
+`props.setNumber(…)`. Every wrapper calls its raw function as
+`c.<file>.SDL_Name`, never through an alias, because the coverage check
+finds callers by that text.
+
+**API mirrors.** A Zig enum, flag word or typed ID that stands for an SDL
+type says which, in declarations the ABI check reads:
+
+| Declaration | Meaning |
+|---|---|
+| `pub const Raw = c.<file>.SDL_Type;` | its raw twin: an enum's tag type, a flag word's backing integer, an ID's integer |
+| `pub const raw_prefix = "SDL_X_";` | the prefix of SDL's constants for its values: field `foo_bar` is `SDL_X_FOO_BAR` |
+| `pub const raw_omitted = .{ "SDL_X_…" };` | constants with the prefix that have no field, each named in the doc comment with its reason |
+
+`src/testing/abi.zig`'s third test walks every public type reachable from
+`zplatform`, past `c`, and refuses:
+
+- an enum or packed struct without `Raw`, unless `unpaired` in `abi.zig`
+  lists it with its reason (`error.Recoverable`, a subset of
+  `SDL_EventType`);
+- a size, alignment, tag type or backing integer that differs from `Raw`;
+- an enum field whose raw constant is missing, has another type or another
+  value;
+- a flag that is not a single bit of its raw constant at the same position,
+  a non-`bool` field not named `reserved_<first>_<last>`, or defaults that
+  are not all zero bits;
+- a raw constant of type `Raw` with the prefix that is neither a field nor
+  omitted, and an omitted name that is no such constant;
+- a typed ID (an enum with no fields) that is exhaustive or names a prefix;
+- an aegis scalar (`timer.Ticks`, `time.Time`, …) not listed in
+  `scalar_twins` with the raw function type it crosses SDL as, or whose
+  representation differs from it;
+- an extern struct that is not the raw layer's own type.
+
+Raw constants are found in every file of `c.files` by prefix and type
+together, which tells `SDL_HINT_DEFAULT` (an `SDL_HintPriority`) from the
+hint names (strings) under the same prefix.
+
+**Callback conversions.** A handler may take or return the Zig type of an
+SDL integer where the conversion loses nothing (`callback.takes` and
+`callback.gives`):
+
+- a non-exhaustive enum or a packed struct of the integer's size, read bit
+  for bit (an aegis unit through its own `fromRaw` and `raw`);
+- `?E` for an exhaustive enum `E` of the integer's size, null for a value
+  `E` does not name;
+- `?[:0]const u8` for a C string.
+
+A handler returns any enum or packed struct of the integer's size, since
+SDL takes each of its values. Anything else is a compile error that names
+the method.
+
+**Formatting.** SDL's printf-style functions (`SDL_SetError`, the log
+functions) are called with Zig's formatting, not C's: `format.bounded`
+formats into a buffer on the caller's stack and the wrapper passes the
+result as one `%s`. Text longer than the buffer is cut after the last whole
+UTF-8 sequence that fits with `...` after it. The `va_list` twins are
+`superseded`.

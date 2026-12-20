@@ -4,7 +4,7 @@ const SDL_IOStream = @import("iostream.zig").SDL_IOStream;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 
 /// SDL_endian.h's SDL_BYTEORDER, which picks the native aliases of SDL_AudioFormat.
-const big_endian = builtin.cpu.arch.endian() == .big;
+const big_endian = builtin.target.cpu.arch.endian() == .big;
 
 pub const SDL_AUDIO_MASK_BITSIZE: c_uint = 0xFF;
 pub const SDL_AUDIO_MASK_FLOAT: c_uint = 1 << 8;

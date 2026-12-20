@@ -1,0 +1,121 @@
+//! Memory SDL hands back. `Owned` holds what SDL documents as the caller's
+//! to free. `idSlice` and `pointerSlice` view SDL's terminated arrays as
+//! slices, whether the caller owns the array or SDL keeps it.
+//!
+//! SDL ends every array of IDs with a 0 and every array of pointers with a
+//! NULL, and most functions also report the count. With a count the view
+//! costs nothing; safe builds also check that the terminator sits at the
+//! count.
+
+const std = @import("std");
+const aegis = @import("aegis");
+const c = @import("c.zig");
+
+/// Memory SDL allocated and documents as the caller's to free. `Slice` is
+/// the slice type the caller reads, such as `[]const JoystickID` or
+/// `[:0]const u8`.
+///
+/// Free it with `deinit`, which calls `SDL_free`. It is not a slice, so
+/// handing it to a `std.mem.Allocator` does not compile.
+pub fn Owned(comptime Slice: type) type {
+    switch (@typeInfo(Slice)) {
+        .pointer => |pointer| if (pointer.size != .slice) @compileError("Owned takes a slice type, not " ++ @typeName(Slice)),
+        else => @compileError("Owned takes a slice type, not " ++ @typeName(Slice)),
+    }
+    return struct {
+        const Self = @This();
+
+        /// The memory. SDL's allocator owns it until `deinit`.
+        items: Slice,
+
+        /// Takes ownership of `items`, which SDL allocated and documents as
+        /// the caller's to free. `items.ptr` must be the pointer SDL
+        /// returned, even when `items` is empty.
+        pub fn adopt(items: Slice) Self {
+            return .{ .items = items };
+        }
+
+        /// Frees the memory with `SDL_free`. `items` is invalid afterwards.
+        /// Any thread may call it.
+        pub fn deinit(self: Self) void {
+            // safe: SDL_free takes the pointer SDL returned, as void *; constness is the reader's view only.
+            c.stdinc.SDL_free(@constCast(self.items.ptr));
+        }
+    };
+}
+
+/// A UTF-8 string SDL allocated and documents as the caller's to free.
+pub const OwnedString = Owned([:0]const u8);
+
+/// The IDs of a 0-terminated ID array that SDL returned, as `Id`. `Id` is
+/// SDL's integer type for the ID, or an `enum` backed by it. `count` is the
+/// count SDL reported, or null to find the terminating 0.
+///
+/// The slice views SDL's array and copies nothing. It lives as long as the
+/// array does.
+pub fn idSlice(comptime Id: type, array: anytype, count: ?c_int) []const Id {
+    const Element = @typeInfo(@TypeOf(array)).pointer.child;
+    comptime {
+        const sentinel = @typeInfo(@TypeOf(array)).pointer.sentinel() orelse
+            @compileError("idSlice takes SDL's 0-terminated array, [*:0]T");
+        if (sentinel != 0) @compileError("idSlice takes SDL's 0-terminated array, [*:0]T");
+        const Backing = switch (@typeInfo(Id)) {
+            .@"enum" => |info| info.tag_type,
+            .int => Id,
+            else => @compileError("an ID is SDL's integer type or an enum backed by it, not " ++ @typeName(Id)),
+        };
+        if (Backing != Element) @compileError(@typeName(Id) ++ " is not backed by " ++ @typeName(Element));
+    }
+    // safe: Id has Element's size and bits (checked above), so the slice keeps its length.
+    return @ptrCast(terminated(array, count));
+}
+
+/// The pointers of a NULL-terminated pointer array that SDL returned, each
+/// one non-null. `count` is the count SDL reported, or null to find the
+/// terminating NULL.
+///
+/// The slice views SDL's array and copies nothing. It lives as long as the
+/// array does.
+pub fn pointerSlice(array: anytype, count: ?c_int) []const Pointee(@TypeOf(array)) {
+    // safe: ?*T and *T have one layout, and every element before the terminator is non-null.
+    return @ptrCast(terminated(array, count));
+}
+
+/// `*T` for SDL's NULL-terminated array type `[*:null]?*T`.
+fn Pointee(comptime Array: type) type {
+    const info = @typeInfo(Array).pointer;
+    const sentinel = info.sentinel() orelse
+        @compileError("pointerSlice takes SDL's NULL-terminated array, [*:null]?*T");
+    if (sentinel != null) @compileError("pointerSlice takes SDL's NULL-terminated array, [*:null]?*T");
+    return @typeInfo(info.child).optional.child;
+}
+
+/// A terminated array as a slice up to its terminator: SDL's count, or the
+/// terminator found by scanning when there is none. This is the C boundary:
+/// SDL's array is a many-item pointer, and its count is SDL's word. The
+/// sentinel slice checks in safe builds that the terminator sits at the
+/// count.
+fn terminated(array: anytype, count: ?c_int) Terminated(@TypeOf(array)) {
+    const reported = count orelse return std.mem.span(array);
+    const len = aegis.int.cast(usize, reported) catch
+        aegis.assert.never("SDL reported a negative count beside an array");
+    const terminator = comptime @typeInfo(@TypeOf(array)).pointer.sentinel().?;
+    return array[0..len :terminator];
+}
+
+/// The sentinel slice of SDL's terminated array type `Array` (`[*:s]const T`).
+fn Terminated(comptime Array: type) type {
+    const info = @typeInfo(Array).pointer;
+    return [:info.sentinel().?]const info.child;
+}
+
+/// A string SDL keeps, as a slice, or null for SDL's NULL. It copies
+/// nothing; the caller's doc comment says how long SDL keeps the string.
+pub fn borrowed(string: ?[*:0]const u8) ?[:0]const u8 {
+    return if (string) |s| std.mem.span(s) else null;
+}
+
+/// A string for SDL, or SDL's NULL for null. SDL copies what it keeps.
+pub fn cString(string: ?[:0]const u8) ?[*:0]const u8 {
+    return if (string) |s| s.ptr else null;
+}
