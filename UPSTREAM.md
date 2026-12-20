@@ -1,0 +1,224 @@
+# Upstream
+
+Draft.
+
+## Pin
+
+| | |
+|---|---|
+| Project | SDL (libsdl-org/SDL), zlib licence |
+| Tag | `release-3.4.22` |
+| Commit | `4efb4a0d95e8187a77f2574d197e6843e483c5bf` |
+| Pinned in | `build.zig.zon`, dependency `sdl` (hash-checked by Zig) |
+| Checked | 2026-12-20 |
+| Patches | none |
+
+`build/sdl.zig` takes its source lists and its `SDL_build_config.h` values
+from SDL's own CMake build. On 2026-12-20, SDL 3.4.22's CMake configure was
+run with its defaults (and `SDL_HIDAPI_LIBUSB=OFF`) for aarch64-macos (Xcode
+SDK), x86_64-windows-gnu and aarch64-windows-gnu (Zig 0.17.1's mingw-w64
+headers). The `#define`s that `build/sdl.zig` generates for those targets are
+identical to CMake's, and its translation units are the ones CMake compiles:
+249 on macOS and 265 on Windows.
+
+## Known upstream behaviour
+
+- **On macOS, a window that asks for no graphics API gets OpenGL, on every
+  video driver.** `SDL_DefaultGraphicsBackends` (`src/video/SDL_video.c:287`)
+  returns `SDL_WINDOW_OPENGL` whenever the video driver has a
+  `GL_CreateContext`, and `SDL_CreateWindowWithProperties`
+  (`src/video/SDL_video.c:2500`) applies it. The offscreen driver provides
+  OpenGL ES through EGL (`src/video/offscreen/SDL_offscreenvideo.c:87`), and
+  SDL's CMake turns `SDL_VIDEO_OPENGL_EGL` on for macOS. macOS ships no EGL,
+  so `SDL_CreateWindow(title, w, h, 0)` on the offscreen driver fails with
+  "Could not initialize OpenGL / GLES library" (`src/video/SDL_egl.c:425`).
+  The documented way around it is
+  `SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN = true`, which
+  skips the default. `tests/smoke.c` uses it.
+- **The Windows IoRing async I/O backend is never built.**
+  `src/io/windows/SDL_asyncio_windows_ioring.c:29` compiles only under
+  `HAVE_IORINGAPI_H`, and neither `CMakeLists.txt` nor
+  `include/build_config/SDL_build_config.h.cmake` ever defines it. Windows
+  builds therefore use the generic thread-pool async I/O
+  (`src/io/generic/SDL_asyncio_generic.c`). zplatform follows CMake: the file
+  is compiled, and it is empty.
+- **`-fobjc-weak` for the MFi joystick is a no-op.** `CMakeLists.txt:2574`
+  appends it to the sources in `${MFI_JOYSTICK_SOURCES}`, a variable that is
+  never set. The MFi joystick (`src/joystick/apple/SDL_mfijoystick.m`) is
+  compiled with `-fobjc-arc` only, as in CMake.
+- **`CheckPTHREAD` has a Darwin branch that never runs.**
+  `cmake/sdlchecks.cmake:973` tests `DARWIN`, which neither SDL nor CMake
+  defines. On macOS the macro takes its default branch, `-D_REENTRANT`.
+  zplatform defines `_REENTRANT` on macOS, matching what CMake actually does.
+- **`SDL_GPU_D3D11` has no backend behind it.** The key is in
+  `include/build_config/SDL_build_config.h.cmake:489`, and the hand-written
+  `include/build_config/SDL_build_config_windows.h:288` defines it. But
+  `src/gpu/` has only `d3d12`, `metal` and `vulkan`, and CMake never sets the
+  key. zplatform leaves it off.
+- **CMake compiles every renderer's files on every platform.** The glob
+  `src/render/*/*.c` (`CMakeLists.txt`, general sources) includes the PS2,
+  PSP, Vita and N-Gage renderers in macOS and Windows builds. Each one is
+  wrapped in its `SDL_VIDEO_RENDER_*` key and compiles to an empty object.
+  The same is true of `src/joystick/windows/SDL_windows_gaming_input.c` and
+  the GameInput C++ files on a Windows toolchain without their headers.
+  zplatform compiles the same files.
+- **`SDL_HIDAPI_LIBUSB` depends on what is installed on the build machine.**
+  It defaults on for macOS and Windows (`CMakeLists.txt`,
+  `SDL_HIDAPI_LIBUSB_AVAILABLE`), and `find_package(LibUSB)` picks up
+  whatever libusb the machine has. When it finds one, it writes that
+  library's path into `SDL_LIBUSB_DYNAMIC`. zplatform builds without it:
+  `libusb.h` is not in Apple's SDK or in mingw-w64.
+- **liburing cannot be fetched on a case-insensitive file system.** Its tree
+  holds `man/IO_URING_CHECK_VERSION.3` (a symlink) next to
+  `man/io_uring_check_version.3`, in every tag up to `liburing-2.15`. Its
+  GitHub releases carry no archive, and the `liburing-2.15.tar.gz` in its
+  maintainer's snapshot directory (`brick.kernel.dk/snaps`) holds the same two
+  paths. Zig's package fetch fails on macOS and Windows with
+  `PathAlreadyExists`, and only a package's own `build.zig.zon` can exclude
+  paths. zplatform's Linux build therefore leaves out SDL's io_uring async I/O
+  (`src/io/io_uring/SDL_asyncio_liburing.c`, `HAVE_LIBURING_H`) and uses the
+  generic one, which SDL also falls back to when the kernel refuses io_uring.
+- **Two of the Linux upstreams publish release archives Zig cannot unpack.**
+  alsa-lib publishes `.tar.bz2` only (`alsa-project.org/files/pub/lib`), and
+  libusb `.tar.bz2` and `.7z` (its GitHub release assets). Zig's package
+  fetch unpacks `.tar.gz`, `.tar.xz` and `.tar.zst`, so both are pinned at
+  their GitHub tag archives, as are the four that publish no release archive:
+  libxkbcommon, PipeWire, JACK2 and systemd.
+- **FriBidi 1.0.18's release archive ships a stale generated header.**
+  `lib/fribidi-unicode-version.h` in `fribidi-1.0.18.tar.xz` says Unicode
+  14.0.0 and "generated by gen-unicode-version (GNU FriBidi 1.0.12)", while
+  the archive's own `gen.tab/unidata` is Unicode 18.0.0, which is what
+  FriBidi's meson build generates from it. zplatform leaves the shipped copy
+  out and generates the header.
+- **IBus 1.5.35's meson build has two unconditional references.**
+  `tools/meson.build:11` lists `ibus_vapi` (and `:13-14` `config_vapi` and
+  `dbus_vapi`), which only `bindings/vala/meson.build` defines (`:1`, `:10`,
+  `:17`); `bindings/meson.build:1-3` includes that file only when
+  `enable_vapi`, and `meson.build:450` includes `tools` always, so
+  `-Dvapi=disabled` fails to configure. And the configure summary reads
+  `pyoverridesdir` (`meson.build:488`), which is set only inside
+  `if enable_pygobject` (`meson.build:240-247`), so configuring without
+  pygobject fails too. Both are in the 1.5.35 tag's tree; the release archive
+  (made by `make dist`) has no meson.build. zplatform does not run IBus's
+  build: the archive ships `src/ibusversion.h` and `src/ibusenumtypes.h`, and
+  the build uses those.
+- **SDL's Linux build config records the build machine's libraries.** The
+  `SDL_XKBCOMMON_VERSION_*` and `SDL_LIBDECOR_VERSION_*` keys come from the
+  versions pkg-config finds (`cmake/sdlchecks.cmake:711-714`, `:728-731`). The
+  `HAVE_STRLCPY`, `HAVE_STRLCAT`, `HAVE_WCSLCPY` and `HAVE_WCSLCAT` keys come
+  from the build machine's glibc, and those functions arrived in glibc 2.38. A
+  CMake build on Debian 13 therefore needs glibc 2.38 at run time. zplatform
+  takes the versions from its pins and these keys from the target's glibc
+  version (2.31 unless the target names one).
+- **Vulkan's `vulkan.h` includes `<xcb/xcb.h>` in SDL's X11 build.**
+  `src/video/SDL_vulkan_internal.h:47-48` defines `VK_USE_PLATFORM_XCB_KHR`
+  whenever X11 is enabled, and `src/video/khronos/vulkan/vulkan.h:51-53` then
+  includes `<xcb/xcb.h>`. SDL itself never calls xcb: the include in
+  `src/video/x11/SDL_x11vulkan.c:31` is commented out. `vulkan_xcb.h` needs
+  only `xcb_connection_t`, `xcb_window_t` and `xcb_visualid_t`, and zplatform
+  provides those three types in place of libxcb's headers.
+- **SDL carries its own copy of the core Wayland protocol.**
+  `wayland-protocols/wayland.xml` is byte-identical to wayland 1.26.0's
+  `protocol/wayland.xml`. CMake globs it with the others
+  (`cmake/sdlchecks.cmake:686`), and the `wayland-client-protocol.h` it
+  generates shadows the installed one (`:684`). zplatform generates the
+  header and code from wayland's own file instead.
+- **Other projects' headers fail SDL's `-Wdocumentation`.** For example,
+  xorgproto's `include/X11/keysymdef.h:283` has `/*<U+0020 SPACE>*/`, which
+  clang reads as a misplaced Doxygen comment. SDL's CMake adds every
+  dependency's directory with `sdl_include_directories(PRIVATE SYSTEM ...)`,
+  and on a distribution they are in `/usr/include` anyway, so the warnings
+  never show. zplatform adds them as system include directories too.
+- **OSS is off on Linux, and OpenVR links libEGL.** `CMakeLists.txt:208-212`
+  turns `SDL_OSS` off by default on Linux, NetBSD and OpenBSD. CheckOpenVR
+  links EGL directly (`cmake/sdlchecks.cmake:825`), unlike every other Linux
+  backend, which SDL loads with `dlopen()`. zplatform builds neither: the
+  first follows CMake's default, and the second would add a load-time
+  dependency.
+
+- **`SDL_vasprintf`'s doc never says to free its result.** `SDL_asprintf`'s
+  doc says the string "should be passed to SDL_free when no longer needed"
+  (`include/SDL3/SDL_stdinc.h:4250-4251`). `SDL_vasprintf`'s doc
+  (`include/SDL3/SDL_stdinc.h:4265-4281`) leaves that out, but it allocates
+  the same way (`src/stdlib/SDL_string.c:2434-2443`, `SDL_malloc`). The
+  harvester reads docs, so `ci/ledger.zon` records `frees = false` for it.
+  The binding never wraps it (`va_list`, BINDING.md).
+- **`SDL_Vulkan_GetInstanceExtensions` can crash where its doc promises
+  NULL.** The doc says it returns "NULL on failure"
+  (`include/SDL3/SDL_vulkan.h:193-194`). But `src/video/SDL_video.c:6331-6334`
+  calls `_this->Vulkan_GetInstanceExtensions` without checking that video is
+  initialised or that the driver sets that pointer. Its siblings check
+  `_this` (`:6302-6313`, `:6385-6411`). Several drivers never set the
+  pointer, `dummy` among them (it is set only in `android`, `cocoa`,
+  `kmsdrm`, `offscreen`, `openvr`, `uikit`, `vivante`, `wayland`, `windows`
+  and `x11`). The call crashes before `SDL_Init(SDL_INIT_VIDEO)`, and on the
+  dummy video driver.
+- **"The thread that created the window" means the main thread.**
+  `include/SDL3/SDL_gpu.h:4128`, `:4141`, `:4276`, `:4305` and `:4351` bind
+  swapchain functions to the window's creating thread. Windows can only be
+  created on the main thread (`include/SDL3/SDL_video.h:1183`). Five sibling
+  window functions carry no `\threadsafety` at all (`SDL_ReleaseWindowFromGPUDevice`,
+  `SDL_SetGPUSwapchainParameters`, `SDL_GetGPUSwapchainTextureFormat` and the
+  two `SDL_WindowSupportsGPU*` queries, `include/SDL3/SDL_gpu.h:4100-4238`).
+  The backends look up window data through `SDL_GetWindowProperties`, which
+  is main-thread-only (`include/SDL3/SDL_video.h:1632`; for example
+  `src/gpu/vulkan/SDL_gpu_vulkan.c:9799`). The ledger assigns these five
+  `main`.
+- **`SDL_BlitGPUTexture` and `SDL_GenerateMipmapsForGPUTexture` share an
+  unlocked device-wide cache on D3D12 and Metal.** The header invites
+  recording command buffers on several threads
+  (`include/SDL3/SDL_gpu.h:52-55`). But `SDL_GPU_FetchBlitPipeline` reads and
+  grows the device's blit-pipeline array with no lock
+  (`src/gpu/SDL_gpu.c:333-414`, growth at `:403-414`), and the D3D12 and
+  Metal blit and mipmap paths go through it. Two command buffers blitting on
+  two threads race on it. The ledger assigns both functions `unsafe`.
+- **`SDL_WaitForGPUIdle` is locked on Vulkan and D3D12, not on Metal.**
+  Vulkan and D3D12 run the whole function under `submitLock`. Metal walks
+  `renderer->submittedCommandBuffers` (`src/gpu/metal/SDL_gpu_metal.m:4177-4180`)
+  before taking `submitLock` (`:4182`). A submit on another thread can
+  reallocate that array at the same time (`:4106-4122`). The ledger assigns
+  it `unsafe`.
+- **`SDL_SetGPUAllowedFramesInFlight` does not always "stall and flush".**
+  The doc says it stalls and flushes the command queue
+  (`include/SDL3/SDL_gpu.h:4210-4211`). Vulkan writes the new value with no
+  lock and waits only inside each claimed window's swapchain recreation
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:10403-10422`). With no claimed window it
+  flushes nothing.
+- **`SDL_GDKSuspendGPU` and `SDL_GDKResumeGPU` use the device before their
+  NULL check.** `src/gpu/d3d12/SDL_gpu_d3d12.c:9685` reads
+  `device->driverData` before `:9687` checks `device`, and Resume does the
+  same at `:9704`.
+- **Most haptic functions take no lock.** `SDL_haptic.h` states no thread
+  rule. In `src/haptic/SDL_haptic.c`, only `SDL_IsJoystickHaptic` holds the
+  joystick lock throughout (`:303-322`). `SDL_OpenHapticFromJoystick` links
+  the new haptic into the global `SDL_haptics` list after releasing that lock
+  (`:385`, then `:400-404`). `SDL_OpenHaptic`, `SDL_CloseHaptic` and
+  `SDL_GetHapticFromID` walk and relink that list with no lock at all. The
+  backends' device lists are rewritten on the thread that pumps events. The
+  ledger assigns enumeration, open and close `main`, and the effect
+  functions `object`.
+- **Sensors and touch are locked but untagged.** Every public function in
+  `src/sensor/SDL_sensor.c` takes `SDL_sensor_lock`, and the four touch
+  queries take `SDL_touch_lock` (`src/events/SDL_touch.c:41-42`). Neither
+  header says so. The ledger assigns them `any`.
+- **Two declarations exist only for documentation.** `SDL_CreateThread` and
+  `SDL_CreateThreadWithProperties` are declared under
+  `SDL_WIKI_DOCUMENTATION_SECTION` in `include/SDL3/SDL_thread.h`. They are
+  macros over the `...Runtime` exports, and no export has either name. So
+  the headers hold 1,271 `extern SDL_DECLSPEC` declarations for 1,269
+  exported functions.
+
+## Headers the toolchains lack
+
+| Target | Missing header | SDL feature left out |
+|---|---|---|
+| Windows, gnu (Zig's mingw-w64) | `gameinput.h` | GameInput joystick, keyboard and mouse (`SDL_JOYSTICK_GAMEINPUT`) |
+| Windows, gnu (Zig's mingw-w64) | `windows.gaming.input.h` | Windows.Gaming.Input joystick (`SDL_JOYSTICK_WGI`) |
+| macOS, Windows | `libusb.h` | libusb backend of HIDAPI (`SDL_HIDAPI_LIBUSB`) |
+
+## C sanitizer
+
+`zig build smoke` runs `tests/smoke.c` against an SDL compiled with
+`sanitize_c = .full`, in Debug and in ReleaseSafe. On 2026-12-20 it found no
+undefined behaviour on the paths it covers: init, the offscreen video driver,
+the software renderer and read-back, the dummy audio driver, and user events.

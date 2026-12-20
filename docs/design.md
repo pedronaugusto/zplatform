@@ -1,0 +1,656 @@
+# zplatform: design
+
+zplatform is a Zig binding of all of SDL3: windows, events, input, audio, the
+GPU API, the 2D renderer, surfaces, camera, files and storage, threads, time,
+tray, dialogs and the rest. This page records how the binding is built and
+why. The README covers what a caller needs; this page covers the reasons.
+
+Upstream is **SDL 3.4.22** (`release-3.4.22`, commit
+`4efb4a0d95e8187a77f2574d197e6843e483c5bf`), the newest stable release on
+2026-12-20.
+
+## 1. What there is to bind
+
+SDL exports **1,269 functions**. That is `src/dynapi/SDL_dynapi.sym` less its
+own `SDL_DYNAPI_entry` and `JNI_OnLoad` (Android's loader hook, which no header
+declares), and it matches the `SDLCALL` declarations in `include/SDL3/*.h` one
+for one, apart from two that exist only for documentation
+(`SDL_CreateThread`, `SDL_CreateThreadWithProperties`: macros in practice). Every one of them is exported on every
+platform. The platform-specific ones (Android, iOS, GDK, Linux thread
+priority) have stubs elsewhere that fail with "not supported", so every
+target can declare every function.
+
+The headers also define 162 structs, 96 enums, 43 callback types,
+267 hint names, 290 property names and 124 event types (the enumerators of `SDL_EventType`, markers included).
+
+Each function's doc comment carries a `\threadsafety` line. Harvested, those
+lines give each function a thread class. The doc comments also say who frees
+what a function returns. The table counts both by subsystem group, in the
+order the groups will be built:
+
+| # | Group | Headers | Functions | Main thread only | Any thread | Conditional | Untagged | Caller frees |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | Core | init, hints, properties, error, log, version, assert, guid, platform | 73 | 3 | 65 | 5 | 0 | 0 |
+| 1 | Video | video, messagebox | 116 | 100 | 16 | 0 | 0 | 4 |
+| 1 | Events and input | events, keyboard, mouse, touch, pen | 73 | 42 | 20 | 7 | 4 | 4 |
+| 1 | Time | timer, time | 19 | 0 | 18 | 1 | 0 | 0 |
+| 1 | 2D | render, surface, pixels, rect, blendmode, clipboard | 200 | 97 | 48 | 55 | 0 | 5 |
+| 2 | Devices | gamepad, joystick, haptic, sensor, hidapi | 199 | 0 | 130 | 1 | 68 | 9 |
+| 3 | Audio and camera | audio, camera | 73 | 0 | 72 | 1 | 0 | 10 |
+| 4 | GPU | gpu, vulkan, metal | 107 | 3 | 1 | 8 | 95 | 0 |
+| 5 | Files and processes | iostream, asyncio, filesystem, storage, dialog, process, loadso | 103 | 4 | 38 | 45 | 16 | 8 |
+| 6 | Threads | thread, mutex, atomic, cpuinfo | 75 | 0 | 73 | 2 | 0 | 0 |
+| 6 | System | tray, system, locale, power, misc, main | 65 | 7 | 20 | 29 | 9 | 1 |
+| 6 | stdinc | stdinc | 166 | 0 | 156 | 10 | 0 | 9 |
+| | **Total** | 52 headers | **1,269** | **256** | **657** | **164** | **192** | **50** |
+
+Notes on the columns:
+
+- "Conditional" is SDL's wording for rules like "on the thread that created
+  the renderer" or "not from two threads on one stream".
+- "Untagged" functions state their rule in prose. The GPU header states it
+  once, near the top (a command buffer belongs to the thread that acquired
+  it). Haptic and HIDAPI state none. Section 6 says how each untagged
+  function gets a class.
+- "Caller frees" counts functions whose result must be passed to `SDL_free`.
+
+Group 1 (481 functions) is what hull calls, plus everything near it. Hull
+uses init, hints, app metadata, windows, the renderer (textures, blending,
+read-back), surface conversion, events (poll, wait, push, register),
+keyboard, text input and delay.
+
+## 2. Upstream and build
+
+### The pin
+
+SDL is a **hash-pinned dependency in `build.zig.zon`** on the
+`release-3.4.22` source (commit `4efb4a0…`). That is the family's rule since
+2026-10-31: zcgltf and zmeshopt pin their upstreams this way. Zig checks the
+hash on every fetch, so there is no `libs/` copy to keep in step and no
+separate vendor check. `UPSTREAM.md` records the tag, the commit, the date it
+was checked, and every SDL behaviour this package works around.
+
+No patches are planned. If one is ever needed, it goes in `patches/sdl`
+through retrofit, and its reason goes in `UPSTREAM.md`.
+
+### What gets compiled: SDL with no options
+
+The family's rule since 2026-11-17 is that a library has no build options a
+consumer's build depends on. zplatform therefore compiles one SDL
+configuration per target and offers no `-D` options.
+
+- **Every driver is compiled.** Every backend that SDL supports on a target
+  is in the build. On Linux every system library is opened at run time with
+  `dlopen`, through SDL's `SDL_*_DYNAMIC` sonames. The binary links only libc
+  and libm, and it still runs on a machine that has X11 but no Wayland, or
+  PipeWire but no PulseAudio. A driver costs code size, but no run-time cost
+  until it is selected.
+- **Subsystems a caller does not use cost nothing at run time.** SDL starts a
+  subsystem only on `SDL_Init` / `SDL_InitSubSystem`. Section 8 has the plan
+  for measuring footprint per subsystem (hull found 240 MB before its first
+  picture).
+- **SDL's dynamic API stays on**, as upstream intends. For a shipped game it
+  is a feature: Steam, a distribution or a user can drop in a fixed SDL years
+  later. (`SDL_dynapi.h` also refuses a command-line `SDL_DYNAMIC_API=0`.)
+  With it on, three things are true, and the README says so:
+  - `SDL3_DYNAMIC_API=/path/libSDL3.so` in the environment replaces the
+    whole implementation at run time. Upstream keeps this so distributions
+    and Steam can ship SDL fixes into old binaries.
+  - Every function is reachable through the jump table, so the linker strips
+    none of them.
+  - Each call through SDL's public name costs one indirect jump. `bench/`
+    measures that jump and `docs/frame.md` states the number.
+
+The targets are the ones the family builds: Linux x86_64 and aarch64 (glibc;
+musl too, see below), macOS aarch64 and x86_64, and Windows x86_64 and aarch64
+(gnu ABI, plus MSVC on x86_64). There is no CMake. `build.zig` lists every
+translation unit explicitly per target, with no globs. It writes SDL's
+`SDL_build_config.h` from a Zig table, one table per OS.
+
+**Linux system headers.** SDL needs headers, but no libraries, from about
+twenty projects: libX11 and its extensions with xorgproto, xcb, xkbcommon,
+wayland, libdecor, ALSA, PulseAudio, PipeWire with SPA, JACK, D-Bus, GLib for
+the IBus input method, IBus itself, libudev, libusb, liburing, libdrm, gbm,
+and EGL/GL. Three kinds of files are involved:
+
+1. **Plain headers** come from each project's tagged source. Each project is
+   a lazy, hash-pinned dependency, so only a Linux build fetches it.
+2. **Wayland protocol code** is generated during the build. zplatform
+   compiles `wayland-scanner` (C, from the pinned wayland source, with expat)
+   for the host and runs it over the protocol XML files SDL ships in
+   `wayland-protocols/` and over wayland's own `wayland.xml`. Nothing
+   generated is checked in.
+3. **Configured headers** (`glibconfig.h`, `dbus-arch-deps.h`, liburing's
+   `compat.h` and `io_uring_version.h`, and any xcb header SDL reaches) are
+   generated per target, in `build.zig`. They encode the target's type sizes,
+   so one checked-in copy would be wrong for a cross target. The rules:
+   - Where the template style fits, `b.addConfigHeader` reads it from the
+     hash-pinned source.
+   - Where it does not (meson's `#mesondefine`, xcb's XML), a small Zig
+     generator step reads the upstream template or XML and writes the header.
+   - No generated output is checked in, and nothing needs Python or meson.
+   - For one target, a test compares each output with the upstream build's
+     own output. That output was captured once, and its provenance (the
+     project, its tag, the command) is stated beside the test.
+
+**macOS** needs Apple's SDK for its frameworks (Cocoa, Metal, QuartzCore,
+GameController, CoreHaptics, AVFoundation, CoreAudio, AudioToolbox, IOKit,
+ForceFeedback, UniformTypeIdentifiers, Carbon), and Zig does not ship it. A
+macOS target therefore builds on a macOS host, with the SDK found by
+`xcrun --show-sdk-path`. This is the same constraint hull's `hostSdk` handles
+today. Both macOS architectures build from either Mac. A Linux or Windows
+host refuses a macOS target by name and does not fail halfway through.
+
+**Windows** gnu builds use the mingw headers Zig ships (D3D11, D3D12, DXGI,
+XInput, WASAPI, HID, setupapi; any missing header is listed in `UPSTREAM.md`
+once found). MSVC builds use the Windows SDK, so they build on a Windows host,
+as zjolt's do.
+
+**musl** builds only if SDL's Linux build works without glibc-only symbols.
+That is unproven. Step 0 (section 13) decides it at the first build: musl is either
+in the matrix or refused by name.
+
+## 3. Module layout
+
+There is one module, `zplatform`, because the family uses one module per
+package. Its layout follows the Zig sheet:
+
+```
+build.zig  build.zig.zon  README.md  CHANGELOG.md  LICENSE  UPSTREAM.md
+docs/       design.md (this), abi.md, threading.md, frame.md, coverage.md, testing.md
+linux/      configured/ (section 2)
+src/
+  zplatform.zig   the root: re-exports each subsystem namespace
+  c.zig  c/       the raw layer: one file per SDL header (c/video.zig, c/gpu.zig ...)
+  error.zig       Error, lastError
+  memory.zig      the allocator seam (section 9)
+  thread_class.zig  the main-thread assertion and the per-function class table
+  callback.zig    comptime thunk builders (section 7)
+  init.zig hints.zig properties.zig log.zig version.zig assert.zig
+  video.zig video/    Window, Display, GL and EGL glue
+  events.zig keyboard.zig mouse.zig touch.zig pen.zig
+  render.zig surface.zig pixels.zig rect.zig clipboard.zig
+  timer.zig time.zig
+  gamepad.zig joystick.zig haptic.zig sensor.zig hid.zig
+  audio.zig camera.zig
+  gpu.zig gpu/        Device, CommandBuffer, the passes, resources
+  vulkan.zig metal.zig
+  io.zig async_io.zig filesystem.zig storage.zig dialog.zig process.zig shared_object.zig
+  thread.zig sync.zig atomic.zig cpu.zig
+  tray.zig system.zig locale.zig power.zig misc.zig message_box.zig app.zig
+  stdinc.zig
+  tests.zig       the test entry
+  testing/        package-wide suites: abi, coverage, sweeps, headless fixtures
+tools/          Zig programs: the header harvester behind section 1 and the ledgers
+ci/             preflight.json, workflow.json, layers.zig, consumer.zig, coverage.zig, threading.zig
+tests/consumer/ a downstream build through b.dependency
+examples/       the README's code, compiled and run
+```
+
+There are two layers, with one rule between them:
+
+- **`zplatform.c`** is the raw layer: SDL exactly, hand-written. It has one
+  `pub extern fn` per exported function, `extern struct`/`extern union` for
+  every struct, and each enum and constant at SDL's value. Nothing in `src/`
+  uses `@cImport`. This layer is the escape hatch for anything the Zig API
+  shapes differently.
+- **The Zig API** (`zplatform.video`, `zplatform.gpu`, and so on) is where
+  errors, slices, ownership, thread rules and typed IDs apply. It takes
+  SDL's own structs wherever their layout already serves Zig, so crossing
+  the boundary costs no conversion (section 8).
+
+Types cross as SDL's own, never copied:
+
+- Each SDL ID (`SDL_WindowID`, `SDL_DisplayID`, `SDL_JoystickID`,
+  `SDL_AudioDeviceID`, `SDL_CameraID`, `SDL_KeyboardID`, `SDL_MouseID`,
+  `SDL_TouchID`, `SDL_PenID`, `SDL_SensorID`, `SDL_PropertiesID`) becomes its
+  own `enum(u32) { _ }` (or `u64` where SDL's is). A joystick ID cannot be
+  passed where a window ID is expected.
+- Flag words (`SDL_WindowFlags`, `SDL_InitFlags`, `SDL_GPUTextureUsageFlags`,
+  …) become `packed struct(uN)`.
+- C enums become Zig enums with SDL's values: non-exhaustive where SDL adds
+  values at run time (event types, pixel formats), exhaustive elsewhere.
+- Each of those is layout-identical to SDL's type. The ABI check (section 11)
+  proves it.
+
+## 4. Errors
+
+SDL reports failure as `false`, `NULL`, `0` or `-1`, depending on the
+function, and leaves a message in a thread-local string (`SDL_GetError`).
+
+- Every fallible wrapper returns `Error!T`, where `Error` is a named set
+  defined once in `error.zig`. SDL has no error codes, only strings, so
+  `error.SdlFailed` carries all of SDL's own failures. The wrapper adds named
+  errors only for refusals it detects itself: `error.TooLong` when a slice
+  length does not fit SDL's `int`, and `error.NotSupported` where the wrapper
+  can tell before calling.
+- The message is read with `zplatform.lastError()`, which returns a slice of
+  SDL's thread-local buffer. The family rule is that a thread-local is read
+  right after the call that set it. `lastError` says so, and a wrapper never
+  makes another SDL call between the failing call and its return.
+- A function whose SDL return value means "nothing" rather than failure (an
+  empty list, ID 0, "no window has focus") returns an optional or an empty
+  slice, never an error. That classification is made per function from SDL's
+  `\returns` text and recorded in the ledger.
+- **The recoverable states have types, never `SdlFailed`.** An engine must
+  be able to tell these apart without parsing strings:
+  - the swapchain is unavailable (a minimised window): an optional texture;
+  - the GPU device is lost or removed;
+  - an audio device is lost: `SDL_EVENT_AUDIO_DEVICE_REMOVED`;
+  - a gamepad or joystick is unplugged: `SDL_EVENT_*_REMOVED`, plus a
+    disconnected handle reporting so through its own call.
+
+  Wherever SDL reports one of these distinctly (an event, a return shape, a
+  property), the wrapper surfaces it as an event variant or a named error.
+  Each one is listed in this section as its subsystem lands.
+- A lossy narrowing (Zig's `usize` to SDL's `int`) goes through
+  `aegis.int.cast` and fails by name. It never truncates.
+
+## 5. Ownership and lifetimes
+
+SDL's ownership rules are consistent but scattered across 1,269 doc comments.
+The wrapper gives each rule a type, so that misusing it fails to compile:
+
+| What SDL hands back | Zig type | Released by |
+|---|---|---|
+| An object you create (`SDL_CreateWindow`, `SDL_CreateGPUBuffer`, `SDL_OpenAudioDevice`) | a handle type: `*Window`, `*gpu.Buffer`, `audio.Device` | its own verb (`destroy`, `release`, `close`), named after SDL's (`SDL_DestroyWindow`, `SDL_ReleaseGPUBuffer`, `SDL_CloseAudioDevice`) |
+| Memory you must `SDL_free` (50 functions) | `Owned([]T)` / `OwnedString` | `.deinit()`, which calls `SDL_free`. Passing it to a `std.mem.Allocator` is a type error |
+| Memory SDL keeps (`SDL_GetKeyboardState`, `SDL_GetWindowTitle`, `SDL_GetError`) | `[]const T` / `[:0]const u8` | nothing; each doc comment says how long it stays valid |
+| Temporary memory (event text) | `[:0]const u8` | nothing; valid until the next event poll on that thread, as SDL defines it |
+
+Rules:
+
+- **SDL's verb is the documentation.** `destroy` means one owner and
+  immediate freeing. `release` means a GPU resource that may outlive the call
+  until the GPU is done with it. `close` means a device. The Zig names follow
+  SDL's verbs exactly, and none of these types gets a `deinit` alias.
+- **Lookups do not transfer ownership.** `getWindowFromId` returns the same
+  `*Window` as creation, because SDL has one window and anyone may destroy
+  it. The doc comment says the caller did not create it.
+- **Strings in.** SDL copies every string it is given unless its doc says
+  otherwise. The few exceptions are recorded in the ledger and get a
+  lifetime parameter in the doc comment.
+- **Buffers in.** `SDL_CreateSurfaceFrom`, `SDL_IOFromConstMem` and
+  `SDL_PutAudioStreamDataNoCopy` borrow the caller's bytes. Each of those
+  wrappers says so in its name or its first doc line.
+- **Must-use results.** A GPU command buffer is either submitted or
+  cancelled, and a mapped transfer buffer is unmapped. Each is a distinct
+  type whose only exits are those calls (aegis `MustUse` where it fits), so
+  forgetting one is caught at compile time or in safe builds.
+
+## 6. Threading: stated and enforced
+
+Every function gets exactly one class, recorded in `src/thread_class.zig`.
+The harvester (`tools/`) generates that table from SDL's `\threadsafety`
+lines. `ci/threading.zig` regenerates it and fails on any difference, so an
+SDL upgrade that changes a function's rule fails the build until the new
+rule is reviewed.
+
+| Class | Count | Rule | How the wrapper enforces it |
+|---|---:|---|---|
+| main | 256 | main thread only | asserts `SDL_IsMainThread()` in Debug and ReleaseSafe |
+| any | 657 | any thread | nothing to check |
+| conditional | 164 | the thread that created the object, one thread per object at a time (renderer, command buffer, IO stream, surface), or not thread-safe at all (`SDL_SetMemoryFunctions`, some setters) | object-bound: the handle records its creating thread in safe builds (zero-sized in ReleaseFast/Small) and checks it; the rest: the doc comment, and a check wherever one is possible |
+| untagged → assigned | 192 | prose-only rules | each gets a class by reading SDL's source, recorded in the ledger with the line that justifies it |
+
+The main-thread check costs one thread-ID compare in safe builds and is
+compiled out of ReleaseFast. "Main thread" means SDL's definition: the
+thread that initialised video, else events, else the process main thread.
+On macOS that must be the process's real main thread, which AppKit requires
+and SDL checks.
+
+The GPU rules are the strictest: a command buffer may be used and submitted
+only on the thread that acquired it. `gpu.CommandBuffer` carries that
+thread's ID in safe builds and checks it in every method, so recording from
+the wrong thread panics with both IDs instead of corrupting a Vulkan pool.
+
+`docs/threading.md` will list each subsystem's rules and every thread SDL
+creates on its own: the audio device threads, the timer thread, HIDAPI and
+joystick threads, the camera threads and the process I/O threads. The
+family rule is "no hidden threads". SDL has them by design, and the README
+says so, just as zjolt says Jolt's allocator is process-wide.
+
+## 7. Callbacks
+
+SDL takes 43 callback types, each a function pointer plus `void *userdata`.
+The family rule on callbacks decides the shape by how long the callback
+lives:
+
+- **A callback used only during one call** (`SDL_qsort`'s compare,
+  `SDL_EnumerateDirectory`, `SDL_ShowOpenFileDialog`'s file filter) takes a
+  `context: anytype`. The wrapper builds a `callconv(.c)` thunk at comptime
+  that calls `context.onX(...)`, typed and inlined. Host code writes no
+  `callconv(.c)` and no `*anyopaque` casts.
+- **A stored callback** (event watches and filters, hint observers, timers,
+  audio stream callbacks, the log output function, the assertion handler,
+  window hit-testing, tray entries, property cleanup, `SDL_RunOnMainThread`)
+  takes a pointer to a context type. Registration returns a token that holds
+  the `(thunk, userdata)` pair SDL needs for removal, so the removal call
+  cannot name a different pair. The token is `MustUse`, so a registration
+  that is never removed fails a safe build instead of leaving SDL to call a
+  dangling pointer.
+- **Each stored callback's doc comment names the thread it runs on.** Event
+  watches run on the pushing thread, audio callbacks on SDL's audio thread
+  with the stream locked, timers on the timer thread.
+- **Nothing unwinds into SDL.** A Zig callback cannot return an error into
+  C. The thunk's signature only accepts a handler that returns SDL's own
+  decision type (`bool`, `SDL_HitTestResult`, `SDL_AppResult`), so an error
+  union is a compile error. The exceptions are the main callbacks, below.
+- **Callbacks do not allocate.** No thunk allocates, so a context can be
+  stack- or arena-owned by the caller.
+
+### The main callbacks
+
+`SDL_EnterAppMainCallbacks` runs an app as four callbacks: init, iterate,
+event and quit. On some platforms (iOS, the web) that is the only model that
+works. On desktop it is how SDL drives a loop that keeps running while a
+window is being resized on Windows and macOS. zplatform offers it as
+`zplatform.app.run(App, args)`, where `App` is a type with
+`init(args) !App`, `iterate(*App) !Flow`, `event(*App, *const Event) !Flow`
+and `quit(*App, Outcome)`.
+
+- The thunks are generated at comptime. The `App` value lives in storage
+  owned by `run`'s frame, and SDL's `appstate` points to it.
+- An error from any callback becomes `SDL_APP_FAILURE`. The error itself is
+  stashed and returned from `run` once SDL has called `quit`, so the caller
+  sees `try zplatform.app.run(...)` fail with the real error.
+- The ordinary loop (`init`, then `pollEvents` in the caller's own loop) is
+  equally first-class. An engine owns its loop, and nothing pushes it onto
+  the callbacks.
+- `SDL_main`/`SDL_RunApp` platform entry (WinMain, UIApplicationMain) is
+  bound as `app.runMain`. Desktop targets do not need it: SDL starts there
+  with "main ready" set, so `init` works directly, and Zig already gives
+  Windows programs a UTF-8 argv. iOS, tvOS and GDK must enter through
+  `SDL_RunApp` (UIApplicationMain, the game runtime), and `init` fails there
+  unless it ran. Android finds the program by an exported C symbol
+  (`SDL_main`, or what the activity's `getMainFunction()` names), so
+  `app.exportMain(main_fn)` exports one at comptime. Nothing here replaces
+  `SDL_main_impl.h` silently: a program targeting those platforms calls
+  `runMain` or `exportMain`, and `init` on them without it returns
+  `error.MainNotReady` rather than SDL's generic failure.
+
+## 8. Frame-time behaviour
+
+The engine's bar: no allocations and no hidden locks on per-frame paths.
+zplatform cannot remove SDL's locks, but it can add none of its own, use the
+path with the fewest locks, and measure the rest and write it down.
+
+**The binding's own cost is zero.** A wrapper is one extern call:
+
+- Arguments are SDL's own structs, with no conversion.
+- Slices pass as pointer and length, with no copies.
+- Flags and enums are layout-identical.
+- Errors are a compare on the return value.
+- In ReleaseFast nothing else is left: the thread checks are compiled out
+  and no wrapper allocates.
+
+`bench/` will measure it: each hot path called through the Zig API and
+straight through `zplatform.c`, interleaved, with the difference reported
+as a number. Section 10 lists it.
+
+**The per-frame paths, with napkin math and the plan to measure them:**
+
+- **Events.** `SDL_PollEvent` takes the event-queue mutex once per call, and
+  pumps the platform's queue on the first call each frame. A frame with N
+  events therefore takes the lock N+1 times. zplatform's
+  `pollEvents(buffer: []Event) []Event` calls `SDL_PumpEvents` once and
+  `SDL_PeepEvents(GETEVENT)` once, so one lock fetches up to `buffer.len`
+  events into the caller's buffer, at 128 bytes each. One `pollEvent` stays
+  for callers that want it. The queue's entries come from a free list that
+  SDL keeps after warm-up. **Text events allocate:** SDL copies their text
+  into per-thread temporary memory that is freed on the next poll. A
+  steady-state test will pin "zero allocations per frame without text input"
+  under the dummy video driver, using the counting allocator from section 9.
+  The same test covers the GPU frame path (acquire a command buffer, record
+  a pass, submit) on lavapipe and on Metal.
+- **Keyboard and mouse state.** `SDL_GetKeyboardState` returns a pointer to
+  SDL's own array, with no lock. `SDL_GetMouseState` returns floats, with no
+  lock. Both pass through as-is.
+- **GPU.** Recording a command (bind, draw, dispatch, copy) is one call into
+  the backend, which writes into the command buffer with no lock.
+  `SDL_AcquireGPUCommandBuffer` takes a backend mutex (Vulkan: one acquire
+  lock, plus a pool lookup that allocates only when a thread first acquires
+  a buffer), and so does submit. That is two locks per command buffer per
+  frame, from SDL. `docs/frame.md` will list every lock and allocation on
+  each backend's acquire, record, submit and present, measured with the
+  counting allocator and a per-frame trace.
+- **Audio.** A stream's put and get take the stream's mutex. A device's
+  callback runs on SDL's audio thread with that mutex held. The doc comment
+  of every callback that runs under a lock says which lock.
+- **The renderer** batches commands internally and flushes on present.
+
+**Footprint per subsystem.** Hull measured 240 MB of footprint before its
+first picture. `bench/footprint` will initialise each subsystem alone and
+then in combination, recording resident and footprint memory on each OS. The
+result lists what each subsystem costs, and which hint, if any, reduces it.
+The numbers go to trials, the decisions to the book.
+
+## 9. Memory
+
+`zplatform.memory.set(allocator)` installs a `std.mem.Allocator` through
+`SDL_SetMemoryFunctions`:
+
+- **It is process-wide** because SDL's is: four global function pointers.
+  It must be the first SDL call. SDL's own doc says replacing them after
+  any allocation corrupts later frees. `set` refuses with
+  `error.AlreadyAllocated` once `SDL_GetNumAllocations` is non-zero (SDL
+  counts allocations in every build), so the refusal is checked, not just
+  documented.
+- **Blocks carry a header.** SDL's `free(ptr)` and `realloc(ptr, n)` pass no
+  size or alignment, while Zig's allocator needs both. Each block therefore
+  carries a 16-byte header, as in zjolt's seam.
+- **SDL allocates on its own threads**, so the allocator must be
+  thread-safe. The doc says so, and a Debug build checks
+  `allocator.vtable` against a known non-thread-safe set where it can.
+- **Not covered:** static storage, and whatever the OS allocates for SDL
+  (AppKit, D3D, the X server). The footprint numbers in section 8 include
+  them; the allocator does not see them.
+- **`reset`** restores SDL's original functions. It refuses while SDL still
+  holds allocations.
+
+## 10. GPU API shape
+
+SDL's GPU API is 97 functions in `SDL_gpu.h`, plus the Vulkan (7) and Metal
+(3) glue. It is the closest thing to a zero-cost wrapper in the package,
+because SDL designed it as handles and plain-data create-info structs.
+
+- **Handles.** Each handle is an opaque pointer type: `*gpu.Device`,
+  `*gpu.Buffer`, `*gpu.TransferBuffer`, `*gpu.Texture`, `*gpu.Sampler`,
+  `*gpu.Shader`, `*gpu.GraphicsPipeline`, `*gpu.ComputePipeline`,
+  `*gpu.Fence`. The resource handles are released through their device:
+  `device.release(buffer)`, one generic over the handle types, dispatching
+  at comptime to `SDL_ReleaseGPUBuffer` and the rest.
+- **Create-info structs** are SDL's own `extern struct`s with Zig defaults
+  on every field, so `.{ .usage = .{ .vertex = true }, .size = n }` is a
+  complete buffer description. Their `props` field takes a typed property
+  set.
+- **Recording.** A command buffer is `gpu.CommandBuffer`, a struct holding
+  the handle and, in safe builds only, the acquiring thread. Its methods
+  hand out the three pass types:
+
+  ```zig
+  const cmd = try device.acquireCommandBuffer();
+  const pass = cmd.beginRenderPass(&.{color_target}, null);
+  pass.bindGraphicsPipeline(pipeline);
+  pass.bindVertexBuffers(0, &.{.{ .buffer = vb, .offset = 0 }});
+  pass.drawPrimitives(3, 1, 0, 0);
+  pass.end();
+  try cmd.submit();
+  ```
+
+  `beginRenderPass` takes a slice of `ColorTargetInfo`, and
+  `bindVertexBuffers` a slice of `BufferBinding`. Each passes through as
+  pointer and count, never copied.
+- **Pass misuse.** SDL forbids recording outside a pass, and having two
+  passes open at once. A safe build tracks the open pass in the command
+  buffer and panics on misuse. A release build is SDL's raw path and costs
+  nothing.
+- **Uniforms.** `pushVertexUniformData(slot, data: anytype)` takes any value
+  and passes its bytes, with no copy on the Zig side.
+- **The swapchain.** `waitAndAcquireSwapchainTexture` returns an optional
+  texture with its size (null when minimised, which is not an error) and
+  must be called on the window's thread.
+- **Transfer buffers.** `map` returns `[]u8` of the buffer's size, and a
+  must-use mapping that `unmap` consumes.
+- **Shaders** come in whatever bytecode each backend takes (SPIR-V, DXIL,
+  MSL, Metal library). `device.shaderFormats()` reports which, as a packed
+  struct. Cross-compilation is not SDL's job, and it is not zplatform's;
+  shader compilers such as Slang emit all of them.
+- **Other renderers:** a program with its own renderer uses zplatform for
+  the window and its native handle and never touches the GPU API. The GPU
+  API is bound completely for every caller whose path to the GPU goes
+  through SDL.
+
+**GPU tests.** GPU tests need a device:
+
+- Linux CI installs Mesa's lavapipe (software Vulkan).
+- macOS runners have a Metal device.
+- Windows runners have no GPU, so DXGI lists only the "Microsoft Basic
+  Render Driver" (WARP). D3D12 must run on it there: a test that only runs
+  on a developer's machine is no test. SDL takes adapter 0 through
+  `EnumAdapterByGpuPreference` with no `DXGI_ADAPTER_FLAG_SOFTWARE` check
+  and a feature-level floor of 11_0 (`SDL_gpu_d3d12.c`, `PrepareDriver` and
+  `CreateDevice`), so on a GPU-less runner it should pick WARP; a hosted
+  run proves it. If it does not, the fix is an SDL property or hint, or a
+  reasoned retrofit patch, recorded in UPSTREAM.md.
+
+Each GPU test renders a triangle offscreen, reads it back and compares
+pixels. A missing device skips the test by name and never passes silently.
+
+## 11. Proof
+
+**The ABI check.** This follows zjolt's mechanism (`docs/abi.md` there),
+pointed at SDL's headers instead of our own. A test-only module translates
+`SDL3/SDL.h` with `addTranslateC`, and a comptime walk over `zplatform.c`
+compares every declaration by name:
+
+- every function's parameter count, variadic-ness, and parameter and return
+  types by size, alignment and scalar identity (signedness, int or float);
+- every struct field paired by name with its offset;
+- every enumerator's value;
+- every `#define` constant the raw layer re-declares, including all 267 hint
+  names and 290 property names, compared string for string.
+
+A declaration the walk cannot classify is a compile error.
+`ci/abi_drift.zig` mutates the raw layer the zjolt ways (swap two fields,
+drop a parameter, widen one, renumber an enumerator, and so on) and asserts
+each mutation is refused. Translate-c's `[*c]` residue (a pointer's pointee
+type is compared only by size) is covered the zjolt way, by a C smoke test
+that drives the same scenarios through SDL's header.
+
+**Coverage.** `tools/` harvests the 1,269 functions from `SDL_dynapi.sym`.
+`ci/coverage.zig` fails unless each one is accounted for:
+
+- **wrapped**: a Zig API function calls it. This is found by scanning
+  `src/*.zig` for `c.SDL_X` and needs no ledger line.
+- **raw**: declared in `zplatform.c` but deliberately not wrapped, with a
+  verdict from a closed list:
+  - `STD`: Zig's std does the same job (`SDL_strlen`, `SDL_sinf`,
+    `SDL_qsort`). This covers most of stdinc's 166.
+  - `SUPERSEDED`: another wrapped function does the same thing strictly
+    better (`SDL_PollEvent` beside `pollEvents`, which is wrapped anyway).
+  - `PLATFORM`: a platform outside the family's targets (Android, iOS,
+    GDK). Still declared, and still reachable raw. The ledger lists these as
+    **open**, not closed: mobile targets need them wrapped, and the tally
+    counts them separately from what is done.
+- **exempt**: not declared at all, with its reason. There is one:
+  `JNI_OnLoad`, Android's loader hook, which SDL exports and no header
+  declares. The `va_list` functions are declared (BINDING.md says how) and
+  are `SUPERSEDED` by the formatting Zig does itself.
+
+Every raw verdict is checked against the tree: a `SUPERSEDED` line must name
+a function that exists. The README shows the tally, and a check recomputes
+every number the README states.
+
+**Thread classes.** Section 6. A second lexical check verifies that each
+wrapper of a main-class function calls the assertion.
+
+**Tests.** There is one characteristic test per subsystem, not one per
+function, with each fixture built in code. They run headless where SDL
+allows:
+
+- video and events on the `offscreen` driver (real windows, rendered to
+  memory) and the `dummy` driver;
+- audio on `dummy` and `disk`;
+- the renderer on `software`, plus each GPU-backed renderer where a device
+  exists;
+- joysticks through SDL's virtual joystick API (`SDL_AttachVirtualJoystick`),
+  which gives gamepad, rumble and sensors a real code path with no hardware;
+- the camera stays untested on CI, since SDL has no virtual camera. The
+  README says so.
+
+Each test runs under shakedown's failing allocator through the memory seam,
+so an allocation failure inside SDL reaches the wrapper as `error.SdlFailed`
+and never as a crash. Fuzz targets cover each SDL parser a caller can feed
+untrusted bytes: BMP (`SDL_LoadBMP_IO`), PNG (`SDL_LoadPNG_IO`), WAV
+(`SDL_LoadWAV_IO`) and gamepad mapping strings. Crashes found there go in
+`UPSTREAM.md`.
+
+**The consumer test** builds through `b.dependency` and runs a window, a
+frame and an event round-trip on the dummy driver. The README's examples are
+quoted from files that are compiled and run.
+
+**CI** is preflight's generated caller, in the family's tiers:
+
+- landing: native Linux, macOS and Windows tests, plus every declared target
+  compiled (macOS targets on the macOS job);
+- release and nightly: the optimise modes, the MSVC ABI, the regeneration of
+  the configured headers, and the ABI-drift mutations.
+
+The caps are preflight's.
+
+## 12. The family rows zplatform uses
+
+| Row | Use |
+|---|---|
+| bay | pins, development, release |
+| preflight | the gate and the generated CI |
+| glint | lint, with the aegis pack gated |
+| gantry | `ci/layers.zig`: raw layer < seams (error, memory, thread_class, callback) < subsystems < root |
+| aegis | `int.cast` at every `usize`→`int` narrowing; `MustUse` for command buffers, mappings and callback tokens; `assert.invariant` where a path must not run; `input.Untrusted` at the four parsers that fuzz targets cover |
+| shakedown | failing allocators, fuzz targets |
+| retrofit | only if SDL ever needs a patch |
+
+Not used: airlock, since zplatform publishes no files (SDL's own
+`SDL_SaveBMP` and storage writes are SDL's I/O, which the README states),
+and reactor, since SDL has its own threads (section 6).
+
+## 13. Order of work
+
+Each step is bound, wrapped, tested and counted before the next one starts.
+
+0. **Foundation.**
+   - The repo with the generated CI caller.
+   - `build.zig` compiling SDL for all six targets, with the Linux header
+     dependencies and the wayland-scanner step.
+   - The harvester, the coverage ledger, the thread-class table, the ABI
+     check with its drift mutations, the memory seam, `error.zig` and
+     `callback.zig`.
+   - Every one of the 1,269 functions declared raw in `src/c/` from the
+     start, so coverage is a count of wrapped functions and never of missing
+     declarations.
+1. **Hull's set** (481 functions): core, video, events and input, time, and
+   2D (render, surface, pixels, rect, clipboard). IME composing text lands
+   here: `SDL_StartTextInputWithProperties` and `SDL_EVENT_TEXT_EDITING`
+   with candidates. Hull switches once this step's tag exists. **First
+   release, 0.1.0.**
+2. **Devices** (199): gamepad, joystick, haptic, sensor, HIDAPI, on virtual
+   joysticks.
+3. **Audio and camera** (73).
+4. **GPU** (107), with the triangle read-back on each backend, and
+   `docs/frame.md`'s GPU section.
+5. **Files and processes** (103).
+6. **Threads, system, stdinc** (306), then the footprint bench and the 1.0
+   review of the ledger.
+
+## 14. Decisions
+
+- SDL is a hash-pinned `build.zig.zon` dependency, with retrofit for any
+  patch, and no copy in the repo.
+- SDL's dynamic API stays on. Its cost is measured and stated.
+- Configured headers are generated per target in `build.zig`, with no
+  Python, no meson and no checked-in output.
+- D3D12 is proven on a hosted Windows runner through WARP before it counts
+  as tested.
+- Recoverable states are types or events. `PLATFORM` verdicts stay open. The
+  zero-allocation proof extends to the GPU frame path.
