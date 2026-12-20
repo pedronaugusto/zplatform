@@ -1,6 +1,7 @@
 //! Memory SDL hands back. `Owned` holds what SDL documents as the caller's
 //! to free. `idSlice` and `pointerSlice` view SDL's terminated arrays as
-//! slices, whether the caller owns the array or SDL keeps it.
+//! slices, whether the caller owns the array or SDL keeps it, and `bytes`
+//! a buffer SDL sized. `handOver` goes the other way: memory SDL frees.
 //!
 //! SDL ends every array of IDs with a 0 and every array of pointers with a
 //! NULL, and most functions also report the count. With a count the view
@@ -38,8 +39,8 @@ pub fn Owned(comptime Slice: type) type {
         /// Frees the memory with `SDL_free`. `items` is invalid afterwards.
         /// Any thread may call it.
         pub fn deinit(self: Self) void {
-            // safe: SDL_free takes the pointer SDL returned, as void *; constness is the reader's view only.
-            c.stdinc.SDL_free(@constCast(self.items.ptr));
+            // safe: SDL_free takes the pointer SDL returned, as void *; constness is the reader's view only, and an array of pointers is memory like any other.
+            c.stdinc.SDL_free(@ptrCast(@constCast(self.items.ptr)));
         }
     };
 }
@@ -107,6 +108,54 @@ fn terminated(array: anytype, count: ?c_int) Terminated(@TypeOf(array)) {
 fn Terminated(comptime Array: type) type {
     const info = @typeInfo(Array).pointer;
     return [:info.sentinel().?]const info.child;
+}
+
+/// The `size` bytes at `data`, a buffer SDL returned as `void *` beside its
+/// size in bytes (an ICC profile, clipboard data). The slice views SDL's
+/// buffer and copies nothing.
+pub fn bytes(data: *anyopaque, size: usize) []const u8 {
+    // safe: SDL reports the buffer's size in bytes, and bytes need no alignment.
+    const many: [*]const u8 = @ptrCast(data);
+    return many[0..size];
+}
+
+/// The `size` bytes at `data`, writable: a buffer SDL keeps as `void *` for
+/// the caller to write in place (a surface's pixels), at the size the
+/// caller computed from SDL's own fields. The slice views SDL's buffer and
+/// copies nothing.
+pub fn writableBytes(data: *anyopaque, size: usize) []u8 {
+    // safe: the size is the buffer's in bytes, from SDL's fields, and bytes need no alignment.
+    const many: [*]u8 = @ptrCast(data);
+    return many[0..size];
+}
+
+/// The `count` items at `array`, an array SDL keeps beside its own count of
+/// them (a palette's colors). The slice views SDL's array and copies
+/// nothing.
+pub fn counted(comptime T: type, array: [*]const T, count: usize) []const T {
+    return array[0..count];
+}
+
+/// `strings` as SDL takes a list of C strings (`const char *const *`): the
+/// same array, whose type rules out NULL, as SDL's nullable pointers.
+pub fn cStrings(strings: []const [*:0]const u8) [*]const ?[*:0]const u8 {
+    // safe: ?[*:0]const u8 has [*:0]const u8's layout, NULL being no valid string pointer.
+    return @ptrCast(strings.ptr);
+}
+
+/// A copy of `items` with `terminator` after them, in memory from SDL's
+/// allocator, which SDL frees: what a callback returns where SDL takes
+/// ownership of a list (EGL's attribute lists). Null when the memory cannot
+/// be had, or its size overflows.
+pub fn handOver(comptime T: type, items: []const T, terminator: T) ?[*]T {
+    const len = std.math.add(usize, items.len, 1) catch return null;
+    const size = std.math.mul(usize, len, @sizeOf(T)) catch return null;
+    const block = c.stdinc.SDL_malloc(size) orelse return null;
+    // safe: SDL_malloc's blocks are aligned for any type, and this one holds len items.
+    const list: [*]T = @ptrCast(@alignCast(block));
+    @memcpy(list[0..items.len], items);
+    list[items.len] = terminator;
+    return list;
 }
 
 /// A string SDL keeps, as a slice, or null for SDL's NULL. It copies

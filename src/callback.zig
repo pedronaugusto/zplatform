@@ -22,7 +22,9 @@
 //! - a typed ID, flag word or aegis unit for SDL's integer of the same size;
 //! - `?E` for an exhaustive enum `E` of that size, null for a value `E` has
 //!   no field for;
-//! - `?[:0]const u8` for SDL's C string, which costs one `strlen`.
+//! - `?[:0]const u8` for SDL's C string, which costs one `strlen`;
+//! - `?*H` for SDL's pointer to its opaque type `T`, where `H` is the API's
+//!   handle for it (an opaque declaring `Raw = T`, as `video.Window`).
 //!
 //! An error union does not compile: nothing unwinds into C. A thunk
 //! allocates nothing.
@@ -108,13 +110,15 @@ pub fn problem(comptime Callback: type, comptime Context: type, comptime method:
 }
 
 const conversions = "a handler uses SDL's own type, a non-exhaustive enum or packed struct of the integer's size, " ++
-    "?E for an exhaustive enum E of that size, or ?[:0]const u8 for a C string";
+    "?E for an exhaustive enum E of that size, ?[:0]const u8 for a C string, or ?*H for SDL's pointer to an opaque type " ++
+    "whose API handle H declares it as Raw";
 
 /// Whether a handler may take SDL's argument of type `C` as `Zig`: the same
 /// type, or one the thunk converts without loss (`fromC`).
 pub fn takes(comptime C: type, comptime Zig: type) bool {
     if (Zig == C) return true;
     if (C == ?[*:0]const u8) return Zig == ?[:0]const u8;
+    if (isHandle(C, Zig)) return true;
     if (@typeInfo(C) != .int) return false;
     return switch (@typeInfo(Zig)) {
         .@"enum" => |e| e.mode == .nonexhaustive and @bitSizeOf(e.tag_type) == @bitSizeOf(C),
@@ -140,11 +144,35 @@ pub fn gives(comptime Zig: type, comptime C: type) bool {
     };
 }
 
+/// Whether `Zig` is `?*H` for SDL's `?*T`, where `H` is an API handle: an
+/// opaque type that declares `Raw = T`, SDL's opaque type, so that a `*H`
+/// is SDL's pointer (`*video.Window` for `SDL_Window *`).
+fn isHandle(comptime C: type, comptime Zig: type) bool {
+    const c_child = switch (@typeInfo(C)) {
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| if (p.size == .one and !p.attrs.@"const") p.child else return false,
+            else => return false,
+        },
+        else => return false,
+    };
+    const zig_child = switch (@typeInfo(Zig)) {
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| if (p.size == .one and !p.attrs.@"const") p.child else return false,
+            else => return false,
+        },
+        else => return false,
+    };
+    if (@typeInfo(c_child) != .@"opaque" or @typeInfo(zig_child) != .@"opaque") return false;
+    return @hasDecl(zig_child, "Raw") and zig_child.Raw == c_child;
+}
+
 /// SDL's argument `value` as the handler's type `Zig`, which `takes` allows.
 inline fn fromC(comptime Zig: type, value: anytype) Zig {
     const C = @TypeOf(value);
     if (Zig == C) return value;
     if (C == ?[*:0]const u8) return if (value) |string| std.mem.span(string) else null;
+    // safe: isHandle allows only the API's name for SDL's own opaque type, so the pointer is SDL's, unchanged.
+    if (comptime isHandle(C, Zig)) return @ptrCast(value);
     return switch (@typeInfo(Zig)) {
         // safe: takes() allows only an enum whose every bit pattern is a value, of C's size.
         .@"enum" => |e| if (comptime isScalar(Zig))
@@ -333,6 +361,23 @@ pub fn stored(comptime Callback: type, comptime method: []const u8, context: any
         // safe: the thunk casts back to Context, restoring the constness removed here.
         .userdata = @constCast(context),
     };
+}
+
+/// `context`, a pointer to the caller's context, seen as a `*View`: the
+/// same pointer under an adapter type of the wrapper's, whose methods take
+/// SDL's arguments in SDL's shape and call the context's own (a clipboard
+/// provider's `data` fills SDL's size out-parameter). `contextOf` turns the
+/// view back. Constness is removed here, as SDL's userdata removes it.
+pub fn view(comptime View: type, context: anytype) *View {
+    if (@typeInfo(View) != .@"opaque") @compileError("a view is an opaque adapter type, not " ++ @typeName(View));
+    // safe: View is opaque, so nothing reads through the pointer but contextOf, which restores the context's type and constness.
+    return @ptrCast(@constCast(context));
+}
+
+/// The context a `view` was made from, as its own pointer type `Context`.
+pub fn contextOf(comptime Context: type, adapter: anytype) Context {
+    // safe: the adapter pointer was made by view() from a Context, and SDL hands it back unchanged.
+    return @ptrCast(@alignCast(adapter));
 }
 
 /// Committed registrations not yet released, across the process. Null in

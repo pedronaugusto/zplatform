@@ -71,6 +71,15 @@ libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
 
 ## Known upstream behaviour
 
+- **Asking which display a window is on allocates, every time.**
+  `SDL_GetDisplayForWindow` (`src/video/SDL_video.c:1779`) sets or clears
+  the window property `sdl2-compat.window.preferred_fullscreen_display` on
+  each call, for sdl2-compat's sake. `SDL_GetWindowSizeInPixels` and
+  `SDL_GetWindowPixelDensity` reach it on drivers that do not report a pixel
+  size themselves (offscreen, X11, KMSDRM, Android), so each call makes two
+  allocations. A frame loop should take these values from
+  `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` instead; a test pins the
+  allocation so that an upstream fix shows.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1
@@ -267,6 +276,26 @@ libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
   macros over the `...Runtime` exports, and no export has either name. So
   the headers hold 1,271 `extern SDL_DECLSPEC` declarations for 1,269
   exported functions.
+- **`SDL_RegisterEvents` can hand out a block that runs past
+  `SDL_EVENT_LAST`.** `src/events/SDL_events.c:1998-2000` checks only the
+  block's first type against the last user type, so a request for more
+  types than remain returns a base whose block ends past `SDL_EVENT_LAST`
+  (`0xFFFF`). The counter also grows on every call, refused or not, and is
+  never reset, even by `SDL_Quit`. `events.registerEvents` returns null for
+  a block that does not fit, and a test pins it.
+- **Asking about an unknown touch device without video crashes.**
+  `SDL_GetTouch` (`src/events/SDL_touch.c:129-141`) calls
+  `SDL_GetVideoDevice()->ResetTouch` for an ID it does not know, with no
+  NULL check, and `SDL_GetVideoDevice()` is NULL until video starts. The
+  public functions that reach it are `SDL_GetTouchDeviceName`,
+  `SDL_GetTouchDeviceType` and `SDL_GetTouchFingers`. zplatform's
+  `TouchId` methods assert that video is running.
+- **The Windows and GDK entry calls fail elsewhere rather than doing
+  nothing.** `SDL_RegisterApp`, `SDL_UnregisterApp` and
+  `SDL_GDKSuspendComplete` set "That operation is not supported" on every
+  other platform (`src/core/SDL_core_unsupported.c:76-94`); their header
+  docs do not say so. `SDL_RegisterApp` returns false; the other two
+  return nothing, so only the error string changes.
 
 ## Headers the toolchains lack
 

@@ -178,6 +178,9 @@ pub fn dev(b: *std.Build, tools: type) void {
         .root_source_file = p.path("tools/harvest.zig"),
         .target = b.graph.host,
     }));
+    // Every test begins with the test setup, so that none reaches SDL before
+    // the memory seam and the headless drivers are in place.
+    _ = preflight.addCheck(b, p, "check-test-setup", "ci/test_setup.zig");
     // No fuzz targets yet: the parsers' targets (BMP, PNG, WAV, gamepad
     // mappings) come with the API that takes their input.
     preflight.addCi(b, p, .{ .tests = test_step, .hardened = .{ .fuzz_step = null } });

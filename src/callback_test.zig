@@ -157,6 +157,7 @@ const HitTest = struct {
 };
 
 test "a thunk finds userdata where SDL puts it, last included" {
+    try headless.setUp();
     var context: HitTest = .{ .draggable_above = 20 };
     const function = callback.thunk(c.video.SDL_HitTest, *HitTest, "hit");
     const top: c.rect.SDL_Point = .{ .x = 5, .y = 10 };
@@ -184,6 +185,7 @@ const Refused = struct {
 };
 
 test "a handler that could unwind into SDL, or does not match SDL's signature, does not compile" {
+    try headless.setUp();
     const Compare = c.stdinc.SDL_CompareCallback_r;
     comptime {
         std.debug.assert(callback.problem(Compare, *Refused, "failing") != null);
@@ -199,6 +201,7 @@ test "a handler that could unwind into SDL, or does not match SDL's signature, d
 }
 
 test "a thunk finds userdata that SDL puts second" {
+    try headless.setUp();
     const Assertion = c.assert.SDL_AssertionHandler;
     comptime std.debug.assert(@typeInfo(@typeInfo(callback.Function(Assertion)).pointer.child).@"fn".param_types[1] == ?*anyopaque);
     const Probe = struct {
@@ -240,6 +243,7 @@ const Converted = struct {
 };
 
 test "a thunk converts SDL's integers and strings to the handler's types and back" {
+    try headless.setUp();
     var converted: Converted = .{};
 
     const Exhaustive = ?*const fn (?*anyopaque, c_int, c_int) callconv(.c) u32;
@@ -276,6 +280,7 @@ const Lossy = struct {
 };
 
 test "a conversion that could lose a value does not compile" {
+    try headless.setUp();
     const Function = ?*const fn (?*anyopaque, c_int, c_int) callconv(.c) c_int;
     const Named = ?*const fn (?*anyopaque, ?[*:0]const u8, c_int) callconv(.c) c_int;
     comptime {

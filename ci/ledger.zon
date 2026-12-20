@@ -210,7 +210,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddGamepadMapping",
@@ -256,7 +256,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddTimer",
@@ -284,7 +284,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AsyncIOFromFile",
@@ -518,7 +518,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurface9Grid",
@@ -528,7 +528,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurfaceScaled",
@@ -538,7 +538,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurfaceTiled",
@@ -548,7 +548,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurfaceTiledWithScale",
@@ -558,7 +558,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurfaceUnchecked",
@@ -568,7 +568,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurfaceUncheckedScaled",
@@ -578,7 +578,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BroadcastCondition",
@@ -616,7 +616,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClaimWindowForGPUDevice",
@@ -653,7 +653,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClearComposition",
@@ -662,7 +662,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClearError",
@@ -690,7 +690,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClickTrayEntry",
@@ -823,7 +823,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertAudioSamples",
@@ -841,7 +841,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertPixels",
@@ -851,7 +851,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertPixelsAndColorspace",
@@ -861,7 +861,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertSurface",
@@ -871,7 +871,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertSurfaceAndColorspace",
@@ -881,7 +881,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CopyFile",
@@ -940,7 +940,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateAsyncIOQueue",
@@ -967,7 +967,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateCondition",
@@ -985,7 +985,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateDirectory",
@@ -1064,7 +1064,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPURenderer",
@@ -1074,7 +1074,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUSampler",
@@ -1142,7 +1142,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreatePopupWindow",
@@ -1151,7 +1151,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateProcess",
@@ -1196,7 +1196,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateRendererWithProperties",
@@ -1205,7 +1205,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSemaphore",
@@ -1223,7 +1223,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateStorageDirectory",
@@ -1242,7 +1242,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSurfaceFrom",
@@ -1251,7 +1251,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSurfacePalette",
@@ -1261,7 +1261,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSystemCursor",
@@ -1270,7 +1270,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTexture",
@@ -1279,7 +1279,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTextureFromSurface",
@@ -1288,7 +1288,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTextureWithProperties",
@@ -1297,7 +1297,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateThreadRuntime",
@@ -1353,7 +1353,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateWindowAndRenderer",
@@ -1362,7 +1362,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateWindowWithProperties",
@@ -1371,7 +1371,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CursorVisible",
@@ -1380,7 +1380,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DateTimeToTime",
@@ -1453,7 +1453,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyEnvironment",
@@ -1483,7 +1483,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyHapticEffect",
@@ -1512,7 +1512,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyProcess",
@@ -1550,7 +1550,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroySemaphore",
@@ -1569,7 +1569,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyTexture",
@@ -1578,7 +1578,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyTray",
@@ -1597,7 +1597,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyWindowSurface",
@@ -1606,7 +1606,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DetachThread",
@@ -1633,7 +1633,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DispatchGPUCompute",
@@ -1723,7 +1723,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EGL_GetCurrentConfig",
@@ -1732,7 +1732,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EGL_GetCurrentDisplay",
@@ -1741,7 +1741,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EGL_GetProcAddress",
@@ -1751,7 +1751,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EGL_GetWindowSurface",
@@ -1760,7 +1760,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EGL_SetAttributeCallbacks",
@@ -1769,7 +1769,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EnableScreenSaver",
@@ -1778,7 +1778,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EndGPUComputePass",
@@ -1818,7 +1818,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EnumerateDirectory",
@@ -1855,7 +1855,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FillSurfaceRect",
@@ -1865,7 +1865,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FillSurfaceRects",
@@ -1875,7 +1875,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FilterEvents",
@@ -1884,7 +1884,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlashWindow",
@@ -1893,7 +1893,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlipSurface",
@@ -1903,7 +1903,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlushAudioStream",
@@ -1921,7 +1921,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlushEvents",
@@ -1930,7 +1930,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlushIO",
@@ -1949,7 +1949,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GDKResumeGPU",
@@ -1969,7 +1969,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GDKSuspendGPU",
@@ -1988,7 +1988,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_DestroyContext",
@@ -1997,7 +1997,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_ExtensionSupported",
@@ -2007,7 +2007,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_GetAttribute",
@@ -2016,7 +2016,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_GetCurrentContext",
@@ -2025,7 +2025,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_GetCurrentWindow",
@@ -2034,7 +2034,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_GetProcAddress",
@@ -2044,7 +2044,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_GetSwapInterval",
@@ -2054,7 +2054,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_LoadLibrary",
@@ -2063,7 +2063,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_MakeCurrent",
@@ -2073,7 +2073,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_ResetAttributes",
@@ -2082,7 +2082,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_SetAttribute",
@@ -2091,7 +2091,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_SetSwapInterval",
@@ -2101,7 +2101,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_SwapWindow",
@@ -2110,7 +2110,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_UnloadLibrary",
@@ -2119,7 +2119,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GPUSupportsProperties",
@@ -2178,7 +2178,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .{ .raw = .{ .reason = .std, .text = "std.fmt.bytesToHex(guid.data, .lower) writes the same 32 lowercase hex digits, with no buffer to size; zplatform.guid documents it" } },
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.bytesToHex", .text = "std.fmt.bytesToHex(guid.data, .lower) writes the same 32 lowercase hex digits, with no buffer to size; zplatform.guid documents it" } },
         },
         .{
             .name = "SDL_GamepadConnected",
@@ -2668,7 +2668,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetClipboardMimeTypes",
@@ -2677,7 +2677,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetClipboardText",
@@ -2686,7 +2686,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetClosestFullscreenDisplayMode",
@@ -2695,7 +2695,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentAudioDriver",
@@ -2731,7 +2731,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentDisplayOrientation",
@@ -2740,7 +2740,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentRenderOutputSize",
@@ -2749,7 +2749,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentThreadID",
@@ -2776,7 +2776,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCursor",
@@ -2785,7 +2785,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDXGIOutputInfo",
@@ -2850,7 +2850,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDefaultLogOutputFunction",
@@ -2868,7 +2868,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDesktopDisplayMode",
@@ -2877,7 +2877,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDirect3D9AdapterIndex",
@@ -2896,7 +2896,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayContentScale",
@@ -2905,7 +2905,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayForPoint",
@@ -2914,7 +2914,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayForRect",
@@ -2923,7 +2923,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayForWindow",
@@ -2932,7 +2932,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayName",
@@ -2941,7 +2941,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayProperties",
@@ -2950,7 +2950,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayUsableBounds",
@@ -2959,7 +2959,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplays",
@@ -2968,7 +2968,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetEnvironment",
@@ -3013,7 +3013,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetEventFilter",
@@ -3022,7 +3022,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetFloatProperty",
@@ -3040,7 +3040,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGDKDefaultUser",
@@ -3100,7 +3100,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPUShaderFormats",
@@ -3553,7 +3553,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGlobalProperties",
@@ -3571,7 +3571,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticEffectStatus",
@@ -3978,7 +3978,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyFromScancode",
@@ -3988,7 +3988,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyName",
@@ -3998,7 +3998,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyboardFocus",
@@ -4007,7 +4007,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyboardNameForID",
@@ -4016,7 +4016,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyboardState",
@@ -4025,7 +4025,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyboards",
@@ -4034,7 +4034,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetLogOutputFunction",
@@ -4061,7 +4061,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMaxHapticEffects",
@@ -4100,7 +4100,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetModState",
@@ -4109,7 +4109,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMouseFocus",
@@ -4118,7 +4118,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMouseNameForID",
@@ -4127,7 +4127,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMouseState",
@@ -4136,7 +4136,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNaturalDisplayOrientation",
@@ -4145,7 +4145,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumAllocations",
@@ -4264,7 +4264,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumVideoDrivers",
@@ -4273,7 +4273,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumberProperty",
@@ -4309,7 +4309,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPerformanceCounter",
@@ -4336,7 +4336,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPixelFormatForMasks",
@@ -4345,7 +4345,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPixelFormatFromGPUTextureFormat",
@@ -4364,7 +4364,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPlatform",
@@ -4421,7 +4421,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPrimarySelectionText",
@@ -4430,7 +4430,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetProcessInput",
@@ -4476,7 +4476,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRGBA",
@@ -4486,7 +4486,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRealGamepadType",
@@ -4513,7 +4513,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectAndLineIntersectionFloat",
@@ -4522,7 +4522,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectEnclosingPoints",
@@ -4531,7 +4531,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectEnclosingPointsFloat",
@@ -4540,7 +4540,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectIntersection",
@@ -4549,7 +4549,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectIntersectionFloat",
@@ -4558,7 +4558,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectUnion",
@@ -4567,7 +4567,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectUnionFloat",
@@ -4576,7 +4576,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRelativeMouseState",
@@ -4585,7 +4585,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderClipRect",
@@ -4594,7 +4594,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderColorScale",
@@ -4603,7 +4603,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderDrawBlendMode",
@@ -4612,7 +4612,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderDrawColor",
@@ -4621,7 +4621,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderDrawColorFloat",
@@ -4630,7 +4630,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderDriver",
@@ -4639,7 +4639,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderLogicalPresentation",
@@ -4648,7 +4648,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderLogicalPresentationRect",
@@ -4657,7 +4657,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderMetalCommandEncoder",
@@ -4666,7 +4666,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderMetalLayer",
@@ -4675,7 +4675,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderOutputSize",
@@ -4684,7 +4684,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderSafeArea",
@@ -4693,7 +4693,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderScale",
@@ -4702,7 +4702,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderTarget",
@@ -4711,7 +4711,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderTextureAddressMode",
@@ -4720,7 +4720,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderVSync",
@@ -4729,7 +4729,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderViewport",
@@ -4738,7 +4738,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderWindow",
@@ -4747,7 +4747,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRenderer",
@@ -4756,7 +4756,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRendererFromTexture",
@@ -4765,7 +4765,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRendererName",
@@ -4774,7 +4774,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRendererProperties",
@@ -4783,7 +4783,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRevision",
@@ -4822,7 +4822,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetScancodeFromName",
@@ -4832,7 +4832,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetScancodeName",
@@ -4842,7 +4842,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSemaphoreValue",
@@ -5019,7 +5019,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceBlendMode",
@@ -5028,7 +5028,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceClipRect",
@@ -5038,7 +5038,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceColorKey",
@@ -5047,7 +5047,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceColorMod",
@@ -5057,7 +5057,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceColorspace",
@@ -5067,7 +5067,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceImages",
@@ -5077,7 +5077,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfacePalette",
@@ -5086,7 +5086,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSurfaceProperties",
@@ -5095,7 +5095,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSystemPageSize",
@@ -5122,7 +5122,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTLS",
@@ -5140,7 +5140,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureAlphaMod",
@@ -5149,7 +5149,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureAlphaModFloat",
@@ -5158,7 +5158,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureBlendMode",
@@ -5167,7 +5167,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureColorMod",
@@ -5176,7 +5176,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureColorModFloat",
@@ -5185,7 +5185,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTexturePalette",
@@ -5194,7 +5194,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureProperties",
@@ -5203,7 +5203,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureScaleMode",
@@ -5212,7 +5212,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextureSize",
@@ -5221,7 +5221,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetThreadID",
@@ -5276,7 +5276,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "touch",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTouchDeviceType",
@@ -5286,7 +5286,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "touch",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTouchDevices",
@@ -5296,7 +5296,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "touch",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTouchFingers",
@@ -5306,7 +5306,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "touch",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayEntries",
@@ -5423,7 +5423,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowAspectRatio",
@@ -5432,7 +5432,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowBordersSize",
@@ -5441,7 +5441,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowDisplayScale",
@@ -5450,7 +5450,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowFlags",
@@ -5459,7 +5459,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowFromEvent",
@@ -5468,7 +5468,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowFromID",
@@ -5477,7 +5477,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowFullscreenMode",
@@ -5486,7 +5486,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowICCProfile",
@@ -5495,7 +5495,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowID",
@@ -5504,7 +5504,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowKeyboardGrab",
@@ -5513,7 +5513,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowMaximumSize",
@@ -5522,7 +5522,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowMinimumSize",
@@ -5531,7 +5531,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowMouseGrab",
@@ -5540,7 +5540,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowMouseRect",
@@ -5549,7 +5549,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowOpacity",
@@ -5558,7 +5558,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowParent",
@@ -5567,7 +5567,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowPixelDensity",
@@ -5576,7 +5576,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowPixelFormat",
@@ -5585,7 +5585,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowPosition",
@@ -5594,7 +5594,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowProgressState",
@@ -5603,7 +5603,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowProgressValue",
@@ -5612,7 +5612,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowProperties",
@@ -5621,7 +5621,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowRelativeMouseMode",
@@ -5630,7 +5630,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowSafeArea",
@@ -5639,7 +5639,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowSize",
@@ -5648,7 +5648,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowSizeInPixels",
@@ -5657,7 +5657,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowSurface",
@@ -5666,7 +5666,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowSurfaceVSync",
@@ -5675,7 +5675,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindowTitle",
@@ -5684,7 +5684,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetWindows",
@@ -5693,7 +5693,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GlobDirectory",
@@ -5786,7 +5786,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasClipboardText",
@@ -5795,7 +5795,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasEvent",
@@ -5804,7 +5804,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasEvents",
@@ -5813,7 +5813,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasGamepad",
@@ -5840,7 +5840,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasLASX",
@@ -5876,7 +5876,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasNEON",
@@ -5894,7 +5894,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasProperty",
@@ -5912,7 +5912,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasRectIntersectionFloat",
@@ -5921,7 +5921,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasSSE",
@@ -5975,7 +5975,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HideCursor",
@@ -5984,7 +5984,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HideWindow",
@@ -5993,7 +5993,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOFromConstMem",
@@ -6236,7 +6236,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadBMP_IO",
@@ -6245,7 +6245,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadFile",
@@ -6300,7 +6300,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadPNG_IO",
@@ -6309,7 +6309,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadSurface",
@@ -6318,7 +6318,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadSurface_IO",
@@ -6327,7 +6327,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadWAV",
@@ -6418,7 +6418,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockTexture",
@@ -6427,7 +6427,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockTextureToSurface",
@@ -6436,7 +6436,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Log",
@@ -6445,7 +6445,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .{ .raw = .{ .reason = .superseded, .text = "zplatform.log.info(.application, fmt, args) is SDL_Log, with Zig formatting" } },
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.log.info", .text = "zplatform.log.info(.application, fmt, args) is SDL_Log, with Zig formatting" } },
         },
         .{
             .name = "SDL_LogCritical",
@@ -6499,7 +6499,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .{ .raw = .{ .reason = .superseded, .text = "a va_list function: zplatform.log.message and the per-priority functions format with Zig into a stack buffer and pass it as one %s" } },
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.log.message", .text = "a va_list function: zplatform.log.message and the per-priority functions format with Zig into a stack buffer and pass it as one %s" } },
         },
         .{
             .name = "SDL_LogTrace",
@@ -6546,7 +6546,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MapRGBA",
@@ -6556,7 +6556,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MapSurfaceRGB",
@@ -6566,7 +6566,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MapSurfaceRGBA",
@@ -6576,7 +6576,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MaximizeWindow",
@@ -6585,7 +6585,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MemoryBarrierAcquireFunction",
@@ -6641,7 +6641,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MixAudio",
@@ -6902,7 +6902,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PlayHapticRumble",
@@ -6921,7 +6921,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PopGPUDebugGroup",
@@ -6941,7 +6941,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PremultiplySurfaceAlpha",
@@ -6951,7 +6951,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PumpEvents",
@@ -6960,7 +6960,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PushEvent",
@@ -6969,7 +6969,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PushGPUComputeUniformData",
@@ -7077,7 +7077,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadAsyncIO",
@@ -7196,7 +7196,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadSurfacePixelFloat",
@@ -7206,7 +7206,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU16BE",
@@ -7286,7 +7286,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RegisterEvents",
@@ -7295,7 +7295,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseCameraFrame",
@@ -7412,7 +7412,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RemoveHintCallback",
@@ -7450,7 +7450,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RemoveTimer",
@@ -7497,7 +7497,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderClipEnabled",
@@ -7506,7 +7506,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderCoordinatesFromWindow",
@@ -7515,7 +7515,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderCoordinatesToWindow",
@@ -7524,7 +7524,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderDebugText",
@@ -7533,7 +7533,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderDebugTextFormat",
@@ -7542,7 +7542,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderFillRect",
@@ -7551,7 +7551,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderFillRects",
@@ -7560,7 +7560,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderGeometry",
@@ -7569,7 +7569,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderGeometryRaw",
@@ -7578,7 +7578,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderLine",
@@ -7587,7 +7587,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderLines",
@@ -7596,7 +7596,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderPoint",
@@ -7605,7 +7605,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderPoints",
@@ -7614,7 +7614,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderPresent",
@@ -7623,7 +7623,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderReadPixels",
@@ -7632,7 +7632,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderRect",
@@ -7641,7 +7641,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderRects",
@@ -7650,7 +7650,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTexture",
@@ -7659,7 +7659,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTexture9Grid",
@@ -7668,7 +7668,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTexture9GridTiled",
@@ -7677,7 +7677,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTextureAffine",
@@ -7687,7 +7687,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTextureRotated",
@@ -7696,7 +7696,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderTextureTiled",
@@ -7705,7 +7705,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderViewportSet",
@@ -7714,7 +7714,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReportAssertion",
@@ -7769,7 +7769,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ResetLogPriorities",
@@ -7787,7 +7787,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ResumeAudioDevice",
@@ -7825,7 +7825,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RumbleGamepad",
@@ -7871,7 +7871,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RunHapticEffect",
@@ -7900,7 +7900,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SaveBMP_IO",
@@ -7910,7 +7910,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SaveFile",
@@ -7939,7 +7939,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SavePNG_IO",
@@ -7949,7 +7949,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ScaleSurface",
@@ -7959,7 +7959,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ScreenKeyboardShown",
@@ -7968,7 +7968,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ScreenSaverEnabled",
@@ -7977,7 +7977,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SeekIO",
@@ -8191,7 +8191,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetClipboardText",
@@ -8200,7 +8200,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetCurrentThreadPriority",
@@ -8218,7 +8218,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetDefaultTextureScaleMode",
@@ -8227,7 +8227,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetEnvironmentVariable",
@@ -8254,7 +8254,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .{ .raw = .{ .reason = .superseded, .text = "a va_list function: zplatform.error.setError formats with Zig into a stack buffer and passes it as one %s" } },
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.error.setError", .text = "a va_list function: zplatform.error.setError formats with Zig into a stack buffer and passes it as one %s" } },
         },
         .{
             .name = "SDL_SetEventEnabled",
@@ -8263,7 +8263,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetEventFilter",
@@ -8272,7 +8272,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetFloatProperty",
@@ -8321,7 +8321,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPURenderStateFragmentUniforms",
@@ -8331,7 +8331,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUScissor",
@@ -8609,7 +8609,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetMemoryFunctions",
@@ -8628,7 +8628,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetNumberProperty",
@@ -8647,7 +8647,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetPointerProperty",
@@ -8674,7 +8674,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRelativeMouseTransform",
@@ -8683,7 +8683,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderClipRect",
@@ -8692,7 +8692,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderColorScale",
@@ -8701,7 +8701,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderDrawBlendMode",
@@ -8710,7 +8710,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderDrawColor",
@@ -8719,7 +8719,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderDrawColorFloat",
@@ -8728,7 +8728,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderLogicalPresentation",
@@ -8737,7 +8737,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderScale",
@@ -8746,7 +8746,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderTarget",
@@ -8755,7 +8755,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderTextureAddressMode",
@@ -8764,7 +8764,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderVSync",
@@ -8773,7 +8773,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetRenderViewport",
@@ -8782,7 +8782,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetScancodeName",
@@ -8792,7 +8792,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetStringProperty",
@@ -8811,7 +8811,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceBlendMode",
@@ -8821,7 +8821,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceClipRect",
@@ -8831,7 +8831,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceColorKey",
@@ -8841,7 +8841,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceColorMod",
@@ -8851,7 +8851,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceColorspace",
@@ -8861,7 +8861,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfacePalette",
@@ -8871,7 +8871,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetSurfaceRLE",
@@ -8881,7 +8881,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTLS",
@@ -8899,7 +8899,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureAlphaMod",
@@ -8908,7 +8908,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureAlphaModFloat",
@@ -8917,7 +8917,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureBlendMode",
@@ -8926,7 +8926,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureColorMod",
@@ -8935,7 +8935,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureColorModFloat",
@@ -8944,7 +8944,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTexturePalette",
@@ -8953,7 +8953,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextureScaleMode",
@@ -8962,7 +8962,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayEntryCallback",
@@ -9031,7 +9031,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowAspectRatio",
@@ -9040,7 +9040,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowBordered",
@@ -9049,7 +9049,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowFillDocument",
@@ -9058,7 +9058,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowFocusable",
@@ -9067,7 +9067,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowFullscreen",
@@ -9076,7 +9076,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowFullscreenMode",
@@ -9085,7 +9085,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowHitTest",
@@ -9094,7 +9094,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowIcon",
@@ -9103,7 +9103,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowKeyboardGrab",
@@ -9112,7 +9112,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowMaximumSize",
@@ -9121,7 +9121,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowMinimumSize",
@@ -9130,7 +9130,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowModal",
@@ -9139,7 +9139,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowMouseGrab",
@@ -9148,7 +9148,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowMouseRect",
@@ -9157,7 +9157,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowOpacity",
@@ -9166,7 +9166,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowParent",
@@ -9175,7 +9175,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowPosition",
@@ -9184,7 +9184,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowProgressState",
@@ -9193,7 +9193,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowProgressValue",
@@ -9202,7 +9202,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowRelativeMouseMode",
@@ -9211,7 +9211,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowResizable",
@@ -9220,7 +9220,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowShape",
@@ -9229,7 +9229,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowSize",
@@ -9238,7 +9238,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowSurfaceVSync",
@@ -9247,7 +9247,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowTitle",
@@ -9256,7 +9256,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowsMessageHook",
@@ -9328,7 +9328,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowFileDialogWithProperties",
@@ -9347,7 +9347,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowOpenFileDialog",
@@ -9386,7 +9386,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowWindow",
@@ -9395,7 +9395,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowWindowSystemMenu",
@@ -9404,7 +9404,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SignalAsyncIOQueue",
@@ -9440,7 +9440,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StartTextInputWithProperties",
@@ -9449,7 +9449,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StepBackUTF8",
@@ -9506,7 +9506,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StorageReady",
@@ -9526,7 +9526,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StringToGUID",
@@ -9564,7 +9564,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SurfaceHasColorKey",
@@ -9573,7 +9573,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SurfaceHasRLE",
@@ -9582,7 +9582,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SyncWindow",
@@ -9591,7 +9591,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TellIO",
@@ -9610,7 +9610,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TimeFromWindows",
@@ -9786,7 +9786,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockTexture",
@@ -9795,7 +9795,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnmapGPUTransferBuffer",
@@ -9815,7 +9815,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnsetEnvironmentVariable",
@@ -9861,7 +9861,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateSensors",
@@ -9880,7 +9880,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateTrays",
@@ -9898,7 +9898,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateWindowSurfaceRects",
@@ -9907,7 +9907,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateYUVTexture",
@@ -9916,7 +9916,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UploadToGPUBuffer",
@@ -10053,7 +10053,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitEventTimeout",
@@ -10062,7 +10062,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitForGPUFences",
@@ -10139,7 +10139,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WarpMouseInWindow",
@@ -10148,7 +10148,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WasInit",
@@ -10167,7 +10167,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WindowSupportsGPUPresentMode",
@@ -10296,7 +10296,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteSurfacePixelFloat",
@@ -10306,7 +10306,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU16BE",

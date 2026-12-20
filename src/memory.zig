@@ -69,7 +69,7 @@ pub fn set(allocator: std.mem.Allocator) SetError!void {
     const outstanding = c.stdinc.SDL_GetNumAllocations();
     if (outstanding < 0) return error.CountingDisabled;
     if (outstanding > 0) return error.AlreadyAllocated;
-    if (live.load(.acquire).raw() != 0) return error.AlreadyAllocated;
+    if (!live.load(.acquire).eql(.fromRaw(0))) return error.AlreadyAllocated;
     backing = allocator;
     if (!c.stdinc.SDL_SetMemoryFunctions(sdlMalloc, sdlCalloc, sdlRealloc, sdlFree)) return error.SdlFailed;
     state.store(.installed, .release);
@@ -81,7 +81,7 @@ pub fn set(allocator: std.mem.Allocator) SetError!void {
 /// storage). Call it from one thread with no SDL thread running.
 pub fn reset() ResetError!void {
     if (state.load(.acquire) != .installed) return error.NotInstalled;
-    if (live.load(.acquire).raw() != 0) return error.StillAllocated;
+    if (!live.load(.acquire).eql(.fromRaw(0))) return error.StillAllocated;
     var malloc_func: c.stdinc.SDL_malloc_func = null;
     var calloc_func: c.stdinc.SDL_calloc_func = null;
     var realloc_func: c.stdinc.SDL_realloc_func = null;

@@ -42,7 +42,8 @@
 //! stands for an SDL type matches its raw twin (BINDING.md, "API mirrors"):
 //! an enum each value, a flag word each bit, a typed ID its integer, an
 //! aegis scalar the integer it crosses SDL as, all by size and alignment
-//! too; an extern struct must be the raw layer's own.
+//! too; an extern struct must be the raw layer's own, or mirror it field
+//! for field.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -729,6 +730,8 @@ const Mirrors = struct {
     ids: usize = 0,
     scalars: usize = 0,
     sdl_types: usize = 0,
+    struct_mirrors: usize = 0,
+    union_mirrors: usize = 0,
     unpaired: usize = 0,
 };
 
@@ -854,8 +857,10 @@ fn checkScalar(comptime what: []const u8, comptime T: type, comptime tally: *Mir
     fail(what ++ " is an aegis scalar: list it in `scalar_twins` with the raw type it crosses SDL as");
 }
 
-/// An extern struct in the API is the raw layer's own, by the same name.
+/// An extern struct in the API is the raw layer's own, by the same name, or
+/// a mirror of one that declares it as `Raw`.
 fn checkSdlOwn(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    if (@hasDecl(T, "Raw")) return checkStructMirror(what, T, tally);
     const base = baseName(T);
     for (c.files) |File| {
         if (@hasDecl(File, base) and @TypeOf(@field(File, base)) == type and @field(File, base) == T) {
@@ -864,6 +869,117 @@ fn checkSdlOwn(comptime what: []const u8, comptime T: type, comptime tally: *Mir
         }
     }
     fail(what ++ " is an extern struct, which the API takes from the raw layer, not its own");
+}
+
+/// An extern struct that mirrors its `Raw`, the raw layer's own struct:
+/// the same size and alignment, and the same fields in the same order, by
+/// name and offset, each of the raw field's type or a mirror whose `Raw` it
+/// is (a typed ID, an enum, a flag word, a struct mirror).
+fn checkStructMirror(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    const Raw = T.Raw;
+    if (@TypeOf(Raw) != type or @typeInfo(Raw) != .@"struct" or @typeInfo(Raw).@"struct".layout != .@"extern")
+        fail(what ++ ".Raw is not an extern struct");
+    var own = false;
+    for (c.files) |File| {
+        const base = baseName(Raw);
+        own = own or (@hasDecl(File, base) and @TypeOf(@field(File, base)) == type and @field(File, base) == Raw);
+    }
+    if (!own) fail(what ++ ".Raw is not a struct of the raw layer");
+    sameSizeAlign(what, T, Raw);
+    const ours = @typeInfo(T).@"struct";
+    const theirs = @typeInfo(Raw).@"struct";
+    if (ours.field_names.len != theirs.field_names.len)
+        fail(what ++ " has " ++ num(ours.field_names.len) ++ " fields, its raw twin " ++ num(theirs.field_names.len));
+    for (ours.field_names, ours.field_types, theirs.field_names, theirs.field_types) |name, Ours, raw_name, Theirs| {
+        const field = what ++ "." ++ name;
+        if (!std.mem.eql(u8, name, raw_name)) fail(field ++ " stands where its raw twin has " ++ raw_name ++ "; mirror the fields in C's order, by C's names");
+        if (@offsetOf(T, name) != @offsetOf(Raw, raw_name)) fail(field ++ " is at offset " ++ num(@offsetOf(T, name)) ++ ", its raw twin's at " ++ num(@offsetOf(Raw, raw_name)));
+        checkMirrorField(field, Ours, Theirs);
+    }
+    tally.struct_mirrors += 1;
+}
+
+/// A field of a struct or union mirror is of its raw twin's type, or one
+/// that stands for it bit for bit:
+///
+/// - a mirror whose `Raw` it is (a typed ID, an enum, a flag word, a
+///   struct mirror);
+/// - an aegis scalar listed in `scalar_twins` with that raw type (an event's
+///   `timestamp`, `timer.Ticks`, for SDL's `Uint64`);
+/// - `*H` or `?*H` for SDL's `T *`, where `H` is the API's handle for the
+///   opaque `T` (an opaque declaring `Raw = T`). `*H` is for a struct the
+///   caller fills and SDL only reads (a cursor frame's surface), where SDL
+///   refuses NULL. `T` is SDL's opaque type, or a struct SDL hands out
+///   only by pointer (`SDL_Surface`).
+fn checkMirrorField(comptime field: []const u8, comptime Ours: type, comptime Theirs: type) void {
+    if (Ours == Theirs) return;
+    const mirrored = switch (@typeInfo(Ours)) {
+        .@"enum" => if (@hasDecl(Ours, "aegis_scalar")) scalarTwin(Ours, Theirs) else @hasDecl(Ours, "Raw") and Ours.Raw == Theirs,
+        .@"struct" => @hasDecl(Ours, "Raw") and Ours.Raw == Theirs,
+        .pointer, .optional => handleOf(Ours, Theirs),
+        else => false,
+    };
+    if (!mirrored) fail(field ++ " is a " ++ @typeName(Ours) ++ ", which is neither its raw twin's " ++ @typeName(Theirs) ++ " nor a mirror of it");
+    sameSizeAlign(field, Ours, Theirs);
+}
+
+/// Whether the aegis scalar `T` is listed in `scalar_twins` with `Raw`.
+fn scalarTwin(comptime T: type, comptime Raw: type) bool {
+    for (scalar_twins) |twin| {
+        if (twin[0] == T) return twin[1] == Raw;
+    }
+    return false;
+}
+
+/// Whether `Ours` is `*H` or `?*H` for SDL's `?*T`, `H` an API handle
+/// declaring `Raw = T` (opaque, or a struct SDL hands out by pointer).
+fn handleOf(comptime Ours: type, comptime Theirs: type) bool {
+    const theirs = switch (@typeInfo(Theirs)) {
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| p,
+            else => return false,
+        },
+        else => return false,
+    };
+    const ours = switch (@typeInfo(Ours)) {
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| p,
+            else => return false,
+        },
+        .pointer => |p| p,
+        else => return false,
+    };
+    if (ours.size != .one or theirs.size != .one or ours.attrs.@"const" != theirs.attrs.@"const") return false;
+    if (@typeInfo(ours.child) != .@"opaque") return false;
+    return @hasDecl(ours.child, "Raw") and ours.child.Raw == theirs.child;
+}
+
+/// An extern union that mirrors its `Raw`, the raw layer's own union: the
+/// same size and alignment, and the same fields in the same order, by
+/// name, each of the raw field's type or a mirror of it, as a struct
+/// mirror's fields are (`checkMirrorField`).
+fn checkUnionMirror(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    if (!@hasDecl(T, "Raw")) fail(what ++ " is an extern union, which the API mirrors from the raw layer: declare `Raw`");
+    const Raw = T.Raw;
+    if (@TypeOf(Raw) != type or @typeInfo(Raw) != .@"union" or @typeInfo(Raw).@"union".layout != .@"extern")
+        fail(what ++ ".Raw is not an extern union");
+    var own = false;
+    for (c.files) |File| {
+        const base = baseName(Raw);
+        own = own or (@hasDecl(File, base) and @TypeOf(@field(File, base)) == type and @field(File, base) == Raw);
+    }
+    if (!own) fail(what ++ ".Raw is not a union of the raw layer");
+    sameSizeAlign(what, T, Raw);
+    const ours = @typeInfo(T).@"union";
+    const theirs = @typeInfo(Raw).@"union";
+    if (ours.field_names.len != theirs.field_names.len)
+        fail(what ++ " has " ++ num(ours.field_names.len) ++ " fields, its raw twin " ++ num(theirs.field_names.len));
+    for (ours.field_names, ours.field_types, theirs.field_names, theirs.field_types) |name, Ours, raw_name, Theirs| {
+        const field = what ++ "." ++ name;
+        if (!std.mem.eql(u8, name, raw_name)) fail(field ++ " stands where its raw twin has " ++ raw_name ++ "; mirror the fields in C's order, by C's names");
+        checkMirrorField(field, Ours, Theirs);
+    }
+    tally.union_mirrors += 1;
 }
 
 /// Walks every public type of the API reachable from `zplatform`, past the
@@ -892,6 +1008,7 @@ fn checkMirrors() Mirrors {
                     .@"extern" => checkSdlOwn(path, T, &tally),
                     .auto => pending = pending ++ .{.{ path, T }},
                 },
+                .@"union" => |info| if (info.layout == .@"extern") checkUnionMirror(path, T, &tally),
                 else => {},
             }
         }
@@ -1382,6 +1499,6 @@ test "abi: every API type that stands for an SDL type matches its raw twin" {
         break :blk checkMirrors();
     };
     // The walk reached the API: each kind it checks is there.
-    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0);
+    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0 and tally.struct_mirrors > 0 and tally.union_mirrors > 0);
     try std.testing.expectEqual(@as(usize, unpaired.len), tally.unpaired);
 }

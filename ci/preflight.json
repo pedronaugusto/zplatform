@@ -8,7 +8,8 @@
   },
   "extra_checks": [
     ["zig", "build", "check-consumer"],
-    ["zig", "build", "check-coverage"]
+    ["zig", "build", "check-coverage"],
+    ["zig", "build", "check-test-setup"]
   ],
   "site": {
     "description": "All of SDL 3 for Zig, built from source with no options",

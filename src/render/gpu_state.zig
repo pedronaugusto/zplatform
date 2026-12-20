@@ -1,0 +1,89 @@
+//! A GPU renderer's custom fragment shader and its resources
+//! (`SDL_GPURenderState`): what `Renderer.createGpuRenderState` makes and
+//! `Renderer.setGpuRenderState` puts in place for the draws after it.
+//!
+//! The GPU API (`SDL_gpu.h`) is not wrapped yet, so the shader, textures,
+//! buffers and samplers are SDL's raw types from `zplatform.c.gpu`, and so
+//! is the device `Renderer.getGpuDevice` returns. Only a renderer made over
+//! the GPU API (`render.createGpuRenderer`, or the "gpu" driver by name)
+//! takes a state; any other fails to create one.
+//!
+//! Threads: SDL asks for every call on a state to be made on the thread
+//! that created its renderer. The state records the thread that created it,
+//! which SDL's rule makes the renderer's, and checks every later call on it
+//! against that thread in Debug and ReleaseSafe (`thread_class.Owner`).
+
+const aegis = @import("aegis");
+const c = @import("../c.zig");
+const err = @import("../error.zig");
+const properties = @import("../properties.zig");
+const thread_class = @import("../thread_class.zig");
+
+const Error = err.Error;
+const Properties = properties.Properties;
+
+/// What a GPU render state holds, as SDL's `SDL_GPURenderStateCreateInfo`
+/// with slices in place of its pointers and counts. SDL copies the lists;
+/// the objects in them must outlive the state.
+pub const CreateInfo = struct {
+    /// The fragment shader the state's draws use. Required.
+    fragment_shader: *c.gpu.SDL_GPUShader,
+    /// The texture and sampler pairs the shader samples, bound after the
+    /// one the draw's own texture takes.
+    sampler_bindings: []const c.gpu.SDL_GPUTextureSamplerBinding = &.{},
+    /// The storage textures the shader reads, as SDL types the list; each
+    /// entry must be a texture, not null.
+    storage_textures: []const ?*c.gpu.SDL_GPUTexture = &.{},
+    /// The storage buffers the shader reads, as SDL types the list; each
+    /// entry must be a buffer, not null.
+    storage_buffers: []const ?*c.gpu.SDL_GPUBuffer = &.{},
+    /// Extensions, or null for none. SDL 3.4 reads none.
+    props: ?Properties = null,
+
+    /// SDL's struct, pointing at this one's lists. Fails with
+    /// `error.TooLong` for a list longer than SDL's `Sint32` counts.
+    pub fn toRaw(self: *const CreateInfo) Error!c.render.SDL_GPURenderStateCreateInfo {
+        return .{
+            .fragment_shader = self.fragment_shader,
+            .num_sampler_bindings = aegis.int.cast(i32, self.sampler_bindings.len) catch return error.TooLong,
+            .sampler_bindings = self.sampler_bindings.ptr,
+            .num_storage_textures = aegis.int.cast(i32, self.storage_textures.len) catch return error.TooLong,
+            .storage_textures = self.storage_textures.ptr,
+            .num_storage_buffers = aegis.int.cast(i32, self.storage_buffers.len) catch return error.TooLong,
+            .storage_buffers = self.storage_buffers.ptr,
+            .props = if (self.props) |p| @backingInt(p) else 0,
+        };
+    }
+};
+
+/// A GPU render state: SDL's `SDL_GPURenderState` and, in safe builds, the
+/// thread that created it. Destroy it with `destroy`, after the last draw
+/// that uses it; the renderer does not destroy it.
+pub const GpuRenderState = struct {
+    /// SDL's state.
+    handle: *c.render.SDL_GPURenderState,
+    /// The thread that created it, which SDL binds it to. Zero-sized in
+    /// ReleaseFast and ReleaseSmall.
+    owner: thread_class.Owner,
+
+    /// Sets the bytes of uniform buffer `slot_index` of the state's
+    /// fragment shader, which SDL copies and pushes before each draw that
+    /// uses the state: `std.mem.asBytes(&value)` for a struct laid out as
+    /// the shader's buffer. SDL first flushes the draws queued with the old
+    /// bytes. Each call reallocates SDL's copy (`SDL_render.c:6166`), so it
+    /// allocates every time, every frame if called every frame. Fails with
+    /// `error.TooLong` for more bytes than SDL's `Uint32` counts.
+    pub fn setFragmentUniforms(self: GpuRenderState, slot_index: u32, data: []const u8) Error!void {
+        self.owner.check();
+        const length = aegis.int.cast(u32, data.len) catch return error.TooLong;
+        return err.ok(c.render.SDL_SetGPURenderStateFragmentUniforms(self.handle, slot_index, data.ptr, length));
+    }
+
+    /// Destroys the state, after SDL flushes the draws queued with it. It
+    /// must not be the renderer's current state: SDL keeps that pointer, so
+    /// `Renderer.setGpuRenderState(null)` (or another state) comes first.
+    pub fn destroy(self: GpuRenderState) void {
+        self.owner.check();
+        c.render.SDL_DestroyGPURenderState(self.handle);
+    }
+};

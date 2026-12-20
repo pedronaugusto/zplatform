@@ -14,6 +14,7 @@ fn setError(message: [*:0]const u8) void {
 }
 
 test "each return shape turns SDL's failure value into SdlFailed and passes the rest through" {
+    try headless.setUp();
     try err.ok(true);
     try expectError(error.SdlFailed, err.ok(false));
 
@@ -76,6 +77,7 @@ test "the message belongs to the thread that failed" {
 }
 
 test "each recoverable state is the SDL event type that reports it, and nothing else maps to one" {
+    try headless.setUp();
     const pairs = [_]struct { err.Recoverable, c.events.SDL_EventType }{
         .{ .audio_device_removed, c.events.SDL_EVENT_AUDIO_DEVICE_REMOVED },
         .{ .camera_removed, c.events.SDL_EVENT_CAMERA_DEVICE_REMOVED },
@@ -84,6 +86,11 @@ test "each recoverable state is the SDL event type that reports it, and nothing 
         .{ .render_targets_reset, c.events.SDL_EVENT_RENDER_TARGETS_RESET },
         .{ .render_device_reset, c.events.SDL_EVENT_RENDER_DEVICE_RESET },
         .{ .render_device_lost, c.events.SDL_EVENT_RENDER_DEVICE_LOST },
+        .{ .display_removed, c.events.SDL_EVENT_DISPLAY_REMOVED },
+        .{ .display_desktop_mode_changed, c.events.SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED },
+        .{ .display_current_mode_changed, c.events.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED },
+        .{ .window_pixel_size_changed, c.events.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED },
+        .{ .window_destroyed, c.events.SDL_EVENT_WINDOW_DESTROYED },
     };
     try expectEqual(pairs.len, @typeInfo(err.Recoverable).@"enum".field_names.len);
     for (pairs) |pair| {

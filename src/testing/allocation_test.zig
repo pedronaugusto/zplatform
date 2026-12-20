@@ -1,5 +1,6 @@
 const c = @import("../c.zig");
 const allocation = @import("allocation.zig");
+const headless = @import("headless.zig");
 
 const Allocates = struct {
     pub fn run(_: Allocates) !void {
@@ -29,6 +30,7 @@ const AllocatesOnce = struct {
 };
 
 test "a path that asks SDL's allocator for memory fails the check, even when it frees it again" {
+    try headless.setUp();
     allocation.expectNone(Allocates{}) catch |err| switch (err) {
         error.Allocated => return,
         else => return err,
@@ -37,11 +39,13 @@ test "a path that asks SDL's allocator for memory fails the check, even when it 
 }
 
 test "a path that does not allocate passes the check" {
+    try headless.setUp();
     var quiet: Quiet = .{};
     try allocation.expectNone(&quiet);
 }
 
 test "the check counts the second run: an allocation on the first is a warm-up, on the second a failure" {
+    try headless.setUp();
     var first: AllocatesOnce = .{ .on = 0 };
     try allocation.expectNone(&first);
     if (first.runs != 2) return error.NotRunTwice;

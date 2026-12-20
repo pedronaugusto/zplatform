@@ -10,6 +10,7 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
 test "flags reach SDL as SDL's own bits" {
+    try headless.setUp();
     const pairs = [_]struct { init.Flags, c.init.SDL_InitFlags }{
         .{ .{ .audio = true }, c.init.SDL_INIT_AUDIO },
         .{ .{ .video = true }, c.init.SDL_INIT_VIDEO },

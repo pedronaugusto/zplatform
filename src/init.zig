@@ -8,6 +8,7 @@
 //!
 //! Whether the calling thread is the main thread is `thread_class.isMain`.
 
+const app = @import("app.zig");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
@@ -15,6 +16,13 @@ const ownership = @import("ownership.zig");
 const thread_class = @import("thread_class.zig");
 
 const Error = err.Error;
+
+/// The errors `init` and `initSubSystem` return: SDL's failure, and
+/// `error.MainNotReady` on a target that must enter through SDL first
+/// (`app.main_needed`) before it has. Desktop targets never return
+/// `MainNotReady`; the set is the same everywhere so that one program
+/// compiles for every target.
+pub const InitError = Error || err.MainNotReady;
 
 /// A set of SDL subsystems, as `SDL_InitFlags`. Starting a subsystem also
 /// starts the ones it needs: video, joystick, sensor and camera start
@@ -51,15 +59,17 @@ pub const Flags = packed struct(c.init.SDL_InitFlags) {
 /// it on the main thread. On macOS that is the process's first thread.
 ///
 /// Set the app's metadata (`setAppMetadata`) before it where you can.
-pub fn init(flags: Flags) Error!void {
+pub fn init(flags: Flags) InitError!void {
     thread_class.main();
+    if (!app.isMainReady()) return error.MainNotReady;
     return err.ok(c.init.SDL_Init(@backingInt(flags)));
 }
 
 /// Starts the subsystems in `flags`. The same as `init`, which SDL keeps
 /// beside it for code written against SDL 2. Call it on the main thread.
-pub fn initSubSystem(flags: Flags) Error!void {
+pub fn initSubSystem(flags: Flags) InitError!void {
     thread_class.main();
+    if (!app.isMainReady()) return error.MainNotReady;
     return err.ok(c.init.SDL_InitSubSystem(@backingInt(flags)));
 }
 

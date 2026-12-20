@@ -18,5 +18,20 @@ test {
     _ = @import("platform_test.zig");
     _ = @import("timer_test.zig");
     _ = @import("time_test.zig");
+    _ = @import("video_test.zig");
+    _ = @import("message_box_test.zig");
+    _ = @import("mirror_test.zig");
+    _ = @import("pixels_test.zig");
+    _ = @import("rect_test.zig");
+    _ = @import("blend_mode_test.zig");
+    _ = @import("surface_test.zig");
+    _ = @import("render_test.zig");
+    _ = @import("clipboard_test.zig");
+    _ = @import("events_test.zig");
+    _ = @import("keyboard_test.zig");
+    _ = @import("mouse_test.zig");
+    _ = @import("touch_test.zig");
+    _ = @import("pen_test.zig");
+    _ = @import("app_test.zig");
     _ = @import("testing/allocation_test.zig");
 }

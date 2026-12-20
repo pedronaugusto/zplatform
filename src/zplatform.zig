@@ -1,8 +1,12 @@
 //! zplatform: all of SDL3 for Zig.
 //!
 //! `c` is SDL exactly, one namespace per header. The rest is the Zig API
-//! over it: errors, ownership, thread rules, callbacks and the memory seam,
-//! then one namespace per SDL subsystem.
+//! over it: errors, owned memory and the memory seam, then one namespace per
+//! SDL subsystem.
+//!
+//! The binding's own machinery (thread checks, callback thunks, ownership
+//! helpers, type mirrors) is internal and not exported: each subsystem's
+//! types carry what a user needs of it.
 
 /// The raw layer: SDL 3.4.22 exactly, one namespace per SDL header.
 pub const c = @import("c.zig");
@@ -14,18 +18,10 @@ pub const Error = @"error".Error;
 /// SDL's message for the last failure on the calling thread, borrowed.
 pub const lastError = @"error".lastError;
 
-/// Memory SDL hands back: owned memory and views of SDL's arrays.
-pub const ownership = @import("ownership.zig");
 /// Memory SDL allocated for the caller to free with `deinit`.
-pub const Owned = ownership.Owned;
+pub const Owned = @import("ownership.zig").Owned;
 /// A string SDL allocated for the caller to free with `deinit`.
-pub const OwnedString = ownership.OwnedString;
-
-/// The main-thread assertion and the owning-thread check.
-pub const thread_class = @import("thread_class.zig");
-
-/// Thunks that let SDL call a method on a Zig context.
-pub const callback = @import("callback.zig");
+pub const OwnedString = @import("ownership.zig").OwnedString;
 
 /// The memory seam: SDL's allocations through a Zig allocator.
 pub const memory = @import("memory.zig");
@@ -61,3 +57,48 @@ pub const timer = @import("timer.zig");
 
 /// Wall-clock time and the calendar.
 pub const time = @import("time.zig");
+
+/// Windows, displays, OpenGL and EGL, the screen saver and the video drivers.
+pub const video = @import("video.zig");
+
+/// Modal message boxes, callable before `init`.
+pub const message_box = @import("message_box.zig");
+
+/// Pixel formats, colorspaces, colors and palettes.
+pub const pixels = @import("pixels.zig");
+
+/// Points and rectangles.
+pub const rect = @import("rect.zig");
+
+/// How drawing combines with what is under it.
+pub const blend_mode = @import("blend_mode.zig");
+
+/// Surfaces: images in memory, blitted on the CPU.
+pub const surface = @import("surface.zig");
+
+/// The 2D renderer: textures and shapes drawn to a window, a surface or
+/// a texture.
+pub const render = @import("render.zig");
+
+/// The clipboard and the primary selection.
+pub const clipboard = @import("clipboard.zig");
+
+/// Events: the queue, the app's own events, filters and watches.
+pub const events = @import("events.zig");
+
+/// Keyboards, keys by position and symbol, and text input with its input
+/// method.
+pub const keyboard = @import("keyboard.zig");
+
+/// Mice, the mouse's state, relative mode and cursors.
+pub const mouse = @import("mouse.zig");
+
+/// Touch devices and their fingers.
+pub const touch = @import("touch.zig");
+
+/// Pens.
+pub const pen = @import("pen.zig");
+
+/// The program's entry into SDL: the main callbacks and platform entry
+/// points.
+pub const app = @import("app.zig");

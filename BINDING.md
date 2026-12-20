@@ -145,9 +145,19 @@ Each subsystem is a Zig file over the raw layer. Its rules are in
   enums whose every field equals a raw constant;
 - slices in place of pointer and length;
 - `Owned` for memory SDL tells the caller to free, `[:0]const u8` for a
-  string SDL keeps, with its lifetime in the doc comment;
+  string SDL keeps, with its lifetime in the doc comment; a `void *`
+  buffer SDL sizes in bytes is read through `ownership.bytes`, and a list a
+  callback hands SDL to free is made by `ownership.handOver`;
 - `thread_class.main()` at the top of every main-thread-only function;
 - callbacks through `callback.zig`'s thunks.
+
+`ownership.zig`, `thread_class.zig`, `callback.zig` and `mirror.zig` are the
+binding's own machinery: API files import them, and `src/zplatform.zig`
+does not re-export them. A user gets `zplatform.Owned` and
+`zplatform.OwnedString`, and each subsystem's own types, which carry what
+the machinery gives them (a handle's `fromRaw`, a thread-bound object's
+owner check). A test reaches the machinery by importing the file, as the
+API does.
 
 **Names.** A wrapper is SDL's name without `SDL_`, in lower camel case,
 with the namespace's own noun dropped where it would repeat:
@@ -158,6 +168,56 @@ method of that ID: `SDL_SetNumberProperty(props, …)` is
 `c.<file>.SDL_Name`, never through an alias, because the coverage check
 finds callers by that text.
 
+Where dropping the noun mechanically reads badly, the name keeps what the
+call means: `SDL_PointInRect` is `rect.pointIn`,
+`SDL_GetRectAndLineIntersection` is `rect.getLineIntersection`, and
+`SDL_BlitSurface` is `surface.blit`. A function over a value type SDL passes
+by pointer (a rectangle, a color) takes it by value: the wrapper passes
+SDL a pointer to its own copy. A float twin keeps SDL's `Float` suffix
+(`rect.getUnionFloat`).
+
+`Render` is the namespace's noun where it names the renderer and the verb
+where it names drawing. It is dropped in the first case
+(`SDL_RenderClear` is `renderer.clear`, `SDL_RenderPresent` is
+`renderer.present`, `SDL_SetRenderViewport` is `renderer.setViewport`)
+and kept before what is drawn (`SDL_RenderFillRects` is
+`renderer.renderFillRects`, `SDL_RenderTexture` is
+`renderer.renderTexture`, `SDL_RenderGeometry` is
+`renderer.renderGeometry`), where `renderer.fillRects` would lose the
+verb and `renderer.texture` would read as a getter.
+
+**Handles.** An object SDL hands out by pointer is an opaque type over
+SDL's, with SDL's verbs as its methods:
+
+```zig
+pub const Surface = opaque {
+    pub const Raw = c.surface.SDL_Surface;
+    pub fn fromRaw(raw: *Raw) *Surface { … }
+    pub fn fromRawOptional(raw: ?*Raw) ?*Surface { … }
+    pub fn toRaw(self: *Surface) *Raw { … }
+    pub fn destroy(self: *Surface) void { … }
+};
+```
+
+`*Surface` is SDL's pointer, so it crosses either way for nothing, and a
+callback may take it in place of SDL's (`callback.takes`). `fromRaw` and
+`toRaw` are `mirror.cast`, which checks at compile time that the cast only
+trades a type for the one it declares as `Raw` (the pointer's shape kept,
+const never removed); a list of SDL's pointers becomes a list of handles
+the same way (`video.getWindows`). `mirror.zig` is the one file that casts
+between them, a declared glint seam. A handle that is
+also read in place (`palette.colors()`, `surface.getWidth()`) reads SDL's
+struct through `toRaw`, field by field, never by copying it.
+
+**Caller buffers.** A wrapper that hands SDL the caller's bytes to read or
+write (`Surface.createFrom`, `surface.convertPixels`, an unchecked blit's
+rectangles) checks the bound SDL would trust, with
+`aegis.assert.invariant`, in every build: a buffer shorter than the image is
+a bug in the caller, not a failure SDL reports, and SDL would read or write
+past it. The doc comment states the bound and that a short buffer stops the
+program. A slice that is too long for SDL's `int` count is
+`error.TooLong`, as everywhere.
+
 **API mirrors.** A Zig enum, flag word or typed ID that stands for an SDL
 type says which, in declarations the ABI check reads:
 
@@ -166,6 +226,15 @@ type says which, in declarations the ABI check reads:
 | `pub const Raw = c.<file>.SDL_Type;` | its raw twin: an enum's tag type, a flag word's backing integer, an ID's integer |
 | `pub const raw_prefix = "SDL_X_";` | the prefix of SDL's constants for its values: field `foo_bar` is `SDL_X_FOO_BAR` |
 | `pub const raw_omitted = .{ "SDL_X_…" };` | constants with the prefix that have no field, each named in the doc comment with its reason |
+
+An SDL alias, a second name for a value that already has one
+(`SDL_PIXELFORMAT_RGBA32`, which is `ABGR8888` or `RGBA8888` by byte
+order; `SDL_COLORSPACE_RGB_DEFAULT`), cannot be a field, since a Zig enum
+holds each value once. It is omitted, and kept as a declaration of the
+enum, `pub const rgba32: PixelFormat = .abgr8888;` chosen by the same
+condition SDL's header uses. A sentinel SDL's getters return on failure
+(`SDL_BLENDMODE_INVALID`, `SDL_SCALEMODE_INVALID`) is omitted too, and the
+wrapper reports it as an error.
 
 `src/testing/abi.zig`'s third test walks every public type reachable from
 `zplatform`, past `c`, and refuses:
@@ -185,7 +254,28 @@ type says which, in declarations the ABI check reads:
 - an aegis scalar (`timer.Ticks`, `time.Time`, …) not listed in
   `scalar_twins` with the raw function type it crosses SDL as, or whose
   representation differs from it;
-- an extern struct that is not the raw layer's own type.
+- an extern struct that is not the raw layer's own type, unless it is a
+  struct mirror: it declares `Raw`, an extern struct of the raw layer, and
+  has its size, alignment and fields, the same names in the same order at
+  the same offsets, each field of the raw field's type or a mirror of it
+  (a typed ID, an enum, a flag word). `video.DisplayMode` mirrors
+  `SDL_DisplayMode` with its display typed as `DisplayId` and its format as
+  `pixels.PixelFormat`; `message_box.Button` mirrors
+  `SDL_MessageBoxButtonData` with typed flags. A struct mirror keeps C's
+  field names, since the check pairs them by name. SDL's pointer to its
+  struct becomes a pointer to the mirror through `mirror.cast`, so a mode
+  SDL keeps is read in place. A field may also be an aegis scalar listed in
+  `scalar_twins` with the raw field's type (every event's `timestamp` is
+  `timer.Ticks` for SDL's `Uint64`), or `*H` / `?*H` for SDL's `T *`, where
+  `H` is the API handle declaring `Raw = T` (`mouse.CursorFrameInfo` holds
+  a `*Surface`). The non-optional form is only for a struct the caller
+  fills and SDL reads, where SDL refuses NULL;
+- an extern union that is not a union mirror: it declares `Raw`, an
+  extern union of the raw layer, and has its size, alignment and fields,
+  the same names in the same order, each of the raw field's type or a
+  mirror of it by the struct-mirror rules. `events.Event` mirrors
+  `SDL_Event` with every payload a struct mirror, so an event SDL fills is
+  read in place with typed IDs, enums and flags.
 
 Raw constants are found in every file of `c.files` by prefix and type
 together, which tells `SDL_HINT_DEFAULT` (an `SDL_HintPriority`) from the
@@ -199,11 +289,23 @@ SDL integer where the conversion loses nothing (`callback.takes` and
   for bit (an aegis unit through its own `fromRaw` and `raw`);
 - `?E` for an exhaustive enum `E` of the integer's size, null for a value
   `E` does not name;
-- `?[:0]const u8` for a C string.
+- `?[:0]const u8` for a C string;
+- `?*H` for SDL's pointer to an opaque type `T`, where `H` is the API's
+  handle for it (an opaque declaring `Raw = T`): a hit test takes
+  `?*video.Window`.
 
 A handler returns any enum or packed struct of the integer's size, since
 SDL takes each of its values. Anything else is a compile error that names
 the method.
+
+**Adapters.** Where SDL's callback has a shape no conversion reaches (an
+out-parameter, a `void *` result), the wrapper registers an opaque adapter
+type of its own in place of the caller's context: `callback.view(Adapter,
+context)` is the same pointer under the adapter's name, the adapter's
+methods take SDL's arguments, and `callback.contextOf` turns the pointer
+back to call the caller's method in Zig's shape. The clipboard provider is
+one: the caller's `data(self, mime_type) ?[]const u8` is called by an
+adapter that fills SDL's size.
 
 **Formatting.** SDL's printf-style functions (`SDL_SetError`, the log
 functions) are called with Zig's formatting, not C's: `format.bounded`

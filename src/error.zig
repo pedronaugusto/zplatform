@@ -43,8 +43,14 @@ pub const Error = error{
 /// The handle stays valid until it is closed.
 pub const Disconnected = error{Disconnected};
 
+/// `init.init` on a target that must enter through SDL first (iOS, tvOS,
+/// Android: `app.main_needed`), before `app.runMain`, an exported main
+/// (`app.exportMain`) or `app.setMainReady` has run. SDL was not called.
+pub const MainNotReady = error{MainNotReady};
+
 /// A recoverable state that SDL reports as an event. Each tag's value is
-/// the SDL event type that reports it.
+/// the SDL event type that reports it; `events.Event.recoverable` reads it
+/// from an event.
 pub const Recoverable = enum(c.events.SDL_EventType) {
     /// An audio device was removed. Streams bound to it stop receiving and
     /// producing data. `SDL_EVENT_AUDIO_DEVICE_REMOVED`.
@@ -67,6 +73,26 @@ pub const Recoverable = enum(c.events.SDL_EventType) {
     /// The renderer's device was lost for good. The renderer must be
     /// destroyed and created again. `SDL_EVENT_RENDER_DEVICE_LOST`.
     render_device_lost = c.events.SDL_EVENT_RENDER_DEVICE_LOST,
+    /// A display was removed. Its ID fails every call from now on, and the
+    /// display modes SDL handed out for it are invalid.
+    /// `SDL_EVENT_DISPLAY_REMOVED`.
+    display_removed = c.events.SDL_EVENT_DISPLAY_REMOVED,
+    /// A display's desktop mode changed: modes read before are stale.
+    /// `SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED`.
+    display_desktop_mode_changed = c.events.SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED,
+    /// A display's current mode changed: modes read before are stale.
+    /// `SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED`.
+    display_current_mode_changed = c.events.SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED,
+    /// A window's size in pixels changed, and with it SDL marked the
+    /// window's surface invalid: `Window.updateSurface` fails until
+    /// `Window.getSurface` makes a new one. A resize that changes the size
+    /// in pixels sends this after `SDL_EVENT_WINDOW_RESIZED`.
+    /// `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED`.
+    window_pixel_size_changed = c.events.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED,
+    /// A window is being or was destroyed, as SDL does to a window's
+    /// children with their parent. A handle to it is invalid once the call
+    /// that destroys it returns. `SDL_EVENT_WINDOW_DESTROYED`.
+    window_destroyed = c.events.SDL_EVENT_WINDOW_DESTROYED,
 
     /// The recoverable state an SDL event type reports, or null when it
     /// reports none.

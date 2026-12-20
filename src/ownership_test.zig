@@ -68,6 +68,41 @@ test "a NULL-terminated pointer array reads as non-null pointers" {
     try expectEqual(&first, scanned[0]);
 }
 
+test "an owned pointer array goes back to SDL's allocator" {
+    try headless.requireSeam();
+    var only: c.rect.SDL_Rect = .{ .x = 0, .y = 0, .w = 1, .h = 1 };
+    // safe: SDL_malloc's blocks are aligned for any type, and this one holds two pointers.
+    const raw: [*]?*c.rect.SDL_Rect = @ptrCast(@alignCast(c.stdinc.SDL_malloc(2 * @sizeOf(?*c.rect.SDL_Rect)) orelse return error.OutOfMemory));
+    raw[0] = &only;
+    raw[1] = null;
+    const before = memory.counts();
+
+    const rects = ownership.Owned([]const *c.rect.SDL_Rect).adopt(ownership.pointerSlice(raw[0..1 :null].ptr, 1));
+    try expectEqual(&only, rects.items[0]);
+    rects.deinit();
+
+    try expectEqual(before.frees + 1, memory.counts().frees);
+}
+
+test "a sized void * buffer reads as its bytes" {
+    try headless.setUp();
+    var buffer = [_]u8{ 1, 2, 3, 4 };
+    try expectEqualSlices(u8, &.{ 1, 2, 3 }, ownership.bytes(&buffer, 3));
+    try expectEqual(@as(usize, 0), ownership.bytes(&buffer, 0).len);
+}
+
+test "a list handed over is SDL's memory, terminated, and SDL_free frees it" {
+    try headless.requireSeam();
+    const before = memory.counts();
+    const list = ownership.handOver(c_int, &.{ 7, 8 }, -1).?;
+    try expectEqualSlices(c_int, &.{ 7, 8, -1 }, list[0..3]);
+    c.stdinc.SDL_free(list);
+    try expectEqual(before.live, memory.counts().live);
+    const empty = ownership.handOver(isize, &.{}, 0x3038).?;
+    defer c.stdinc.SDL_free(empty);
+    try expectEqual(@as(isize, 0x3038), empty[0]);
+}
+
 test "an owned string reads as a 0-terminated slice and goes back to SDL's allocator" {
     try headless.setUp();
     const copy = c.stdinc.SDL_strdup("owned by the caller") orelse return error.SdlFailed;

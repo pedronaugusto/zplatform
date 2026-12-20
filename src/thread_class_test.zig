@@ -33,6 +33,7 @@ fn recordIsCurrent(owner: thread_class.Owner, result: *bool) void {
 }
 
 test "an owner is current on the thread that made it and, in safe builds, on no other" {
+    try headless.setUp();
     const owner = thread_class.Owner.current();
     try expect(owner.isCurrent());
     owner.check(); // the owning thread: passes
@@ -45,6 +46,7 @@ test "an owner is current on the thread that made it and, in safe builds, on no 
 }
 
 test "the checks are on in Debug and ReleaseSafe, and cost nothing in ReleaseFast and ReleaseSmall" {
+    try headless.setUp();
     const optimize = @import("builtin").optimize;
     const safe = optimize == .debug or optimize == .safe;
     try expectEqual(safe, thread_class.enabled);

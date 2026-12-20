@@ -13,8 +13,15 @@
 //! - a derived field (`header`, `thread`, `rule`, `frees`, `borrowed`,
 //!   `since`) that differs from a fresh harvest of the tree, or is missing;
 //! - a verdict outside the closed set: `.open`, `.wrapped`,
-//!   `.{ .raw = .{ .reason = .std | .superseded | .platform, .text = "..." } }`,
+//!   `.{ .raw = .{ .reason = .std | .superseded, .by = "...", .text = "..." } }`,
+//!   `.{ .raw = .{ .reason = .platform, .text = "..." } }`,
 //!   `.{ .exempt = "..." }`, the texts non-empty;
+//! - a raw verdict whose `.by` does not name what replaces the function: a
+//!   `std` verdict's must be a dotted path that starts `std.`; a
+//!   `superseded` verdict's must be `zplatform.` and a path that resolves,
+//!   reading the API sources, from `src/zplatform.zig` through its
+//!   `@import`s, aliases and container declarations to a `pub` declaration
+//!   or field; a `platform` verdict names no replacement, so has no `.by`;
 //! - an untagged function without a thread assignment (`.family`, or
 //!   `.thread_assigned` with non-empty `.evidence`), and an assignment on a
 //!   function SDL tags itself;
@@ -29,7 +36,10 @@
 //!
 //! The last two are lexical: they read tokens, not types, so a call through
 //! an alias of `c` or of the function escapes them, which BINDING.md's
-//! naming rule rules out.
+//! naming rule rules out. The `.by` resolution is lexical too: it follows
+//! what a reader of the source can follow, and refuses a path through
+//! anything else (a function's result, a `usingnamespace`-style merge) as
+//! unresolved rather than guess.
 //!
 //! On success it prints one line, the tally. A `platform` raw verdict counts as
 //! open, not done: those functions are still to be wrapped for the engine's
@@ -61,7 +71,7 @@ pub const Reason = enum { std, superseded, platform };
 pub const Verdict = union(enum) {
     open,
     wrapped,
-    raw: struct { reason: Reason, text: []const u8 },
+    raw: struct { reason: Reason, by: ?[]const u8 = null, text: []const u8 },
     exempt: []const u8,
 };
 
@@ -168,6 +178,7 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
 
     var references: References = .empty;
     for (sources) |file| try ctx.scan(file, &references);
+    var resolver: Resolver = .{ .a = a, .sources = sources };
 
     var by_name: std.StringHashMapUnmanaged(*const harvest.Function) = .empty;
     for (functions) |*f| try by_name.put(a, f.name, f);
@@ -181,6 +192,7 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
         };
         try ctx.checkEntry(e, f, &families);
         try ctx.checkCallers(e, f, &families, references.get(e.name));
+        try ctx.checkBy(e, &resolver);
     }
     for (functions) |f| {
         if (!listed.contains(f.name)) try ctx.problemAt(0, f.name, "exported by SDL (SDL_dynapi.sym) but has no ledger entry", .{});
@@ -370,7 +382,7 @@ const Context = struct {
         return .{ .name = name, .line = line, .refused = true };
     }
 
-    const verdict_forms = ".open, .wrapped, .{ .raw = .{ .reason = .std|.superseded|.platform, .text = \"...\" } } or .{ .exempt = \"...\" }";
+    const verdict_forms = ".open, .wrapped, .{ .raw = .{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" } }, .{ .raw = .{ .reason = .platform, .text = \"...\" } } or .{ .exempt = \"...\" }";
 
     fn readVerdict(ctx: *Context, node: Zoir.Node.Index, name: []const u8) !?Verdict {
         const line = ctx.lineOf(node);
@@ -416,11 +428,12 @@ const Context = struct {
         const s = switch (node.get(&ctx.zoir)) {
             .struct_literal => |s| s,
             else => {
-                try ctx.problemAt(line, name, "verdict .raw is .{{ .reason = .std|.superseded|.platform, .text = \"...\" }}", .{});
+                try ctx.problemAt(line, name, "verdict .raw is .{{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" }} or .{{ .reason = .platform, .text = \"...\" }}", .{});
                 return null;
             },
         };
         var reason: ?Reason = null;
+        var by: ?[]const u8 = null;
         var text: []const u8 = "";
         for (s.names, 0..) |n, i| {
             const field = n.get(&ctx.zoir);
@@ -431,6 +444,8 @@ const Context = struct {
                     try ctx.problemAt(line, name, "raw reason .{s} is not one of .std, .superseded, .platform", .{r});
                     return null;
                 };
+            } else if (std.mem.eql(u8, field, "by")) {
+                by = ctx.string(val) orelse "";
             } else if (std.mem.eql(u8, field, "text")) {
                 text = ctx.string(val) orelse "";
             } else {
@@ -446,7 +461,17 @@ const Context = struct {
             try ctx.problemAt(line, name, "verdict .raw needs non-empty .text", .{});
             return null;
         }
-        return .{ .raw = .{ .reason = reason.?, .text = text } };
+        switch (reason.?) {
+            .std, .superseded => if (isBlank(by orelse "")) {
+                try ctx.problemAt(line, name, "verdict .raw .{t} needs .by, the declaration that replaces the function", .{reason.?});
+                return null;
+            },
+            .platform => if (by != null) {
+                try ctx.problemAt(line, name, "verdict .raw .platform names no replacement: leave out .by", .{});
+                return null;
+            },
+        }
+        return .{ .raw = .{ .reason = reason.?, .by = by, .text = text } };
     }
 
     fn checkEntry(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family)) !void {
@@ -572,6 +597,32 @@ const Context = struct {
         }
     }
 
+    /// A raw verdict's `.by` names its replacement: `std.` and a dotted
+    /// path, or a `zplatform.` path that resolves in the API sources.
+    fn checkBy(ctx: *Context, e: *const Entry, resolver: *Resolver) !void {
+        const raw = switch (e.verdict orelse return) {
+            .raw => |raw| raw,
+            else => return,
+        };
+        const by = raw.by orelse return;
+        const prefix = switch (raw.reason) {
+            .std => "std",
+            .superseded => "zplatform",
+            .platform => return,
+        };
+        var segments = std.mem.splitScalar(u8, by, '.');
+        const root = segments.first();
+        if (!std.mem.eql(u8, root, prefix) or segments.peek() == null)
+            return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a path starting {s}.", .{ raw.reason, by, prefix });
+        while (segments.next()) |segment| {
+            if (!isIdentifier(segment))
+                return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a dotted path of identifiers", .{ raw.reason, by });
+        }
+        if (raw.reason != .superseded) return;
+        if (try resolver.resolve(by["zplatform.".len..])) |why|
+            try ctx.problemAt(e.line, e.name, "verdict .raw .superseded names .by \"{s}\", which does not resolve: {s}", .{ by, why });
+    }
+
     fn compareString(ctx: *Context, e: *const Entry, field: []const u8, have: ?[]const u8, want: []const u8) !void {
         if (have) |h| {
             if (!std.mem.eql(u8, h, want)) try ctx.problemAt(e.line, e.name, "field {s}: ledger says \"{s}\", SDL says \"{s}\"", .{ field, h, want });
@@ -636,6 +687,140 @@ fn readSources(io: Io, a: Allocator) ![]const Source {
         try sources.append(a, .{ .path = path, .text = text });
     }
     return sources.items;
+}
+
+/// Resolves a path below `zplatform` the way a reader of the API sources
+/// would: from `src/zplatform.zig`, each segment a declaration in the file or
+/// container the previous one reached, through `@import("file.zig")`,
+/// aliases (`const x = y.z;`) and container declarations
+/// (`struct`, `enum`, `union`, `opaque`). Every segment the path crosses into
+/// from outside must be `pub`.
+const Resolver = struct {
+    a: Allocator,
+    sources: []const Source,
+    trees: std.StringHashMapUnmanaged(Ast) = .empty,
+
+    /// The most aliases and imports one path may cross, against cycles.
+    const max_hops = 32;
+
+    /// Null when `path` (the segments after `zplatform.`) resolves, else why
+    /// not.
+    fn resolve(r: *Resolver, path: []const u8) Allocator.Error!?[]const u8 {
+        var segments: std.ArrayList([]const u8) = .empty;
+        var it = std.mem.splitScalar(u8, path, '.');
+        while (it.next()) |segment| try segments.append(r.a, segment);
+        return r.inFile("src/zplatform.zig", segments.items, 0);
+    }
+
+    fn tree(r: *Resolver, path: []const u8) Allocator.Error!?*const Ast {
+        const entry = try r.trees.getOrPut(r.a, path);
+        if (entry.found_existing) return entry.value_ptr;
+        for (r.sources) |file| {
+            if (!std.mem.eql(u8, file.path, path)) continue;
+            entry.value_ptr.* = try Ast.parse(r.a, file.text, .{ .mode = .zig });
+            if (entry.value_ptr.errors.len != 0) break;
+            return entry.value_ptr;
+        }
+        _ = r.trees.remove(path);
+        return null;
+    }
+
+    fn inFile(r: *Resolver, path: []const u8, segments: []const []const u8, hops: u32) Allocator.Error!?[]const u8 {
+        const t = try r.tree(path) orelse return try r.a.print("{s} is not an API source that parses", .{path});
+        return r.inMembers(t, path, t.rootDecls(), segments, true, hops);
+    }
+
+    /// Finds `segments[0]` among `members` of the file `path`, then the rest
+    /// inside what it names. `need_pub` is false only for an alias's first
+    /// segment, which names a declaration of the same file.
+    fn inMembers(r: *Resolver, t: *const Ast, path: []const u8, members: []const Ast.Node.Index, segments: []const []const u8, need_pub: bool, hops: u32) Allocator.Error!?[]const u8 {
+        const want = segments[0];
+        for (members) |member| {
+            if (t.fullVarDecl(member)) |decl| {
+                if (!std.mem.eql(u8, identifierText(t.tokenSlice(decl.ast.mut_token + 1)), want)) continue;
+                if (need_pub and decl.visib_token == null) return try r.a.print("{s} declares {s}, but not pub", .{ path, want });
+                if (segments.len == 1) return null;
+                const init = decl.ast.init_node.unwrap() orelse return try r.a.print("{s} in {s} has no value to look inside", .{ want, path });
+                return r.inExpression(t, path, init, segments[1..], hops);
+            }
+            var buffer: [1]Ast.Node.Index = undefined;
+            if (t.fullFnProto(&buffer, member)) |proto| {
+                const name_token = proto.name_token orelse continue;
+                if (!std.mem.eql(u8, identifierText(t.tokenSlice(name_token)), want)) continue;
+                if (need_pub and proto.visib_token == null) return try r.a.print("{s} declares fn {s}, but not pub", .{ path, want });
+                if (segments.len == 1) return null;
+                return try r.a.print("{s} in {s} is a function, which declares nothing inside", .{ want, path });
+            }
+            if (t.fullContainerField(member)) |field| {
+                if (!std.mem.eql(u8, identifierText(t.tokenSlice(field.ast.main_token)), want)) continue;
+                if (segments.len == 1) return null;
+                return try r.a.print("{s} in {s} is a field, which declares nothing inside", .{ want, path });
+            }
+        }
+        return try r.a.print("{s} declares no {s} where the path looks for it", .{ path, want });
+    }
+
+    /// Follows the value of a declaration: an import, a container, or an
+    /// alias of another declaration.
+    fn inExpression(r: *Resolver, t: *const Ast, path: []const u8, node: Ast.Node.Index, segments: []const []const u8, hops: u32) Allocator.Error!?[]const u8 {
+        if (hops >= max_hops) return try r.a.print("more than {d} aliases and imports on the way, a cycle", .{max_hops});
+        var buffer: [2]Ast.Node.Index = undefined;
+        if (t.builtinCallParams(&buffer, node)) |params| {
+            if (!std.mem.eql(u8, t.tokenSlice(t.nodeMainToken(node)), "@import") or params.len != 1 or t.nodeTag(params[0]) != .string_literal)
+                return try r.a.print("a builtin call in {s} the check cannot follow", .{path});
+            const literal = t.tokenSlice(t.nodeMainToken(params[0]));
+            const imported = literal[1 .. literal.len - 1];
+            if (!std.mem.endsWith(u8, imported, ".zig"))
+                return try r.a.print("{s} imports the module {s}, outside the API sources", .{ path, imported });
+            const target = try joinRelative(r.a, path, imported);
+            return r.inFile(target, segments, hops + 1);
+        }
+        if (t.fullContainerDecl(&buffer, node)) |container|
+            return r.inMembers(t, path, container.ast.members, segments, true, hops);
+        // An alias, `a.b.c`: the chain then the rest, from the same file.
+        var chain: std.ArrayList([]const u8) = .empty;
+        var at = node;
+        while (t.nodeTag(at) == .field_access) {
+            const data = t.nodeData(at).node_and_token;
+            try chain.insert(r.a, 0, identifierText(t.tokenSlice(data[1])));
+            at = data[0];
+        }
+        if (t.nodeTag(at) != .identifier)
+            return try r.a.print("a value in {s} the check cannot follow (only imports, containers and aliases)", .{path});
+        try chain.insert(r.a, 0, identifierText(t.tokenSlice(t.nodeMainToken(at))));
+        try chain.appendSlice(r.a, segments);
+        return r.inMembers(t, path, t.rootDecls(), chain.items, false, hops + 1);
+    }
+};
+
+/// `name` without the `@"..."` quoting an identifier may carry.
+fn identifierText(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "@\"") and name.len >= 3) return name[2 .. name.len - 1];
+    return name;
+}
+
+/// Whether `s` is a plain identifier (a keyword counts: `error` is written
+/// `@"error"` in source, `error` in a `.by` path).
+fn isIdentifier(s: []const u8) bool {
+    if (s.len == 0 or std.ascii.isDigit(s[0])) return false;
+    for (s) |ch| if (!std.ascii.isAlphanumeric(ch) and ch != '_') return false;
+    return true;
+}
+
+/// The path, from the repository root, of `imported` as the file `from`
+/// imports it.
+fn joinRelative(a: Allocator, from: []const u8, imported: []const u8) Allocator.Error![]const u8 {
+    var parts: std.ArrayList([]const u8) = .empty;
+    var dir = std.mem.splitScalar(u8, std.fs.path.dirnamePosix(from) orelse "", '/');
+    while (dir.next()) |part| if (part.len != 0) try parts.append(a, part);
+    var rest = std.mem.splitScalar(u8, imported, '/');
+    while (rest.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, ".")) continue;
+        if (std.mem.eql(u8, part, "..")) {
+            _ = parts.pop();
+        } else try parts.append(a, part);
+    }
+    return std.mem.join(a, "/", parts.items);
 }
 
 fn isBlank(s: []const u8) bool {
@@ -722,7 +907,7 @@ const good_ledger =
     \\        .{ .name = "SDL_A", .header = "SDL_a.h", .thread = .main, .frees = false, .borrowed = false, .since = "3.2.0", .verdict = .wrapped },
     \\        .{ .name = "SDL_B", .header = "SDL_a.h", .thread = .any, .rule = "It is safe to call this function from any thread, as long as it is.", .frees = true, .borrowed = false, .since = "3.2.0", .verdict = .{ .raw = .{ .reason = .platform, .text = "Android only" } } },
     \\        .{ .name = "SDL_C", .header = "SDL_c.h", .thread = .untagged, .frees = false, .borrowed = true, .since = "3.4.0", .family = "cee", .verdict = .open },
-    \\        .{ .name = "SDL_D", .header = "SDL_c.h", .thread = .untagged, .frees = false, .borrowed = false, .since = "3.4.0", .thread_assigned = .any, .evidence = "src/d.c:5 pure", .verdict = .{ .raw = .{ .reason = .std, .text = "std.mem does it" } } },
+    \\        .{ .name = "SDL_D", .header = "SDL_c.h", .thread = .untagged, .frees = false, .borrowed = false, .since = "3.4.0", .thread_assigned = .any, .evidence = "src/d.c:5 pure", .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.eql", .text = "std.mem does it" } } },
     \\    },
     \\}
 ;
@@ -930,4 +1115,103 @@ test "only the API layer's files are read for callers" {
     try std.testing.expect(!isApiSource("src/testing/headless.zig"));
     try std.testing.expect(!isApiSource("src/notes.md"));
     try std.testing.expect(!isApiSource("ci/coverage.zig"));
+}
+
+/// API sources for the `.by` tests: a root that imports, aliases and hides,
+/// `good_source` with a container, and a nested file that imports back up.
+const by_sources = [_]Source{
+    .{ .path = "src/zplatform.zig", .text =
+    \\pub const a = @import("a.zig");
+    \\pub const @"error" = @import("nested/error.zig");
+    \\pub const Thing = a.Inner;
+    \\pub const Loop = Loop;
+    \\const hidden = @import("a.zig");
+    \\pub const io = @import("std");
+    \\
+    },
+    .{ .path = "src/a.zig", .text = good_source ++
+        \\
+        \\pub const Inner = struct {
+        \\    field: u8,
+        \\    pub fn deep() void {}
+        \\    fn private() void {}
+        \\};
+        \\const secret = 1;
+        \\
+    },
+    .{ .path = "src/nested/error.zig", .text =
+    \\pub fn setError() void {}
+    \\pub const up = @import("../a.zig");
+    \\
+    },
+};
+
+/// `good_ledger` with SDL_D superseded by `by`.
+fn supersededBy(a: Allocator, by: []const u8) ![]const u8 {
+    return replaceOnce(a, good_ledger, ".reason = .std, .by = \"std.mem.eql\"", try a.print(".reason = .superseded, .by = \"{s}\"", .{by}));
+}
+
+test "a raw verdict names its replacement in .by: std and superseded need one, platform has none" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectRefused(try replaceOnce(a, good_ledger, ".by = \"std.mem.eql\", ", ""), &.{"SDL_D: verdict .raw .std needs .by"});
+    try expectRefused(try replaceOnce(a, good_ledger, ".by = \"std.mem.eql\"", ".by = \" \""), &.{"SDL_D: verdict .raw .std needs .by"});
+    try expectRefused(try replaceOnce(a, good_ledger, ".reason = .platform,", ".reason = .platform, .by = \"zplatform.a.a\","), &.{"SDL_B: verdict .raw .platform names no replacement"});
+    try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "mem.eql"), &.{"SDL_D: verdict .raw .std names .by \"mem.eql\", which is not a path starting std."});
+    try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std"), &.{"which is not a path starting std."});
+    try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std.mem.eql(x)"), &.{"which is not a dotted path of identifiers"});
+    try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std..eql"), &.{"which is not a dotted path of identifiers"});
+}
+
+test "a superseded verdict's .by resolves through the API sources" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{
+        "zplatform.a",
+        "zplatform.a.a",
+        "zplatform.a.Inner.deep",
+        "zplatform.a.Inner.field",
+        "zplatform.Thing.deep",
+        "zplatform.error.setError",
+        "zplatform.error.up.Inner.deep",
+    }) |by| {
+        const report, const text = try runWith(a, try supersededBy(a, by), &by_sources);
+        if (report.problems != 0) std.debug.print("{s}:\n{s}\n", .{ by, text });
+        try std.testing.expectEqual(0, report.problems);
+        try std.testing.expectEqual(1, report.raw_superseded);
+    }
+}
+
+test "a superseded verdict whose .by names no zplatform declaration is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{ "zplatform.a.bogus", "\"zplatform.a.bogus\", which does not resolve: src/a.zig declares no bogus" },
+        .{ "zplatform.bogus.a", "src/zplatform.zig declares no bogus" },
+        .{ "zplatform.a.secret", "src/a.zig declares secret, but not pub" },
+        .{ "zplatform.a.Inner.private", "src/a.zig declares fn private, but not pub" },
+        .{ "zplatform.hidden.a", "src/zplatform.zig declares hidden, but not pub" },
+        .{ "zplatform.a.a.inside", "a in src/a.zig is a function" },
+        .{ "zplatform.a.Inner.field.x", "field in src/a.zig is a field" },
+        .{ "zplatform.io.mem", "imports the module std, outside the API sources" },
+        .{ "zplatform.Loop.x", "a cycle" },
+        .{ "std.mem.eql", "names .by \"std.mem.eql\", which is not a path starting zplatform." },
+        .{ "zplatform", "which is not a path starting zplatform." },
+    };
+    for (cases) |case| try expectRefusedWith(try supersededBy(a, case[0]), &by_sources, &.{ "SDL_D: verdict .raw .superseded", case[1] });
+    // With no src/zplatform.zig among the sources, nothing resolves.
+    try expectRefused(try supersededBy(a, "zplatform.a.a"), &.{"src/zplatform.zig is not an API source that parses"});
+}
+
+test "an import is found relative to the importing file" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try std.testing.expectEqualStrings("src/a.zig", try joinRelative(a, "src/zplatform.zig", "a.zig"));
+    try std.testing.expectEqualStrings("src/video/window.zig", try joinRelative(a, "src/video.zig", "video/window.zig"));
+    try std.testing.expectEqualStrings("src/surface.zig", try joinRelative(a, "src/video/window.zig", "../surface.zig"));
+    try std.testing.expectEqualStrings("src/x.zig", try joinRelative(a, "src/zplatform.zig", "./x.zig"));
 }

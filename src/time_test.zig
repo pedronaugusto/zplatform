@@ -69,6 +69,7 @@ test "fields out of range are refused with SDL's message" {
 }
 
 test "Windows file times convert both ways" {
+    try headless.setUp();
     // 1970-01-01 is 11644473600 seconds after 1601-01-01.
     const epoch: u64 = 11_644_473_600 * 10_000_000;
     try expectEqual(epoch, time.toWindows(.fromRaw(0)));
@@ -81,6 +82,7 @@ test "Windows file times convert both ways" {
 }
 
 test "the calendar's month lengths and days" {
+    try headless.setUp();
     try expectEqual(@as(c_int, 29), try time.getDaysInMonth(2024, 2));
     try expectEqual(@as(c_int, 28), try time.getDaysInMonth(2023, 2));
     try expectEqual(@as(c_int, 28), try time.getDaysInMonth(1900, 2));

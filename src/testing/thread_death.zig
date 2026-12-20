@@ -13,7 +13,13 @@ const std = @import("std");
 const zplatform = @import("zplatform");
 
 const c = zplatform.c;
-const thread_class = zplatform.thread_class;
+/// The thread checks are internal to zplatform, so the cases reach them as
+/// a user does: the check of a main-thread wrapper, and the owner a
+/// thread-bound object carries (the GPU render state's).
+const Owner = @FieldType(zplatform.render.GpuRenderState, "owner");
+/// Whether the checks are compiled in, as zplatform decides it: in the
+/// modes with runtime safety, which zplatform is built in here as well.
+const checks_enabled = builtin.optimize.runtimeSafety();
 
 const Case = struct {
     name: []const u8,
@@ -24,8 +30,8 @@ const Case = struct {
 };
 
 const cases = [_]Case{
-    .{ .name = "main-off-thread", .message = "allows only on the main thread was called on thread", .fires = thread_class.enabled },
-    .{ .name = "owner-off-thread", .message = "was used on thread", .fires = thread_class.enabled },
+    .{ .name = "main-off-thread", .message = "allows only on the main thread was called on thread", .fires = checks_enabled },
+    .{ .name = "owner-off-thread", .message = "was used on thread", .fires = checks_enabled },
     .{ .name = "main-on-main", .message = "", .fires = false },
     .{ .name = "owner-on-owner", .message = "", .fires = false },
 };
@@ -60,20 +66,21 @@ fn child(name: []const u8) !void {
         const thread = try std.Thread.spawn(.{}, callMain, .{});
         thread.join();
     } else if (std.mem.eql(u8, name, "owner-off-thread")) {
-        const owner = thread_class.Owner.current();
+        const owner = Owner.current();
         const thread = try std.Thread.spawn(.{}, checkOwner, .{owner});
         thread.join();
     } else if (std.mem.eql(u8, name, "main-on-main")) {
         callMain();
     } else if (std.mem.eql(u8, name, "owner-on-owner")) {
-        checkOwner(thread_class.Owner.current());
+        checkOwner(Owner.current());
     } else return error.UnknownCase;
 }
 
+/// A wrapper SDL allows only on the main thread, which checks it first.
 fn callMain() void {
-    thread_class.main();
+    _ = zplatform.video.getNumDrivers();
 }
 
-fn checkOwner(owner: thread_class.Owner) void {
+fn checkOwner(owner: Owner) void {
     owner.check();
 }

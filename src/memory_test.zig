@@ -11,11 +11,8 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 
-fn requireSeam() !void {
-    try headless.requireSeam();
-}
-
 test "set refuses an allocator known not to be thread-safe, before asking SDL anything" {
+    try headless.setUp();
     var buffer: [64]u8 = undefined;
     var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
     try expectError(error.NotThreadSafe, memory.set(fixed.allocator()));
@@ -32,7 +29,7 @@ test "set refuses once SDL has allocated, or when SDL cannot say" {
 }
 
 test "SDL's malloc and free pass through the seam, counted, at malloc's alignment" {
-    try requireSeam();
+    try headless.requireSeam();
     const before = memory.counts();
     const block = c.stdinc.SDL_malloc(100) orelse return error.SdlFailed;
     try expectEqual(@as(usize, 0), @intFromPtr(block) % 16);
@@ -46,7 +43,7 @@ test "SDL's malloc and free pass through the seam, counted, at malloc's alignmen
 }
 
 test "SDL's calloc zeroes, and its realloc keeps the contents growing and shrinking" {
-    try requireSeam();
+    try headless.requireSeam();
     const zeroed: [*]u8 = @ptrCast(c.stdinc.SDL_calloc(8, 8) orelse return error.SdlFailed); // safe: 64 bytes, read as bytes
     for (zeroed[0..64]) |byte| try expectEqual(@as(u8, 0), byte);
     for (zeroed[0..64], 0..) |*byte, i| byte.* = @truncate(i); // safe: i < 64
@@ -61,7 +58,7 @@ test "SDL's calloc zeroes, and its realloc keeps the contents growing and shrink
 }
 
 test "SDL's realloc of null allocates, and its free of null does nothing" {
-    try requireSeam();
+    try headless.requireSeam();
     const before = memory.counts();
     const block = c.stdinc.SDL_realloc(null, 32) orelse return error.SdlFailed;
     try expectEqual(before.live + 1, memory.counts().live);
@@ -72,7 +69,7 @@ test "SDL's realloc of null allocates, and its free of null does nothing" {
 }
 
 test "the seam sees every live SDL allocation that SDL counts" {
-    try requireSeam();
+    try headless.requireSeam();
     // SDL counted nothing before the seam went in, so from then on its count
     // of live blocks and the seam's are the same blocks.
     // safe: SDL's count is not negative while the seam is installed, which needed it to be 0 or more.
@@ -81,7 +78,7 @@ test "the seam sees every live SDL allocation that SDL counts" {
 }
 
 test "reset refuses while SDL holds blocks from the seam" {
-    try requireSeam();
+    try headless.requireSeam();
     try expect(memory.counts().live > 0);
     try expectError(error.StillAllocated, memory.reset());
     try expect(memory.installed());

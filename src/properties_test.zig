@@ -16,6 +16,7 @@ const expectError = std.testing.expectError;
 const invalid: Properties = @fromBackingInt(0);
 
 test "an SDL_PROP_ constant names its string and its type at compile time" {
+    try headless.setUp();
     comptime {
         std.debug.assert(std.mem.eql(u8, properties.nameOf(.SDL_PROP_WINDOW_CREATE_TITLE_STRING), c.video.SDL_PROP_WINDOW_CREATE_TITLE_STRING));
         std.debug.assert(properties.typeOf(.SDL_PROP_WINDOW_CREATE_TITLE_STRING) == .string);

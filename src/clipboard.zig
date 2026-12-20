@@ -1,0 +1,177 @@
+//! The clipboard and the primary selection (`SDL_clipboard.h`).
+//!
+//! Text goes through `setText` and `getText`. Any other data is offered by
+//! a provider, `setData`, that SDL asks for each mime type when someone
+//! reads it; SDL copies what the provider returns.
+//!
+//! Every function needs the video subsystem: without it, the setters fail
+//! and the getters find nothing, and `lastError` says why. Where the
+//! platform has no clipboard (the offscreen and dummy video drivers), SDL
+//! keeps one inside the process, which works the same way.
+//!
+//! Threads: SDL allows every function here only on the main thread, and
+//! `thread_class.main` stops a call from any other in safe builds. SDL
+//! calls a provider's methods on the main thread too.
+
+const aegis = @import("aegis");
+const c = @import("c.zig");
+const callback = @import("callback.zig");
+const err = @import("error.zig");
+const ownership = @import("ownership.zig");
+const thread_class = @import("thread_class.zig");
+
+const Error = err.Error;
+const OwnedString = ownership.OwnedString;
+
+/// Puts a copy of `text` on the clipboard, in place of what was there. An
+/// empty string clears the clipboard. A provider set with `setData` is
+/// replaced, and SDL calls its `cleanup`.
+pub fn setText(text: [:0]const u8) Error!void {
+    thread_class.main();
+    return err.ok(c.clipboard.SDL_SetClipboardText(text));
+}
+
+/// The clipboard's text, the caller's: free it with `deinit`. Empty when
+/// the clipboard holds no text, and when video is not running (SDL then
+/// sets `lastError`). Fails only when SDL cannot allocate the copy.
+pub fn getText() Error!OwnedString {
+    thread_class.main();
+    const text = try err.nonNull(c.clipboard.SDL_GetClipboardText());
+    return .adopt(ownership.borrowed(text).?);
+}
+
+/// Whether the clipboard holds text that is not empty. False also when
+/// video is not running.
+pub fn hasText() bool {
+    thread_class.main();
+    return c.clipboard.SDL_HasClipboardText();
+}
+
+/// Puts a copy of `text` in the primary selection: the text that, on X11
+/// and Wayland, a middle click pastes. Where the platform has none, SDL
+/// keeps it inside the process. An empty string clears it.
+pub fn setPrimarySelectionText(text: [:0]const u8) Error!void {
+    thread_class.main();
+    return err.ok(c.clipboard.SDL_SetPrimarySelectionText(text));
+}
+
+/// The primary selection's text, the caller's: free it with `deinit`.
+/// Empty when there is none, and when video is not running (SDL then sets
+/// `lastError`). Fails only when SDL cannot allocate the copy.
+pub fn getPrimarySelectionText() Error!OwnedString {
+    thread_class.main();
+    const text = try err.nonNull(c.clipboard.SDL_GetPrimarySelectionText());
+    return .adopt(ownership.borrowed(text).?);
+}
+
+/// Whether the primary selection holds text that is not empty. False also
+/// when video is not running.
+pub fn hasPrimarySelectionText() bool {
+    thread_class.main();
+    return c.clipboard.SDL_HasPrimarySelectionText();
+}
+
+/// Offers data on the clipboard in each of `mime_types`, in place of what
+/// was there. SDL copies the list. Nothing is produced now: when someone
+/// reads the clipboard in one of the types, SDL calls `context.data` and
+/// copies what it returns.
+///
+/// `context` points to a value whose type has
+///
+/// - `pub fn data(self, mime_type: [:0]const u8) ?[]const u8`, the bytes
+///   for one of the offered types, or null for none. They must stay valid
+///   until `data` or `cleanup` is next called. Text is given without a
+///   terminator.
+/// - `pub fn cleanup(self) void`, called once when the offer ends: when
+///   the clipboard is set or cleared again, or video quits.
+///
+/// `cleanup` runs exactly once for each call of `setData`, so the context
+/// may free itself there. When SDL refuses the offer outright (video is not
+/// running, `mime_types` is empty), `setData` calls `cleanup` before it
+/// returns the error. When SDL fails after taking the offer (the platform
+/// refused it), SDL keeps it and calls `cleanup` when it ends, as for a
+/// success. `context` must stay valid until `cleanup` has run.
+pub fn setData(context: anytype, mime_types: []const [*:0]const u8) Error!void {
+    thread_class.main();
+    const provider = callback.view(Provider(@TypeOf(context)), context);
+    const pending = callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", provider);
+    const cleanup = callback.stored(c.clipboard.SDL_ClipboardCleanupCallback, "cleanup", provider);
+    // SDL takes the offer, and will call cleanup, once video runs and the list is not empty.
+    const taken = mime_types.len != 0 and c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) != 0;
+    if (taken) _ = pending.commit();
+    const types = ownership.cStrings(mime_types);
+    const result = err.ok(c.clipboard.SDL_SetClipboardData(pending.function, cleanup.function, pending.userdata, types, mime_types.len));
+    if (!taken) {
+        aegis.assert.invariant(result == error.SdlFailed, "zplatform.clipboard: SDL took a clipboard offer setData counted as refused");
+        provider.cleanupUncounted();
+    }
+    return result;
+}
+
+/// Clears the clipboard, ending any offer from `setData`, whose `cleanup`
+/// SDL calls.
+pub fn clearData() Error!void {
+    thread_class.main();
+    return err.ok(c.clipboard.SDL_ClearClipboardData());
+}
+
+/// A copy of the clipboard's data in `mime_type`, the caller's: free it with
+/// `deinit`. Null when the clipboard holds nothing in that type, and when
+/// video is not running (SDL then sets `lastError`). Text comes without its
+/// terminator.
+pub fn getData(mime_type: [:0]const u8) ?ownership.Owned([]const u8) {
+    thread_class.main();
+    var size: usize = 0;
+    const data = c.clipboard.SDL_GetClipboardData(mime_type, &size) orelse return null;
+    return .adopt(ownership.bytes(data, size));
+}
+
+/// Whether the clipboard holds data in `mime_type`. False also when video
+/// is not running.
+pub fn hasData(mime_type: [:0]const u8) bool {
+    thread_class.main();
+    return c.clipboard.SDL_HasClipboardData(mime_type);
+}
+
+/// The mime types the clipboard offers, in one array that is the caller's:
+/// free it with `deinit`. The strings are in the same allocation. Empty
+/// when the clipboard is empty or holds what another program put there
+/// (SDL lists only its own offers on most platforms). Fails when video is
+/// not running.
+pub fn getMimeTypes() Error!ownership.Owned([]const [*:0]u8) {
+    thread_class.main();
+    const array = try err.nonNull(c.clipboard.SDL_GetClipboardMimeTypes(null));
+    return .adopt(ownership.pointerSlice(array, null));
+}
+
+/// SDL's view of a `setData` context: an opaque name for the caller's
+/// pointer, whose methods are the ones SDL's callback types take.
+fn Provider(comptime Context: type) type {
+    return opaque {
+        const Self = @This();
+
+        fn context(self: *Self) Context {
+            return callback.contextOf(Context, self);
+        }
+
+        /// SDL's data callback. SDL 3.4 never passes a null mime type,
+        /// which its header allows; the answer to one is no data.
+        pub fn data(self: *Self, mime_type: ?[:0]const u8, size: ?*usize) ?*const anyopaque {
+            const out = size orelse return null;
+            out.* = 0;
+            const bytes = self.context().data(mime_type orelse return null) orelse return null;
+            out.* = bytes.len;
+            return bytes.ptr;
+        }
+
+        /// SDL's cleanup callback: the end of a committed offer.
+        pub fn cleanup(self: *Self) void {
+            callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", self).release();
+            self.cleanupUncounted();
+        }
+
+        fn cleanupUncounted(self: *Self) void {
+            self.context().cleanup();
+        }
+    };
+}

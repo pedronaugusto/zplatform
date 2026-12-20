@@ -25,3 +25,80 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - The coverage check refuses a `wrapped` verdict that no API source calls,
   and a call to a main-thread function with no main-thread assertion before
   it.
+- Pixels, rectangles, blend modes, surfaces and the clipboard, over
+  `SDL_pixels.h`, `SDL_rect.h`, `SDL_blendmode.h`, `SDL_surface.h` and
+  `SDL_clipboard.h`: `zplatform.pixels`, `rect`, `blend_mode`, `surface`
+  and `clipboard`. Surfaces are a handle type, `*surface.Surface`; a blit
+  between two existing surfaces, a fill and pixel mapping allocate nothing.
+  A clipboard provider's `cleanup` runs exactly once per `setData`, also
+  when SDL refuses the offer.
+- `callback.view` and `callback.contextOf`, for a wrapper's adapter type
+  over a caller's context; `ownership.writableBytes`, `ownership.counted`
+  and `ownership.cStrings`.
+- Raw verdicts name their replacement in a `.by` field: a `std.` path for
+  `std`, and for `superseded` a `zplatform.` path the coverage check
+  resolves in the API sources, refusing a name that does not exist or is
+  not `pub`.
+- Video and message boxes, over `SDL_video.h` and `SDL_messagebox.h`:
+  `zplatform.video` (windows as `*video.Window`, displays as
+  `video.DisplayId`, display modes, the screen saver, the drivers, the
+  system theme) with `video.gl` and `video.egl`, and
+  `zplatform.message_box`. A window's size, display scale and flags
+  allocate nothing; its size in pixels and pixel density allocate on
+  drivers that do not report the pixel size themselves, as a test pins.
+- The ABI check proves struct mirrors: an extern struct that declares its
+  raw twin as `Raw` and matches it field for field, with typed fields
+  (`video.DisplayMode`, `message_box.Button`).
+- A callback handler may take an API handle (`?*video.Window`) where SDL
+  passes its pointer.
+- Events and input, over `SDL_events.h`, `SDL_keyboard.h`,
+  `SDL_scancode.h`, `SDL_keycode.h`, `SDL_mouse.h`, `SDL_touch.h` and
+  `SDL_pen.h`: `zplatform.events`, `keyboard`, `mouse`, `touch` and `pen`.
+  An `events.Event` is SDL's `SDL_Event` read in place, its payloads typed
+  (window, display, keyboard, mouse, pen, touch and device IDs, scancodes,
+  keycodes, modifiers, button flags, timestamps); `Event.kind` switches on
+  every type SDL names, with the app's own types as `user` and unknown ones
+  as `other`. `events.pollEvents` pumps once and takes a batch under one
+  queue lock; polling allocates nothing, as tests pin. Input method
+  composition and candidates read as text, a selection in code points and
+  bytes, and a candidate list. Event filters, watches and the mouse motion
+  transform are stored callbacks with tokens. `events.pushEvent` returns
+  `error.Filtered` when a filter or watch drops the event, apart from a
+  push SDL could not queue.
+- `zplatform.app`, over `SDL_main.h`: `app.run(App, args)` runs an app as
+  SDL's main callbacks and returns a callback's error after `quit`;
+  `app.runMain` and `app.exportMain` are the platform entry points for iOS,
+  tvOS and Android, where `init.init` now returns `error.MainNotReady`
+  until one has run.
+- `error.Recoverable` names display removal, display mode changes, a
+  window's pixel size change (its surface is invalid) and a window's
+  destruction, beside the device and renderer states.
+- The ABI check proves union mirrors (`events.Event` against `SDL_Event`),
+  and struct mirror fields that are aegis scalars or API handles.
+- The 2D renderer, over `SDL_render.h`: `zplatform.render`, with
+  `*render.Renderer` and `*render.Texture` handles. Renderers on a window,
+  on a surface (software), over a GPU device, or with a window in one call;
+  points, lines and rectangles as slices; every texture copy; geometry from
+  `render.Vertex` slices, and from attributes in the caller's own vertex
+  layout (`renderGeometryRaw`); debug text formatted by Zig; textures created,
+  updated (also YUV and NV planes), locked as a pixel slice or a surface,
+  modulated and scaled; read-back as an owned surface. Every caller buffer
+  is bounded before SDL reads it. A GPU render state carries the thread
+  that created it and checks it. A steady frame on the software renderer
+  allocates nothing; the calls SDL allocates in on every frame are named
+  and pinned by tests.
+- `zig build check-test-setup`, run as one of preflight's extra checks:
+  every test begins with `try headless.setUp();` or
+  `try headless.requireSeam();`.
+
+### Changed
+
+- `zplatform` no longer re-exports `thread_class`, `callback`, `ownership`
+  or `mirror`, the binding's own machinery; `Owned` and `OwnedString` stay.
+- `init.init` and `init.initSubSystem` return `init.InitError`, SDL's
+  failure or `error.MainNotReady`, the same set on every target.
+
+### Fixed
+
+- `Owned` of a slice of pointers (`Owned([]const *T)`) did not compile:
+  its `deinit` passed SDL_free a pointer to pointers.
