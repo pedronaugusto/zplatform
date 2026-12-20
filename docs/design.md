@@ -698,9 +698,10 @@ because SDL designed it as handles and plain-data create-info structs.
   on a developer's machine is no test. SDL takes adapter 0 through
   `EnumAdapterByGpuPreference` with no `DXGI_ADAPTER_FLAG_SOFTWARE` check
   and a feature-level floor of 11_0 (`SDL_gpu_d3d12.c`, `PrepareDriver` and
-  `CreateDevice`), so on a GPU-less runner it should pick WARP; a hosted
-  run proves it. If it does not, the fix is an SDL property or hint, or a
-  reasoned retrofit patch, recorded in UPSTREAM.md.
+  `CreateDevice`), so on a GPU-less runner it should pick WARP; the
+  release tier's `gpu-warp` job is the hosted run that proves it (§11). If
+  it does not, the fix is an SDL property or hint, or a reasoned retrofit
+  patch, recorded in UPSTREAM.md.
 
 Each GPU test renders a triangle offscreen, reads it back and compares
 pixels. A missing device skips the test by name and never passes silently.
@@ -831,6 +832,23 @@ driver, draws a frame with the software renderer and reads it back, pushes
 an event of its own and polls it, and exits 0. The README's examples are
 quoted from files that are compiled and run.
 
+**D3D12 on WARP** (section 10, "GPU tests") is a program of its own,
+`src/testing/gpu_warp.zig`, over `zplatform.c` alone until the Zig GPU API
+exists, and a step of its own, `zig build gpu-warp`: run on a Windows host,
+compiled for any other target. It forces the `direct3d12` driver (debug
+mode off, DXIL), prints the driver and the adapter SDL reports, clears a
+4x4 `R8G8B8A8_UNORM` colour target in a render pass (load op clear, no
+shaders), downloads it in a copy pass, waits on the submission's fence and
+checks all 16 pixels against the clear colour, each channel a different
+multiple of 1/255. SDL's GPU log is printed at verbose, so a refusal's
+reasons (`D3D12_PrepareDriver` logs them as warnings: the DLLs, adapter 0,
+feature level 11_0, resource binding tier 2, shader model 6.0) reach the
+log. It exits 2 when SDL refuses the driver, 1 on any other failure with
+`SDL_GetError`, and 0 when every pixel is right. The release tier runs it
+on `windows-latest`, which has no GPU, so the adapter there is WARP; a
+release job also runs nightly. It is awaiting its first run: until a
+hosted run passes, D3D12 on WARP is unproven.
+
 **CI** is preflight's generated caller, in the family's tiers:
 
 - landing: the source checks (coverage, test setup and the consumer check
@@ -841,7 +859,8 @@ quoted from files that are compiled and run.
   the hardened run, and the cross job, which compiles every target of
   `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl,
   and Windows x86_64 and aarch64 (gnu), linked against the Windows SDK on
-  the Windows runner;
+  the Windows runner; and the D3D12-on-WARP proof (`gpu-warp`) on
+  `windows-latest`;
 - nightly: the ARM runners' suites, the Debug suite of each musl target on
   its Linux runner, ThreadSanitizer, and the ABI-drift mutations.
 

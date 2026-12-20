@@ -29,7 +29,7 @@ Steps of their own: `check-coverage` (docs/coverage.md), `check-test-setup`
 (below), `check-consumer` (a project that depends on zplatform through
 `b.dependency`, built with nothing fetched and run: a window on the dummy
 driver, a frame drawn and read back, an event pushed and polled),
-`abi-drift` (the ABI check's mutations) and `bench`.
+`abi-drift` (the ABI check's mutations), `gpu-warp` (below) and `bench`.
 
 ## Headless setup
 
@@ -69,6 +69,32 @@ the child ended: stopped with the check's message, or exited cleanly.
 - The caller-buffer contracts are aegis invariants, on in every build, so
   each must stop its short-buffer case in all three modes, and its case at
   the bound must run through.
+
+## D3D12 on WARP
+
+Hosted Windows runners have no GPU: DXGI lists only the "Microsoft Basic
+Render Driver" (WARP). `zig build gpu-warp` builds
+`src/testing/gpu_warp.zig` for the target and runs it on a Windows host; on
+any other host it compiles it. The program uses `zplatform.c` alone and:
+
+- forces SDL's `direct3d12` GPU driver by name, with debug mode off and
+  DXIL shaders, on the `offscreen` video driver;
+- prints the driver, the adapter (`SDL_PROP_GPU_DEVICE_NAME_STRING`), its
+  driver version and the shader formats, and SDL's GPU log at verbose;
+- clears a 4x4 `R8G8B8A8_UNORM` colour target in a render pass (load op
+  clear, no shaders), downloads it to a transfer buffer in a copy pass,
+  submits and waits on the fence;
+- checks that each of the 16 pixels is the clear colour, whose channels are
+  different multiples of 1/255, so the bytes are exact and a swapped channel
+  order fails.
+
+It exits 2 when SDL refuses the driver (`SDL_GPUSupportsProperties` fails;
+`D3D12_PrepareDriver`'s reasons are in the log above), 1 on any other
+failure with `SDL_GetError`, and 0 when every pixel is right. The release
+tier runs it as the declared job "D3D12 on WARP" on `windows-latest`
+(`ci/workflow.json`; a release job also runs nightly). It is awaiting its
+first run: until a hosted run passes, nothing has shown that SDL's D3D12
+backend renders on WARP.
 
 ## Seeds
 

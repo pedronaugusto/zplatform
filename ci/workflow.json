@@ -8,7 +8,8 @@
     "aarch64-windows-gnu"
   ],
   "jobs": [
-    {"name": "ABI drift", "step": "abi-drift", "tiers": ["nightly"]}
+    {"name": "ABI drift", "step": "abi-drift", "tiers": ["nightly"]},
+    {"name": "D3D12 on WARP", "step": "gpu-warp", "os": ["windows-latest"], "tiers": ["release"]}
   ],
   "hardened": true,
   "fuzz_minutes": 0,

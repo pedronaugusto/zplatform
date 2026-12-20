@@ -107,6 +107,28 @@ pub fn dev(b: *std.Build, tools: type) void {
         } else test_step.dependOn(&buffer_death.step);
     }
 
+    // The D3D12 proof on WARP: SDL's Direct3D 12 GPU backend creates a
+    // device on a GPU-less Windows machine's only adapter and clears,
+    // downloads and checks a texture (src/testing/gpu_warp.zig). It is a
+    // step of its own, run by the release tier's Windows job, since only a
+    // Windows host runs it; elsewhere the step compiles it. Its output is
+    // the stdio of the job, so the adapter SDL picked is in the log.
+    const gpu_warp = b.addExecutable(.{
+        .name = "gpu-warp",
+        .root_module = b.createModule(.{
+            .root_source_file = p.path("src/testing/gpu_warp.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
+        }),
+    });
+    const gpu_warp_step = b.step("gpu-warp", "Prove SDL's D3D12 GPU backend renders on the adapter a Windows host has, WARP on a GPU-less runner (compile only off Windows)");
+    if (target.result.os.tag == .windows and canRun(b, target.result)) {
+        const run = b.addRunArtifact(gpu_warp);
+        run.stdio = .inherit;
+        gpu_warp_step.dependOn(&run.step);
+    } else gpu_warp_step.dependOn(&gpu_warp.step);
+
     //=====================================================================
     // The examples: the README's code, each block a region of one of them
     // (preflight's snippets check holds the two the same). Each runs on
