@@ -271,20 +271,20 @@ verdicts and what the check refuses.
 | Time | 19 | 19 | 0 | 0 | 0 | 0 |
 | 2D | 200 | 200 | 0 | 0 | 0 | 0 |
 | Devices | 199 | 199 | 0 | 0 | 0 | 0 |
-| Audio and camera | 73 | 0 | 0 | 0 | 73 | 0 |
+| Audio and camera | 73 | 73 | 0 | 0 | 0 | 0 |
 | GPU | 107 | 0 | 0 | 0 | 107 | 0 |
 | Files and processes | 103 | 0 | 0 | 0 | 103 | 0 |
 | Threads | 75 | 0 | 0 | 0 | 75 | 0 |
 | System | 65 | 6 | 0 | 0 | 59 | 0 |
 | stdinc | 166 | 0 | 0 | 0 | 166 | 0 |
 | Declared by no header | 1 | 0 | 0 | 0 | 0 | 1 |
-| **Total** | **1270** | **682** | **1** | **3** | **583** | **1** |
+| **Total** | **1270** | **755** | **1** | **3** | **510** | **1** |
 <!-- END GENERATED -->
 
 ### Not wrapped yet
 
 Everything outside the groups the table shows wrapped is open, apart from
-`SDL_main.h`'s functions (`zplatform.app`): audio and the camera; the GPU
+`SDL_main.h`'s functions (`zplatform.app`): the GPU
 API with its Vulkan and Metal glue; I/O streams, asynchronous I/O, the file system, storage, dialogs, processes and
 shared objects; threads, locks, atomics and CPU information; the tray, the
 system calls, the locale, power and the `SDL_stdinc.h` utilities, most of
@@ -318,7 +318,12 @@ SDL runs threads of its own, by design: the audio devices' threads, the
 timer thread, HIDAPI and joystick threads, the camera's threads and the
 process I/O threads. A callback says which thread it runs on: an event filter
 or watch runs on the thread that pushes the event, under SDL's lock on its
-watch list.
+watch list, and an audio stream's get or put callback, or a device's
+postmix, on SDL's audio thread for the device, under the stream's and the
+device's locks. An audio stream may be used from any thread, each call
+under the stream's own lock; `audio.Stream.lock` holds it across several,
+and its `unlock` is checked to run on the thread that locked, as the
+joystick lock's is.
 
 ### Ownership
 
@@ -526,8 +531,9 @@ bay ci     # the whole gate, as CI runs it
 [docs/threading.md](docs/threading.md) how the thread rules are held.
 
 No fuzz target exists yet: the parsers (BMP, PNG, WAV, gamepad mappings)
-get theirs with the API that takes their input. The camera will have no
-test on CI, since SDL has no virtual camera.
+get theirs with the API that takes their input. An open camera has no
+test, since SDL has no virtual camera: the camera tests cover every call
+with no camera.
 
 ## Licence
 

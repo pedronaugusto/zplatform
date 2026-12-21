@@ -163,7 +163,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AcquireGPUCommandBuffer",
@@ -311,7 +311,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AudioStreamDevicePaused",
@@ -320,7 +320,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BeginGPUComputePass",
@@ -359,7 +359,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindAudioStreams",
@@ -368,7 +368,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUComputePipeline",
@@ -644,7 +644,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClearClipboardData",
@@ -719,7 +719,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseCamera",
@@ -729,7 +729,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseGamepad",
@@ -832,7 +832,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ConvertEventToRenderCoordinates",
@@ -958,7 +958,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateColorCursor",
@@ -1435,7 +1435,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyCondition",
@@ -1912,7 +1912,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlushEvent",
@@ -2392,7 +2392,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioDeviceFormat",
@@ -2401,7 +2401,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioDeviceGain",
@@ -2410,7 +2410,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioDeviceName",
@@ -2419,7 +2419,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioDriver",
@@ -2428,7 +2428,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioFormatName",
@@ -2437,7 +2437,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioPlaybackDevices",
@@ -2446,7 +2446,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioRecordingDevices",
@@ -2455,7 +2455,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamAvailable",
@@ -2464,7 +2464,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamData",
@@ -2474,7 +2474,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamDevice",
@@ -2483,7 +2483,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamFormat",
@@ -2493,7 +2493,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamFrequencyRatio",
@@ -2503,7 +2503,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamGain",
@@ -2513,7 +2513,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamInputChannelMap",
@@ -2523,7 +2523,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamOutputChannelMap",
@@ -2533,7 +2533,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamProperties",
@@ -2542,7 +2542,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAudioStreamQueued",
@@ -2551,7 +2551,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetBasePath",
@@ -2587,7 +2587,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraFormat",
@@ -2596,7 +2596,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraID",
@@ -2605,7 +2605,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraName",
@@ -2614,7 +2614,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraPermissionState",
@@ -2623,7 +2623,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraPosition",
@@ -2632,7 +2632,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraProperties",
@@ -2641,7 +2641,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraSupportedFormats",
@@ -2650,7 +2650,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameras",
@@ -2659,7 +2659,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetClipboardData",
@@ -2704,7 +2704,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentCameraDriver",
@@ -2713,7 +2713,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentDirectory",
@@ -4163,7 +4163,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumCameraDrivers",
@@ -4172,7 +4172,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumGPUDrivers",
@@ -4970,7 +4970,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetStorageFileSize",
@@ -6106,7 +6106,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsAudioDevicePlayback",
@@ -6115,7 +6115,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsChromebook",
@@ -6336,7 +6336,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadWAV_IO",
@@ -6345,7 +6345,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockAudioStream",
@@ -6354,7 +6354,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockJoysticks",
@@ -6650,7 +6650,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationDidChangeStatusBarOrientation",
@@ -6722,7 +6722,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenAudioDeviceStream",
@@ -6731,7 +6731,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenCamera",
@@ -6740,7 +6740,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenFileStorage",
@@ -6874,7 +6874,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PauseAudioStreamDevice",
@@ -6883,7 +6883,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PauseHaptic",
@@ -7019,7 +7019,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PutAudioStreamDataNoCopy",
@@ -7029,7 +7029,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PutAudioStreamPlanarData",
@@ -7039,7 +7039,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_QueryGPUFence",
@@ -7304,7 +7304,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUBuffer",
@@ -7796,7 +7796,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ResumeAudioStreamDevice",
@@ -7805,7 +7805,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ResumeHaptic",
@@ -8096,7 +8096,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioPostmixCallback",
@@ -8105,7 +8105,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamFormat",
@@ -8115,7 +8115,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamFrequencyRatio",
@@ -8125,7 +8125,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamGain",
@@ -8135,7 +8135,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamGetCallback",
@@ -8144,7 +8144,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamInputChannelMap",
@@ -8154,7 +8154,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamOutputChannelMap",
@@ -8164,7 +8164,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAudioStreamPutCallback",
@@ -8173,7 +8173,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetBooleanProperty",
@@ -9700,7 +9700,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnbindAudioStreams",
@@ -9709,7 +9709,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnloadObject",
@@ -9728,7 +9728,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockJoysticks",

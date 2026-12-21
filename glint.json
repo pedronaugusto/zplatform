@@ -13,7 +13,7 @@
     {
       "file": "src/ownership.zig",
       "rules": ["P007"],
-      "reason": "SDL returns its terminated arrays as many-item pointers, sliced once here at SDL's reported count with the terminator checked by the sentinel slice in safe builds, and SDL_free takes a non-const void *, so an owned read-only view is freed with its constness removed; a void * buffer SDL sizes in bytes is sliced at that size, and a list SDL frees is copied into an SDL_malloc block cast to its item type and sliced at the length it was asked for; a writable void * buffer SDL keeps (a surface's pixels) is sliced at the size computed from SDL's own fields, an array SDL keeps beside its count (a palette's colors) at that count, and a list of strings whose type rules out NULL is passed as SDL's nullable const char *const *"
+      "reason": "SDL returns its terminated arrays as many-item pointers, sliced once here at SDL's reported count with the terminator checked by the sentinel slice in safe builds, and SDL_free takes a non-const void *, so an owned read-only view is freed with its constness removed; a void * buffer SDL sizes in bytes is sliced at that size, and a list SDL frees is copied into an SDL_malloc block cast to its item type and sliced at the length it was asked for; a writable void * buffer SDL keeps (a surface's pixels) is sliced at the size computed from SDL's own fields, an array SDL keeps or passes beside its count (a palette's colors, an audio device's mix) at that count, and a list of strings or object pointers whose type rules out NULL is passed as SDL's nullable const char *const * or T *const *"
     },
     {
       "file": "src/mirror.zig",

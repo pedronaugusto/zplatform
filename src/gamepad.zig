@@ -345,9 +345,11 @@ pub const Gamepad = opaque {
     }
 
     /// Closes the gamepad. Opens are counted: the handle is invalid once
-    /// every open of it is closed. Any thread may call it.
+    /// every open of it is closed. Each close gives back one of the opens
+    /// `reloadMappings` counts. Any thread may call it.
     pub fn close(self: *Gamepad) void {
         c.gamepad.SDL_CloseGamepad(self.toRaw());
+        _ = giveBackOpen();
     }
 
     /// The gamepad's joystick ID. Fails for a handle SDL does not know. Any
@@ -469,10 +471,8 @@ pub const Gamepad = opaque {
     pub fn getPowerInfo(self: *Gamepad) Error!joystick.PowerInfo {
         var percent: c_int = -1;
         const state = c.gamepad.SDL_GetGamepadPowerInfo(self.toRaw(), &percent);
-        return .{
-            .state = std.enums.fromInt(joystick.PowerState, state) orelse return error.SdlFailed,
-            .percent = if (percent < 0) null else percent,
-        };
+        if (state == c.power.SDL_POWERSTATE_ERROR) return error.SdlFailed;
+        return .{ .state = @fromBackingInt(state), .percent = if (percent < 0) null else percent };
     }
 
     /// The gamepad's mapping, as `addMapping` takes one, or null when it
@@ -661,7 +661,22 @@ pub fn isGamepad(id: JoystickId) bool {
 /// same handle and counts one more open. Fails for an ID that is no
 /// gamepad. Any thread may call it.
 pub fn open(id: JoystickId) Error!*Gamepad {
-    return .fromRaw(try err.nonNull(c.gamepad.SDL_OpenGamepad(@backingInt(id))));
+    const pad = try err.nonNull(c.gamepad.SDL_OpenGamepad(@backingInt(id)));
+    _ = opens.fetchAddWrapping(.fromRaw(1), .acq_rel);
+    return .fromRaw(pad);
+}
+
+/// The program's opens of gamepads through `open`, less its `Gamepad.close`s:
+/// while it is above 0 a gamepad is open, and `reloadMappings` refuses.
+var opens: aegis.Atomic(Opens) = .init(.fromRaw(0));
+const Opens = aegis.units.Count(struct {}, usize);
+
+/// Takes one open off `opens`, and says whether it did. At 0 it changes
+/// nothing and is false: that close had no open of `open`'s to give back
+/// (a handle opened through the raw layer).
+fn giveBackOpen() bool {
+    _ = opens.fetchSub(.fromRaw(1), .acq_rel) catch return false;
+    return true;
 }
 
 /// Gamepad `id`'s handle if it is open, or null when it is not. This is a
@@ -769,9 +784,24 @@ pub fn addMappingsFromFile(path: [:0]const u8) Error!c_int {
 }
 
 /// Drops the mappings added since gamepads started and loads SDL's own
-/// again, with the hint's and the environment's. Open gamepads take the
-/// mapping they now have. Any thread may call it.
+/// again, with the hint's and the environment's. A joystick that has a
+/// mapping only now becomes a gamepad, and one that lost its mapping stops
+/// being one (`SDL_EVENT_GAMEPAD_ADDED`, `SDL_EVENT_GAMEPAD_REMOVED`, and
+/// `SDL_EVENT_GAMEPAD_REMAPPED` for one whose mapping changed).
+///
+/// No gamepad may be open: with one open, SDL frees the mapping the open
+/// gamepad still reads its name and mapping from (UPSTREAM.md, "Known
+/// upstream behaviour"), so a call with any of `open`'s opens not yet
+/// closed stops the program, in every build. Close every gamepad, reload,
+/// and open them again. The count is of opens through `open`: a gamepad
+/// opened through the raw layer is not counted, and one left open when
+/// gamepads stop still counts until it is closed. Any thread may call it,
+/// while no other thread opens a gamepad.
 pub fn reloadMappings() Error!void {
+    aegis.assert.invariant(
+        opens.load(.acquire).eql(.fromRaw(0)),
+        "zplatform.gamepad.reloadMappings: a gamepad is open; SDL would free the mapping it reads (close every gamepad first)",
+    );
     return err.ok(c.gamepad.SDL_ReloadGamepadMappings());
 }
 

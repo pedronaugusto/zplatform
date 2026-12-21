@@ -318,6 +318,40 @@ libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
   where `SDL_AddGamepadMapping` takes the same line without one; its header
   doc does not say so. It also counts only new mappings, not replaced ones.
   The wrapper's doc says both, and a test pins them.
+- **`SDL_ReloadGamepadMappings` frees the mapping an open gamepad reads.**
+  It tracks the open gamepads' mappings (`src/joystick/SDL_gamepad.c:2480-2484`),
+  then `SDL_QuitGamepadMappings` frees every mapping, its name and its text
+  with it (`:4387-4393`), and `SDL_InitGamepadMappings` loads SDL's
+  database again (`:2487`). An open gamepad holds pointers into its
+  mapping: `gamepad->mapping` and `gamepad->name`, which is the mapping's
+  name (`SDL_PrivateLoadButtonMapping`, `:2003-2005`). On the way out,
+  `PopMappingChangeTracking` looks each joystick's mapping up again with
+  `create_mapping` false (`:673`), so neither a mapping the app added nor
+  the automatic one SDL made for a device (a virtual joystick's, `:2310`)
+  comes back. With no new mapping and the gamepad's old pointer still set,
+  it takes the "removed" branch (`:681-685`): `SDL_PrivateGamepadRemoved`
+  recentres the gamepad and queues `SDL_EVENT_GAMEPAD_REMOVED`, and
+  nothing repoints `gamepad->mapping` or `gamepad->name` (only the
+  remapped branch, `:686-690`, calls `SDL_PrivateLoadButtonMapping`). The
+  gamepad stays open and SDL's own reads of it then read freed memory:
+  `SDL_GetGamepadName` compares and copies `gamepad->name` (`:3993-3996`),
+  and `SDL_GetGamepadMapping` builds its string from the freed mapping
+  (`CreateMappingString`, `:2760`, from `:2908`). Its axis and button reads
+  are sound: its bindings are its own copy. The next call that adds or
+  creates a mapping for the device (`SDL_IsGamepad` creates the automatic
+  one, `:3243`) repairs the pointers through the remapped branch, which
+  hides the fault from a test that asks first. A gamepad open but
+  disconnected is not in the joystick list the tracker walks, so it is
+  never repointed at all. A scratch C program over SDL built by this
+  package, linked under Apple clang's AddressSanitizer on 2026-12-21,
+  reports `heap-use-after-free` in `SDL_strcmp` from `SDL_GetGamepadName`
+  and in `SDL_strlen` from `CreateMappingString`, on memory freed by
+  `SDL_QuitGamepadMappings` (`:4390`), for both an app-added and an
+  automatic mapping. zplatform's `gamepad.reloadMappings` stops the program
+  while a gamepad it opened is open, and a death test pins the raw
+  behaviour over a memory seam that poisons what SDL frees
+  (`src/testing/buffer_death.zig`, `gamepad-reload-raw-reads-freed`), so
+  that an upstream fix shows.
 - **The haptic mouse is a device index where an ID is wanted, and on macOS
   always there.** `SDL_OpenHapticFromMouse` (`src/haptic/SDL_haptic.c:289-300`)
   passes the backend's device index to `SDL_OpenHaptic`, which takes an
@@ -341,6 +375,75 @@ libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
   (`src/joystick/hidapi/SDL_hidapijoystick.c:579`, `:1748`). zplatform's
   `hid` asserts its own `init` comes first and that `exit` has one to
   release.
+- **Unbinding a device stream half unbinds it.** `SDL_UnbindAudioStreams`
+  means to ignore a stream from `SDL_OpenAudioDeviceStream`
+  (`src/audio/SDL_audio.c:2190-2191`, "Just ignore them"), but its last
+  loop clears every stream's `bound_device` all the same (`:2207-2211`).
+  The stream stays in its device's list, so the device's thread goes on
+  reading it, while `SDL_GetAudioStreamDevice` reports it unbound; then
+  `SDL_DestroyAudioStream`, finding no device, skips the close that would
+  take it out of the list (`src/audio/SDL_audiocvt.c:1524-1532`) and frees
+  it under the running device. zplatform's `Stream.unbind` and
+  `unbindStreams` skip a stream `openDeviceStream` made, by a mark in its
+  properties; a test pins the half unbind through the raw layer, closing
+  the device before destroying the stream.
+- **Binding a bound stream trips one of SDL's own assertions.**
+  `SDL_BindAudioStreams` checks each stream with
+  `SDL_assert((stream->bound_device == NULL) == ((stream->prev_binding == NULL) || (stream->next_binding == NULL)))`
+  (`src/audio/SDL_audio.c:2091`), which is false for any bound stream at
+  either end of its device's list, before it fails the call with "Stream
+  #%d is already bound". With `SDL_assert` compiled in (SDL built
+  without optimisation) the documented failure first raises the
+  assertion prompt. The test of that failure ignores it through an
+  assertion handler and counts it.
+- **A planar put's length can wrap.** `SDL_PutAudioStreamPlanarData`
+  computes `SDL_AUDIO_FRAMESIZE(spec) * num_samples` in an `int`
+  (`src/audio/SDL_audiocvt.c:1019`) and interleaves that many bytes into a
+  block of that size, so a large `num_samples` wraps the length and
+  overflows the block. On a mono stream it reads `channel_buffers[0]`
+  whatever `num_channels` is, 0 included (`:1013-1014`). zplatform's
+  `putPlanarSamples` refuses a count whose bytes at the widest frame pass
+  an `int`, and always passes eight channel pointers, padded with null.
+- **An opened device's format has a floor.** `OpenPhysicalAudioDevice`
+  raises the format asked for to 16-bit samples, two playback channels or
+  one recording channel, and 44,100 Hz (`src/audio/SDL_audio.c:1847-1854`),
+  so that one app's low request does not set the hardware for every later
+  one. `SDL_OpenAudioDevice`'s doc calls the spec a request but not this.
+  `AudioDeviceId.open`'s doc says so, and the disk driver test reads the
+  floor back.
+- **A no-copy buffer outlives its last read.** SDL releases a
+  `SDL_PutAudioStreamDataNoCopy` buffer when a read moves past its track
+  (`src/audio/SDL_audioqueue.c`, `ReadFromAudioQueue`) or a flushed track
+  is popped (`src/audio/SDL_audiocvt.c:1410`), not when its last byte is
+  read: the callback waits for data put after it, a flush, a clear or the
+  stream's end. A test pins each.
+- **A resampling stream holds input back until flushed.** A stream whose
+  rates differ keeps the last frames it was given for the resampler's
+  look-ahead, so `SDL_GetAudioStreamQueued` stays above 0 after a device
+  has drained everything it could until `SDL_FlushAudioStream`.
+- **Smaller audio stream surprises.** `SDL_GetAudioStreamDevice` sets an
+  error ("Audio stream not bound to an audio device") for an unbound
+  stream, its normal answer (`src/audio/SDL_audio.c:2239`).
+  `SDL_SetAudioStreamFormat` quietly ignores the end a bound device sets
+  (`src/audio/SDL_audiocvt.c:602-609`). The channel-map setters fail when
+  the count is not the stream's channel count even to reset the map with
+  NULL (`:642-643`), and treat the identity map as NULL, so it reads back
+  as no map. `SDL_GetAudioStreamFormat` copies both specs, then fails if
+  either is unset.
+- **A camera allocates on its thread for every frame.** SDL's camera
+  thread sets each frame's `SDL_PROP_SURFACE_ROTATION_FLOAT`
+  (`src/camera/SDL_camera.c:932`), and setting a property allocates the
+  property and a copy of its name every time (`src/SDL_properties.c:454`,
+  `:343`), freeing the previous pair. The app's thread allocates nothing to
+  acquire or release a frame.
+- **Audio streams and cameras are not object-checked.** Every
+  `SDL_audiocvt.c` stream function and every `SDL_camera.c` function that
+  takes an `SDL_Camera *` checks it only for NULL, so a destroyed or closed
+  one is a use after free, not an error. The ID-based calls (devices by
+  `SDL_AudioDeviceID`, cameras by `SDL_CameraID`) look the ID up and fail.
+- **SDL's dummy camera driver has no camera.** It lists none and opens
+  none (`src/camera/dummy/SDL_camera_dummy.c`), and no virtual camera
+  exists, so no frame can be captured headless.
 
 ## Headers the toolchains lack
 

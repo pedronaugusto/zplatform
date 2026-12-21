@@ -51,6 +51,7 @@ const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
 const thread_class = @import("thread_class.zig");
 const timer = @import("timer.zig");
+const usb = @import("usb.zig");
 
 const Error = err.Error;
 const Properties = properties.Properties;
@@ -60,29 +61,15 @@ const Properties = properties.Properties;
 /// x86, and `u16` (UTF-16) on Windows.
 pub const WideChar = @typeInfo(@typeInfo(@FieldType(c.hidapi.SDL_hid_device_info, "serial_number")).optional.child).pointer.child;
 
-/// A USB vendor's ID (VID), as HIDAPI's `unsigned short`. 0 is `any`,
-/// which `enumerate` and `open` read as every vendor.
-pub const VendorId = enum(c_ushort) {
-    _,
+/// A USB vendor's ID (VID), as HIDAPI's `unsigned short`: `usb.VendorId`,
+/// which `joystick` shares. 0 is `any`, which `enumerate` and `open` read
+/// as every vendor.
+pub const VendorId = usb.VendorId;
 
-    /// SDL's type, which this one mirrors.
-    pub const Raw = c_ushort;
-
-    /// Every vendor, where a filter takes one.
-    pub const any: VendorId = @fromBackingInt(0);
-};
-
-/// A product's ID (PID) within its vendor, as HIDAPI's `unsigned short`.
-/// 0 is `any`, which `enumerate` reads as every product.
-pub const ProductId = enum(c_ushort) {
-    _,
-
-    /// SDL's type, which this one mirrors.
-    pub const Raw = c_ushort;
-
-    /// Every product, where a filter takes one.
-    pub const any: ProductId = @fromBackingInt(0);
-};
+/// A product's ID (PID) within its vendor, as HIDAPI's `unsigned short`:
+/// `usb.ProductId`, which `joystick` shares. 0 is `any`, which `enumerate`
+/// reads as every product.
+pub const ProductId = usb.ProductId;
 
 /// The bus a device is attached through, as SDL's `SDL_hid_bus_type`. A
 /// later HIDAPI may add buses, so the enum is open.

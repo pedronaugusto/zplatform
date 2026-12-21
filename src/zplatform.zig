@@ -116,6 +116,17 @@ pub const sensor = @import("sensor.zig");
 /// HID devices read and written directly, through SDL's HIDAPI.
 pub const hid = @import("hid.zig");
 
+/// USB vendor and product IDs, which joysticks, gamepads and HID devices
+/// share.
+pub const usb = @import("usb.zig");
+
+/// Audio: playback and recording devices, the streams that feed and drain
+/// them, and WAV loading, mixing and conversion.
+pub const audio = @import("audio.zig");
+
+/// Cameras and the frames they capture.
+pub const camera = @import("camera.zig");
+
 /// The program's entry into SDL: the main callbacks and platform entry
 /// points.
 pub const app = @import("app.zig");

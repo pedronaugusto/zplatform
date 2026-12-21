@@ -136,11 +136,27 @@ pub fn counted(comptime T: type, array: [*]const T, count: usize) []const T {
     return array[0..count];
 }
 
+/// The `count` items at `array`, writable: a buffer SDL passes beside its
+/// own count of them for the caller to change in place (an audio device's
+/// mix, handed to its postmix callback). The slice views SDL's buffer and
+/// copies nothing.
+pub fn writableCounted(comptime T: type, array: [*]T, count: usize) []T {
+    return array[0..count];
+}
+
 /// `strings` as SDL takes a list of C strings (`const char *const *`): the
 /// same array, whose type rules out NULL, as SDL's nullable pointers.
 pub fn cStrings(strings: []const [*:0]const u8) [*]const ?[*:0]const u8 {
     // safe: ?[*:0]const u8 has [*:0]const u8's layout, NULL being no valid string pointer.
     return @ptrCast(strings.ptr);
+}
+
+/// `pointers` as SDL takes a list of object pointers (`T * const *`, as
+/// `SDL_BindAudioStreams` takes its streams): the same array, whose type
+/// rules out NULL, as SDL's nullable pointers.
+pub fn nullablePointers(comptime T: type, pointers: []const *T) [*]const ?*T {
+    // safe: ?*T has *T's layout, NULL being no valid object pointer.
+    return @ptrCast(pointers.ptr);
 }
 
 /// A copy of `items` with `terminator` after them, in memory from SDL's

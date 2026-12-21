@@ -1,6 +1,6 @@
 //! The setup every test that calls SDL makes first. It installs the memory
 //! seam before SDL allocates anything, and selects SDL's headless drivers
-//! (`offscreen` video, `dummy` audio) through hints, which override the
+//! (`offscreen` video, `dummy` audio, `dummy` camera) through hints, which override the
 //! environment.
 //!
 //! Zig runs tests in no promised order, so each test calls `setUp` and the
@@ -42,6 +42,7 @@ pub fn applyHints() !void {
     const override = c.hints.SDL_HINT_OVERRIDE;
     if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", override)) return error.SdlFailed;
     if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_AUDIO_DRIVER, "dummy", override)) return error.SdlFailed;
+    if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_CAMERA_DRIVER, "dummy", override)) return error.SdlFailed;
 }
 
 /// Whether the memory seam is installed. False when SDL was built without

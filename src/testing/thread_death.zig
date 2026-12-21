@@ -1,7 +1,7 @@
 //! The death tests of the thread checks: a main-thread-only call made on
 //! another thread, an object used off the thread that created it (or last
-//! took it over), and the joystick lock released off the thread that took
-//! it, must stop the
+//! took it over), and the joystick lock or an audio stream's lock released
+//! off the thread that took it, must stop the
 //! process in Debug and ReleaseSafe, naming what happened. In
 //! ReleaseFast and ReleaseSmall the same calls must run through, since the
 //! checks are compiled out there.
@@ -37,6 +37,7 @@ const cases = [_]Case{
     .{ .name = "main-on-main", .message = "", .fires = false },
     .{ .name = "owner-on-owner", .message = "", .fires = false },
     .{ .name = "joystick-unlock-on-owner", .message = "", .fires = false },
+    .{ .name = "audio-stream-unlock-on-owner", .message = "", .fires = false },
     .{ .name = "hid-device-off-thread", .message = "was used on thread", .fires = checks_enabled },
     .{ .name = "hid-device-taken-over", .message = "", .fires = false },
     .{ .name = "haptic-off-thread", .message = "was used on thread", .fires = checks_enabled },
@@ -46,6 +47,8 @@ const cases = [_]Case{
     // (src/thread/pthread/SDL_sysmutex.c:151), whose prompt waits on the
     // main thread, blocked joining this one: the child never ends.
     .{ .name = "joystick-unlock-off-thread", .message = "was used on thread", .fires = true },
+    // The same for an audio stream's lock, another of SDL's mutexes.
+    .{ .name = "audio-stream-unlock-off-thread", .message = "was used on thread", .fires = true },
 } else [_]Case{};
 
 pub fn main(init: std.process.Init) !void {
@@ -93,6 +96,16 @@ fn child(name: []const u8) !void {
     } else if (std.mem.eql(u8, name, "joystick-unlock-on-owner")) {
         try zplatform.init.init(.{ .joystick = true });
         unlockJoysticks(zplatform.joystick.lock());
+    } else if (std.mem.eql(u8, name, "audio-stream-unlock-off-thread")) {
+        const stream = try zplatform.audio.createStream(null, null);
+        defer stream.destroy();
+        const held = stream.lock();
+        const thread = try std.Thread.spawn(.{}, unlockStream, .{held});
+        thread.join();
+    } else if (std.mem.eql(u8, name, "audio-stream-unlock-on-owner")) {
+        const stream = try zplatform.audio.createStream(null, null);
+        defer stream.destroy();
+        unlockStream(stream.lock());
     } else if (std.mem.eql(u8, name, "hid-device-off-thread")) {
         var device = notOpenDevice();
         const thread = try std.Thread.spawn(.{}, useDevice, .{ &device, false });
@@ -147,5 +160,10 @@ fn checkOwner(owner: Owner) void {
 
 /// Releases the joystick lock, which checks it is the thread that took it.
 fn unlockJoysticks(held: zplatform.joystick.Lock) void {
+    held.unlock();
+}
+
+/// Releases a stream's lock, which checks it is the thread that took it.
+fn unlockStream(held: zplatform.audio.StreamLock) void {
     held.unlock();
 }

@@ -260,11 +260,11 @@ test "a virtual gamepad's inputs read back through the gamepad and its joystick,
     for (queued) |*event| switch (event.kind()) {
         .gamepad_axis_motion => |motion| {
             try expectEqual(virtual.id, motion.which);
-            if (motion.axis == @backingInt(GamepadAxis.leftx)) {
+            if (motion.getAxis() == .leftx) {
                 try expectEqual(@as(i16, -20000), motion.value);
                 axis_seen = true;
             }
-            if (motion.axis == @backingInt(GamepadAxis.right_trigger)) {
+            if (motion.getAxis() == .right_trigger) {
                 try expectEqual(joystick.axis_max, motion.value);
                 trigger_seen = true;
             }
@@ -274,6 +274,7 @@ test "a virtual gamepad's inputs read back through the gamepad and its joystick,
     try expect(axis_seen and trigger_seen);
     const button = find(queued, .gamepad_button_down).?.gbutton;
     try expectEqual(virtual.id, button.which);
+    try expectEqual(@as(?GamepadButton, .south), button.getButton());
     try expect(button.down);
     try expect(find(queued, .joystick_axis_motion) != null);
 }
@@ -332,7 +333,7 @@ test "a virtual gamepad's touchpad and sensors read back, with their events" {
     try expectEqual(@as(f32, 0.25), touch.x);
     try expectEqual(@as(f32, 0.75), touch.y);
     const reading = find(queued, .gamepad_sensor_update).?.gsensor;
-    try expectEqual(@backingInt(@import("sensor.zig").SensorType.accel), reading.sensor);
+    try expectEqual(@import("sensor.zig").SensorType.accel, reading.sensor);
     try expectEqual([3]f32{ 1, 2, 3 }, reading.data);
     try expectEqual(@as(u64, 1234), reading.sensor_timestamp);
 
@@ -400,8 +401,9 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     try expect(!gp.hasButton(.north));
     try expectError(error.SdlFailed, gamepad.setMapping(@fromBackingInt(0x7fff_fff0), swapped));
 
-    // Reloading drops what the app added. (What it does to a gamepad open
-    // on a mapping it drops is not pinned here: SDL frees that mapping.)
+    // Reloading drops what the app added. It needs every gamepad closed:
+    // SDL frees the mapping an open one reads, so the wrapper stops the
+    // program instead (testing/buffer_death.zig, UPSTREAM.md).
     gp.close();
     try gamepad.reloadMappings();
     try expectError(error.SdlFailed, gamepad.getMappingForGuid(guid));

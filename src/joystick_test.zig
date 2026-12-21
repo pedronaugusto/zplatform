@@ -251,7 +251,7 @@ test "the virtual setters reach the reads and the events at the next update" {
     try expectEqual(@as(u8, 1), button.button);
     try expect(button.down);
     const hat = find(queued, .joystick_hat_motion).?.jhat;
-    try expectEqual(@backingInt(Hat.right_up), hat.value);
+    try expectEqual(Hat.right_up, hat.value);
     try expectEqual(@as(?*Event, null), find(queued, .joystick_ball_motion));
 
     // Past the last input: SDL refuses the setters and reads at rest.

@@ -42,6 +42,7 @@ const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
 const thread_class = @import("thread_class.zig");
 const timer = @import("timer.zig");
+const usb = @import("usb.zig");
 
 const Error = err.Error;
 const Guid = guid.Guid;
@@ -200,7 +201,9 @@ pub const ConnectionState = enum(c.joystick.SDL_JoystickConnectionState) {
 
 /// A battery's state, as SDL's `SDL_PowerState`. SDL's
 /// `SDL_POWERSTATE_ERROR` is its failure value, which a wrapper reports as
-/// an error.
+/// an error. The enum is open: a battery event (`events.JoyBatteryEvent`)
+/// holds the state a driver, or the app, put in it, which may be a value
+/// SDL does not name.
 pub const PowerState = enum(c.power.SDL_PowerState) {
     /// Not known.
     unknown = c.power.SDL_POWERSTATE_UNKNOWN,
@@ -212,6 +215,7 @@ pub const PowerState = enum(c.power.SDL_PowerState) {
     charging = c.power.SDL_POWERSTATE_CHARGING,
     /// Plugged in, the battery full.
     charged = c.power.SDL_POWERSTATE_CHARGED,
+    _,
 
     /// SDL's type, which this one mirrors value for value.
     pub const Raw = c.power.SDL_PowerState;
@@ -280,23 +284,14 @@ pub const Ball = struct {
     dy: c_int,
 };
 
-/// A USB vendor's ID (VID), as SDL's `Uint16`. SDL reports 0 for a vendor
-/// it does not know, which the API gives as null.
-pub const VendorId = enum(u16) {
-    _,
+/// A USB vendor's ID (VID): `usb.VendorId`, which `hid` shares. SDL
+/// reports 0 for a vendor it does not know, which the API gives as null.
+pub const VendorId = usb.VendorId;
 
-    /// SDL's type, which this one mirrors.
-    pub const Raw = u16;
-};
-
-/// A product's USB ID (PID) within its vendor, as SDL's `Uint16`. SDL
-/// reports 0 for a product it does not know, which the API gives as null.
-pub const ProductId = enum(u16) {
-    _,
-
-    /// SDL's type, which this one mirrors.
-    pub const Raw = u16;
-};
+/// A product's USB ID (PID) within its vendor: `usb.ProductId`, which `hid`
+/// shares. SDL reports 0 for a product it does not know, which the API
+/// gives as null.
+pub const ProductId = usb.ProductId;
 
 /// What a joystick's GUID says of its device, as SDL's
 /// `SDL_GetJoystickGUIDInfo` reads it. Each field is null (the numbers 0)
@@ -724,10 +719,8 @@ fn connectionState(state: c.joystick.SDL_JoystickConnectionState) Error!Connecti
 
 /// SDL's battery state and percent, its failure value as an error.
 fn powerInfo(state: c.power.SDL_PowerState, percent: c_int) Error!PowerInfo {
-    return .{
-        .state = std.enums.fromInt(PowerState, state) orelse return error.SdlFailed,
-        .percent = if (percent < 0) null else percent,
-    };
+    if (state == c.power.SDL_POWERSTATE_ERROR) return error.SdlFailed;
+    return .{ .state = @fromBackingInt(state), .percent = if (percent < 0) null else percent };
 }
 
 /// Stops the program for a negative index, which SDL's joystick reads

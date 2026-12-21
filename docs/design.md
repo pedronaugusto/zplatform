@@ -190,6 +190,7 @@ src/
   keyboard.zig keyboard/  mouse.zig touch.zig pen.zig
   joystick.zig gamepad.zig  joysticks, virtual joysticks and gamepads
   haptic.zig sensor.zig hid.zig  force feedback, device sensors, HIDAPI
+  usb.zig         USB vendor and product IDs, which joystick and hid share
   render.zig render/  Renderer and Texture, the GPU render state, buffer bounds
   surface.zig pixels.zig rect.zig blend_mode.zig clipboard.zig
   timer.zig time.zig
@@ -272,7 +273,17 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
     - `SDL_EVENT_RENDER_DEVICE_LOST`: SDL could not make a new device; the
       caller destroys the renderer, with its textures, and creates
       another;
-  - an audio device is lost: `SDL_EVENT_AUDIO_DEVICE_REMOVED`;
+  - an audio device is lost: `SDL_EVENT_AUDIO_DEVICE_REMOVED`
+    (`audio_device_removed`), for the physical device and for each
+    `audio.Device` opened on it by its ID. An open `Device` stays valid
+    until closed, and its calls go on succeeding: SDL keeps it as a
+    stand-in that drains a playback stream at the device's rate and drops
+    the data, and records silence. One opened through a default ID gets no
+    event and moves to the next default. Nothing fails, so there is no
+    error to type;
+  - a camera is unplugged: `SDL_EVENT_CAMERA_DEVICE_REMOVED`
+    (`camera_removed`). The open `camera.Camera` stays valid until closed
+    and hands out black frames, so its calls go on succeeding too;
   - a gamepad or joystick is unplugged: `SDL_EVENT_JOYSTICK_REMOVED` and,
     for a gamepad, `SDL_EVENT_GAMEPAD_REMOVED` (`joystick_removed`,
     `gamepad_removed`). A handle open on it stays valid until closed:
@@ -461,7 +472,9 @@ lives:
   token that is simply dropped would pass it.)
 - **Each stored callback's doc comment names the thread it runs on.** Event
   watches run on the pushing thread, audio callbacks on SDL's audio thread
-  with the stream locked, timers on the timer thread.
+  with the stream locked (a bound stream's get or put callback with the
+  device's lock held too, and a postmix callback with the device's lock),
+  timers on the timer thread.
 - **Nothing unwinds into SDL.** A Zig callback cannot return an error into
   C. The thunk's signature only accepts a handler that returns SDL's own
   decision type (`bool`, `SDL_HitTestResult`, `SDL_AppResult`), or its Zig
@@ -562,7 +575,12 @@ its raw call, in the same runs, takes the same time (`docs/frame.md`).
   counting allocator and a per-frame trace.
 - **Audio.** A stream's put and get take the stream's mutex. A device's
   callback runs on SDL's audio thread with that mutex held. The doc comment
-  of every callback that runs under a lock says which lock.
+  of every callback that runs under a lock says which lock. Feeding a
+  stream each frame (put, available, queued) allocates nothing once SDL's
+  queue has warmed up, as long as a frame's put stays within the chunks
+  the queue keeps; `docs/frame.md` has the numbers. Acquiring and
+  releasing a camera frame allocate nothing on the caller's thread; SDL's
+  camera thread allocates for each frame it captures.
 - **The 2D renderer** queues commands and runs them at `present`,
   `readPixels`, a target change or a texture update, from a vertex buffer
   that grows by doubling and a command pool SDL keeps
@@ -810,13 +828,15 @@ allows:
 
 - video and events on the `offscreen` driver (real windows, rendered to
   memory) and the `dummy` driver;
-- audio on `dummy` and `disk`;
+- audio on `dummy` and `disk` (what was played written to a file and read
+  back, and recording read from one);
 - the renderer on `software`, plus each GPU-backed renderer where a device
   exists;
 - joysticks through SDL's virtual joystick API (`SDL_AttachVirtualJoystick`),
   which gives gamepad, rumble and sensors a real code path with no hardware;
-- the camera stays untested on CI, since SDL has no virtual camera. The
-  README says so.
+- the camera on SDL's `dummy` camera driver, which lists and opens no
+  camera: the tests cover each call with no camera, and an open camera
+  stays untested, since SDL has no virtual camera. The README says so.
 
 The memory seam can be installed only while SDL holds no blocks, which is
 once per process, so the test binary installs it at start over a
@@ -1029,16 +1049,44 @@ Each step is bound, wrapped, tested and counted before the next one starts.
   its first record it calls nothing, and the registration's count in safe
   builds stays one high; the wrapper cannot tell that failure from a later
   one.
-- **USB vendor and product IDs are typed.** `joystick.VendorId` and
-  `joystick.ProductId` wrap SDL's `Uint16`, so the two cannot be swapped
-  (glint's P008), and a 0 SDL reports for "unknown" is null. HIDAPI's
-  `hid.VendorId` and `hid.ProductId` are the same idea over HIDAPI's
-  `unsigned short`; each pairs with its own raw type in the ABI check, so
-  they stay two types.
+- **USB vendor and product IDs are typed, once.** `usb.VendorId` and
+  `usb.ProductId` wrap SDL's `Uint16`, so the two cannot be swapped
+  (glint's P008); `joystick` and `hid` re-export them. A 0 a joystick
+  query reports for "unknown" is null there, and the same 0 is `any` in
+  HIDAPI's filters. SDL spells the number `Uint16` in the joystick calls
+  and `unsigned short` in HIDAPI's, two Zig types, so each ID declares the
+  second in `raw_also` and the ABI check proves the two are one integer
+  on every target it compiles for; a test of Zig's C type sizes covers
+  the family targets a host does not build. Two pairs of types for one
+  idea made a caller convert between them for nothing.
 - **`joystick.PowerState` lives with joysticks.** It is SDL's
   `SDL_PowerState` from `SDL_power.h`, which joysticks report per device;
   the system's power information will take the same type when that header
-  is wrapped.
+  is wrapped. It is open (non-exhaustive), as every enum an event payload
+  holds is: an event is memory a driver or the app filled, which may hold
+  a value SDL does not name.
+- **Event payloads hold the API's types where SDL's field is the type.**
+  A hat event's `value` is `joystick.Hat`, a battery event's `state`
+  `joystick.PowerState`, a gamepad sensor event's `sensor`
+  `sensor.SensorType` (its `Sint32` is listed in `raw_also`). A gamepad
+  axis or button event holds SDL's `Uint8`, not the enum, so the field
+  stays a `u8` and `getAxis` and `getButton` read it as an optional
+  `gamepad.GamepadAxis` or `GamepadButton`, as `MouseButtonEvent.getButton`
+  does.
+- **`gamepad.reloadMappings` refuses an open gamepad.** SDL's reload frees
+  every mapping, including the one an open gamepad's `name` and `mapping`
+  point at, and leaves the gamepad pointing at it when the reloaded
+  database has no mapping for it (UPSTREAM.md). The wrapper counts the
+  opens `open` made less the `Gamepad.close`s, and `reloadMappings` with
+  any left stops the program with `aegis.assert.invariant`, in every
+  build, as the HIDAPI reference rules do. An error was the other choice;
+  it is not taken because the state is the caller's own (it opened the
+  gamepads), there is nothing to retry, and a caller that ignored the
+  error would gain nothing a stop does not tell it sooner. The count is
+  the wrapper's, not SDL's, since SDL has no query for its open gamepads
+  (a disconnected one is open but not listed): a gamepad opened through
+  the raw layer is not counted, and one left open when gamepads stop
+  counts until it is closed.
 - **Names, paths and serials are SDL's per-thread copies.** SDL hands every
   device string out through `SDL_GetPersistentString`: a copy per thread,
   kept until that thread ends or SDL quits. The wrappers return them as
@@ -1092,3 +1140,82 @@ Each step is bound, wrapped, tested and counted before the next one starts.
   its strings are `[:0]const hid.WideChar` with no copy. `hid.wideToUtf8`
   converts one into a caller's buffer. `VendorId` and `ProductId` are
   typed, so the two `u16`s cannot be swapped.
+- **`audio.AudioDeviceId` and `camera.CameraId` live with their
+  subsystems.** They moved from `events` to `audio.zig` and `camera.zig`,
+  which `events` re-exports, as `JoystickId` and `SensorId` moved: each
+  ID's methods are the subsystem's per-ID queries. The default device
+  constants are `AudioDeviceId.default_playback` and `default_recording`.
+- **`audio.Device` is a value.** SDL names a logical device by its ID
+  alone, with no pointer, so `AudioDeviceId.open` returns a struct
+  holding the ID, and `Device.close` is SDL's verb. `Device.unpause` is
+  `SDL_ResumeAudioDevice`, as `Haptic.unpause` is (`resume` is a
+  keyword); a stream's `pauseDevice`, `resumeDevice` and `devicePaused`
+  keep SDL's names, which have no keyword in them.
+- **`audio.AudioFormat` is open.** SDL builds a format from bit fields
+  (`SDL_DEFINE_AUDIO_FORMAT`), so a value may name a format its
+  converters do not take. The native byte order's aliases (`SDL_AUDIO_S16`
+  and the like) are declarations chosen by the target's byte order, as
+  SDL's header chooses them; the `SDL_AUDIO_MASK_*` constants are the
+  format's bit fields, which the methods read, and are listed in
+  `raw_omitted`. `AudioFormat.of(T)` maps a Zig sample type to its
+  format.
+- **Typed samples check the stream's format.** `Stream.putSamples` and
+  `getSamples` take a Zig sample type and, in Debug and ReleaseSafe, read
+  the stream's format (one more take of its lock) and stop the program on
+  another type, naming both; ReleaseFast compiles the check out, since a
+  wrong type there makes wrong sound but reads nothing it should not.
+  `putPlanarSamples` checks in every build, as a caller-buffer contract:
+  SDL reads each channel's buffer at the size of the stream's samples, so
+  another type would have it read past the caller's buffers. It also
+  bounds `samples` by the widest frame, since SDL's own length
+  (`frame size × samples`) wraps an `int` and then overflows its
+  interleave buffer (UPSTREAM.md), and it passes SDL eight channel
+  pointers padded with null, since SDL reads the first even when given
+  none.
+- **A stream's two formats are one optional pair.** `Stream.getFormat`
+  returns `StreamFormat{ input, output }`, each null until set: SDL fills
+  both and fails when either is unset, which would hide the one that is.
+- **A stream's and a device's callbacks are slots.** The get, put and
+  postmix callbacks each have one slot SDL replaces, so each setter
+  returns a token whose `remove` sets the slot to null under the lock
+  SDL's calls hold, as the window hit test does. Removing before
+  destroying the stream (or closing the device) is the caller's.
+- **`openDeviceStream` takes no callback.** The device starts paused, so
+  the caller sets a get or put callback through `Stream.setGetCallback`
+  or `setPutCallback` (one registration path, with its token) before
+  `resumeDevice`.
+- **`Stream.unbind` leaves a device stream alone, by a mark.** SDL means
+  `SDL_UnbindAudioStream` to ignore a stream from
+  `SDL_OpenAudioDeviceStream`, and instead clears the stream's binding
+  while its device keeps reading it; destroying it then leaves the device
+  reading freed memory (UPSTREAM.md). `openDeviceStream` sets the
+  property `zplatform.audio.device_stream` on its stream, and `unbind`
+  and `unbindStreams` skip a stream that carries it. Reading the mark
+  makes a properties group on a stream that has none, one allocation
+  per stream, on a call that is not per-frame.
+- **A no-copy put releases exactly once.** `Stream.putDataNoCopy` takes
+  the bytes with a context whose `release` SDL calls when it is done with
+  them, or null for bytes that outlive the stream. The registration is
+  counted before the call, since SDL may release during it, and when SDL
+  refuses the data, which it then never releases, the wrapper calls
+  `release` itself, so the context may free itself there on every path.
+- **A stream's lock carries its thread.** `Stream.lock` returns a
+  `StreamLock` whose `unlock` checks the locking thread, as
+  `joystick.Lock` does: SDL requires it, and another thread's unlock of a
+  pthread mutex fails into SDL's own assertion.
+- **WAV loading returns the samples with their format.** `audio.loadWav`
+  and `loadWavIo` return `audio.Wav{ spec, data }`, the data an
+  `Owned([]u8)`. `loadWavIo` takes SDL's raw `SDL_IOStream`, as
+  `gamepad.addMappingsFromIo` does, until `SDL_iostream.h` is wrapped.
+- **`Camera.acquireFrame` clears the message first.** SDL returns NULL
+  both for no frame yet and for a failure, and sets a message only for
+  the failure, so the wrapper clears it before the call and reads a NULL
+  with a message as `SdlFailed`, as `Haptic.getEffectStatus` does. The
+  frame is a `camera.Frame` value whose `release` gives it back; its
+  surface is borrowed until then.
+- **A camera's formats are one allocation.** `CameraId.getSupportedFormats`
+  returns `Owned([]const *const camera.CameraSpec)`: SDL puts the
+  pointer array and the specs in one block, which `deinit` frees.
+- **The tests select the dummy camera driver.** `headless.setUp` sets
+  `SDL_HINT_CAMERA_DRIVER` to `dummy`, as it does video and audio, so no
+  test reaches the platform's camera, or its permission prompt.

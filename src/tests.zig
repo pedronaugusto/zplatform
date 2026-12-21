@@ -37,6 +37,8 @@ test {
     _ = @import("haptic_test.zig");
     _ = @import("sensor_test.zig");
     _ = @import("hid_test.zig");
+    _ = @import("audio_test.zig");
+    _ = @import("camera_test.zig");
     _ = @import("app_test.zig");
     _ = @import("testing/allocation_test.zig");
 }

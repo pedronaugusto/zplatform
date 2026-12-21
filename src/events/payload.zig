@@ -27,6 +27,9 @@ const keyboard = @import("../keyboard.zig");
 const mouse = @import("../mouse.zig");
 const touch = @import("../touch.zig");
 const pen = @import("../pen.zig");
+const joystick = @import("../joystick.zig");
+const gamepad = @import("../gamepad.zig");
+const sensor = @import("../sensor.zig");
 const device = @import("device.zig");
 const EventType = @import("event_type.zig").EventType;
 
@@ -415,7 +418,7 @@ pub const JoyAxisEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
     /// The axis's index.
     axis: u8,
     padding1: u8,
@@ -437,7 +440,7 @@ pub const JoyBallEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
     /// The trackball's index.
     ball: u8,
     padding1: u8,
@@ -460,11 +463,11 @@ pub const JoyHatEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
     /// The hat's index.
     hat: u8,
-    /// The hat's position, SDL's `SDL_HAT_*` bits.
-    value: u8,
+    /// The hat's position.
+    value: joystick.Hat,
     padding1: u8,
     padding2: u8,
 
@@ -481,7 +484,7 @@ pub const JoyButtonEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
     /// The button's index.
     button: u8,
     /// Whether the button is down.
@@ -502,7 +505,7 @@ pub const JoyDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_JoyDeviceEvent;
@@ -516,9 +519,9 @@ pub const JoyBatteryEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: device.JoystickId,
-    /// The battery's state, SDL's `SDL_PowerState`.
-    state: c.power.SDL_PowerState,
+    which: joystick.JoystickId,
+    /// The battery's state.
+    state: joystick.PowerState,
     /// The charge left, from 0 to 100, or -1 when unknown.
     percent: c_int,
 
@@ -534,8 +537,8 @@ pub const GamepadAxisEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: device.JoystickId,
-    /// The axis, SDL's `SDL_GamepadAxis`.
+    which: joystick.JoystickId,
+    /// The axis, as SDL's `Uint8`; `getAxis` has it typed.
     axis: u8,
     padding1: u8,
     padding2: u8,
@@ -546,6 +549,12 @@ pub const GamepadAxisEvent = extern struct {
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadAxisEvent;
+
+    /// The axis, or null for a value `gamepad.GamepadAxis` does not name
+    /// (an event the app pushed may hold one).
+    pub fn getAxis(self: *const GamepadAxisEvent) ?gamepad.GamepadAxis {
+        return std.enums.fromInt(gamepad.GamepadAxis, self.axis);
+    }
 };
 
 /// A gamepad button was pressed or released, as SDL's
@@ -557,8 +566,8 @@ pub const GamepadButtonEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: device.JoystickId,
-    /// The button, SDL's `SDL_GamepadButton`.
+    which: joystick.JoystickId,
+    /// The button, as SDL's `Uint8`; `getButton` has it typed.
     button: u8,
     /// Whether the button is down.
     down: bool,
@@ -567,6 +576,12 @@ pub const GamepadButtonEvent = extern struct {
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadButtonEvent;
+
+    /// The button, or null for a value `gamepad.GamepadButton` does not
+    /// name (an event the app pushed may hold one).
+    pub fn getButton(self: *const GamepadButtonEvent) ?gamepad.GamepadButton {
+        return std.enums.fromInt(gamepad.GamepadButton, self.button);
+    }
 };
 
 /// A gamepad was connected, disconnected, remapped or updated, as SDL's
@@ -579,7 +594,7 @@ pub const GamepadDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadDeviceEvent;
@@ -594,7 +609,7 @@ pub const GamepadTouchpadEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: device.JoystickId,
+    which: joystick.JoystickId,
     /// The touchpad's index.
     touchpad: i32,
     /// The finger's index.
@@ -618,9 +633,9 @@ pub const GamepadSensorEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: device.JoystickId,
-    /// The sensor, SDL's `SDL_SensorType`.
-    sensor: i32,
+    which: joystick.JoystickId,
+    /// The kind of sensor.
+    sensor: sensor.SensorType,
     /// The reading, up to three values.
     data: [3]f32,
     /// When the sensor took the reading, in nanoseconds on its own clock,
@@ -923,7 +938,7 @@ pub const SensorEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The sensor.
-    which: device.SensorId,
+    which: sensor.SensorId,
     /// The reading, up to six values, as the sensor's type says.
     data: [6]f32,
     /// When the sensor took the reading, in nanoseconds on its own clock,

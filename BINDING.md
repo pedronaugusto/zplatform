@@ -226,6 +226,9 @@ away under it (a joystick, a gamepad) that SDL fails for a gone device
 returns `error.Disconnected` in place of `SdlFailed`: its return type is
 the subsystem's `DeviceError`, and a private `result` helper asks SDL
 whether the device is still connected after the failure (design §4, §14).
+An audio device and a camera are not such devices: SDL keeps a removed one
+working as a stand-in until it is closed, so their calls keep `SdlFailed`
+and their doc comments say what a removed device does.
 
 **API mirrors.** A Zig enum, flag word or typed ID that stands for an SDL
 type says which, in declarations the ABI check reads:
@@ -235,6 +238,17 @@ type says which, in declarations the ABI check reads:
 | `pub const Raw = c.<file>.SDL_Type;` | its raw twin: an enum's tag type, a flag word's backing integer, an ID's integer |
 | `pub const raw_prefix = "SDL_X_";` | the prefix of SDL's constants for its values: field `foo_bar` is `SDL_X_FOO_BAR` |
 | `pub const raw_omitted = .{ "SDL_X_…" };` | constants with the prefix that have no field, each named in the doc comment with its reason |
+| `pub const raw_also = .{ T, … };` | further raw types it crosses SDL as, each the same integer as `Raw` |
+
+`raw_also` is for one number SDL spells two ways. A C type and SDL's
+fixed-width alias of it are distinct Zig types, so a mirror whose values
+cross SDL as both names the second here, read from the raw layer
+(`@FieldType` of the struct that holds it). `usb.VendorId` and
+`usb.ProductId` are SDL's `Uint16` in the joystick and gamepad calls and
+HIDAPI's `unsigned short` in `SDL_hidapi.h`, so one pair of types serves
+both, and `joystick` and `hid` re-export it. `sensor.SensorType` is
+SDL's `SDL_SensorType`, an `int`, and the `Sint32` a gamepad sensor event
+holds.
 
 An SDL alias, a second name for a value that already has one
 (`SDL_PIXELFORMAT_RGBA32`, which is `ABGR8888` or `RGBA8888` by byte
@@ -252,6 +266,11 @@ wrapper reports it as an error.
   lists it with its reason (`error.Recoverable`, a subset of
   `SDL_EventType`);
 - a size, alignment, tag type or backing integer that differs from `Raw`;
+- a `raw_also` type that is not an integer of `Raw`'s bits and signedness
+  on the target, or that is `Raw` itself. The check is compiled for each
+  target, so each pairing is proved for each; another test reads Zig's C
+  type sizes for every family target, the ones this host does not build
+  included (`unsigned short` is 16 bits and `int` 32 on each);
 - an enum field whose raw constant is missing, has another type or another
   value;
 - a flag that is not a single bit of its raw constant at the same position,
@@ -270,7 +289,8 @@ wrapper reports it as an error.
   struct mirror: it declares `Raw`, an extern struct of the raw layer, and
   has its size, alignment and fields, the same names in the same order at
   the same offsets, each field of the raw field's type or a mirror of it
-  (a typed ID, an enum, a flag word). `video.DisplayMode` mirrors
+  (a typed ID, an enum, a flag word), or one that lists the raw field's
+  type in `raw_also`. `video.DisplayMode` mirrors
   `SDL_DisplayMode` with its display typed as `DisplayId` and its format as
   `pixels.PixelFormat`; `message_box.Button` mirrors
   `SDL_MessageBoxButtonData` with typed flags. A struct mirror keeps C's

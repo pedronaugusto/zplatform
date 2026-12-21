@@ -1,12 +1,24 @@
 //! The death tests of the caller-buffer contracts: a buffer, rectangle or
 //! vertex attribute that does not hold what SDL would read or write, a
-//! negative joystick index SDL would read before its array with, and a
-//! HIDAPI reference the program does not hold, must
+//! negative joystick index SDL would read before its array with, a
+//! HIDAPI reference the program does not hold, a gamepad open across
+//! a mapping reload, and audio samples SDL would read past or at the wrong
+//! size, must
 //! stop the process, naming the contract, before SDL is called. These
 //! checks are `aegis.assert.invariant`, on in every build, so each must
 //! fire in Debug, ReleaseSafe and ReleaseFast alike. Each contract also has
 //! a case at its bound, which must run through, so a death is the
-//! contract's and not a crash nearby.
+//! contract's and not a crash nearby. One check is not an invariant:
+//! `audio.Stream.putSamples`'s sample type against the stream's format is
+//! checked in Debug and ReleaseSafe only, since a wrong type there makes
+//! wrong sound but reads nothing it should not; its case must stop the
+//! child in those modes and run through in ReleaseFast.
+//!
+//! One case pins the SDL behaviour a contract guards against, so that an
+//! upstream fix shows: `gamepad-reload-raw-reads-freed` reloads through the
+//! raw layer with a gamepad open, over a memory seam that fills each block
+//! SDL frees with a pattern and never reuses it, and stops when the open
+//! gamepad's name reads back as that pattern (UPSTREAM.md).
 //!
 //! Run with no argument, the program spawns itself once per case and passes
 //! only when each child ended as its case requires. Run with a case name, it
@@ -39,6 +51,12 @@ const negative_index = "a negative index; SDL would read before its array";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
 const partial_sample = "the values are no whole number of samples";
 const no_hid_reference = "call hid.init first";
+const gamepad_open = "zplatform.gamepad.reloadMappings: a gamepad is open";
+const freed_name = "SDL read the open gamepad's name from a block it freed";
+const short_mix = "zplatform.audio: mix was given a destination shorter than its source";
+const short_channel = "zplatform.audio: putPlanarSamples was given a channel holding fewer than `samples` samples";
+const planar_type = "zplatform.audio: putPlanarSamples was given samples of another type than the stream's input format";
+const sample_type = "zplatform.audio: putSamples was given i16 samples for a stream whose input format is SDL_AUDIO_F32";
 
 const cases = [_]Case{
     .{ .name = "create-from-short", .message = short_image },
@@ -74,6 +92,17 @@ const cases = [_]Case{
     .{ .name = "hid-enumerate-without-init", .message = no_hid_reference },
     .{ .name = "hid-open-without-init", .message = no_hid_reference },
     .{ .name = "hid-enumerate-after-init", .message = null },
+    .{ .name = "gamepad-reload-open", .message = gamepad_open },
+    .{ .name = "gamepad-reload-open-twice-closed-once", .message = gamepad_open },
+    .{ .name = "gamepad-reload-closed", .message = null },
+    .{ .name = "gamepad-reload-raw-reads-freed", .message = freed_name },
+    .{ .name = "audio-mix-short-destination", .message = short_mix },
+    .{ .name = "audio-mix-exact", .message = null },
+    .{ .name = "audio-planar-short-channel", .message = short_channel },
+    .{ .name = "audio-planar-other-type", .message = planar_type },
+    .{ .name = "audio-planar-exact", .message = null },
+    .{ .name = "audio-samples-other-type", .message = if (builtin.optimize.runtimeSafety()) sample_type else null },
+    .{ .name = "audio-samples-same-type", .message = null },
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -236,6 +265,61 @@ const Cases = struct {
         try geometryRaw(&triangle, &.{ white, white, white }, true, true);
     }
 
+    pub fn @"gamepad-reload-open"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        defer pad.close();
+        try zplatform.gamepad.reloadMappings();
+    }
+
+    pub fn @"gamepad-reload-open-twice-closed-once"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        defer pad.close();
+        const id = try pad.getId();
+        (try zplatform.gamepad.open(id)).close();
+        try zplatform.gamepad.reloadMappings();
+    }
+
+    /// Every open closed, the reload runs, and the gamepad opened again
+    /// reads its name from memory SDL holds.
+    pub fn @"gamepad-reload-closed"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        const id = try pad.getId();
+        if (!std.mem.eql(u8, "zplatform mapped pad", pad.getName().?)) return error.WrongName;
+        pad.close();
+        try zplatform.gamepad.reloadMappings();
+        // The app's mapping is gone; the virtual joystick's own takes its
+        // place, named as the joystick.
+        const again = try zplatform.gamepad.open(id);
+        defer again.close();
+        if (!std.mem.eql(u8, pad_name, again.getName().?)) return error.WrongName;
+        const mapping = again.getMapping().?;
+        defer mapping.deinit();
+        if (std.mem.find(u8, mapping.items, pad_name) == null) return error.WrongMapping;
+    }
+
+    /// SDL's own reload with a gamepad open: the gamepad keeps pointers
+    /// into the mapping SDL freed, and its name reads back as the poison
+    /// the seam wrote over the freed block.
+    pub fn @"gamepad-reload-raw-reads-freed"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        defer pad.close();
+        if (!zplatform.c.gamepad.SDL_ReloadGamepadMappings()) return error.SdlFailed;
+        // The gamepad's bindings are its own copy: its reads stay sound.
+        _ = pad.getAxis(.leftx);
+        _ = pad.getButton(.south);
+        // SDL_GetGamepadName compares and copies `gamepad->name`, which
+        // pointed into the freed mapping (SDL_gamepad.c:2003, :3993).
+        const name = std.mem.span(zplatform.c.gamepad.SDL_GetGamepadName(pad.toRaw()) orelse return error.NoName);
+        if (name.len > 0 and std.mem.allEqual(u8, name, freed_byte)) {
+            std.debug.print("{s}: {d} bytes of the seam's 0x{x} pattern\n", .{ freed_name, name.len, freed_byte });
+            std.process.exit(1);
+        }
+    }
+
     pub fn @"joystick-axis-negative"() !void {
         try readJoystick(-1, 0);
     }
@@ -288,7 +372,59 @@ const Cases = struct {
         zplatform.hid.enumerate(.any, .any).deinit();
         try zplatform.hid.exit();
     }
+
+    pub fn @"audio-mix-short-destination"() !void {
+        try mix(3);
+    }
+
+    pub fn @"audio-mix-exact"() !void {
+        try mix(4);
+    }
+
+    pub fn @"audio-planar-short-channel"() !void {
+        try planar(i16, 3);
+    }
+
+    pub fn @"audio-planar-other-type"() !void {
+        try planar(f32, 4);
+    }
+
+    pub fn @"audio-planar-exact"() !void {
+        try planar(i16, 4);
+    }
+
+    pub fn @"audio-samples-other-type"() !void {
+        const stream = try zplatform.audio.createStream(float_stereo, float_stereo);
+        defer stream.destroy();
+        try stream.putSamples(i16, &.{ 1, 2, 3, 4 });
+    }
+
+    pub fn @"audio-samples-same-type"() !void {
+        const stream = try zplatform.audio.createStream(float_stereo, float_stereo);
+        defer stream.destroy();
+        try stream.putSamples(f32, &.{ 0.25, 0.5 });
+    }
 };
+
+const float_stereo: zplatform.audio.AudioSpec = .{ .format = .f32, .channels = 2, .freq = 48000 };
+
+/// Mixes 4 bytes of signed 16-bit samples into a destination of `len`.
+fn mix(comptime len: usize) !void {
+    const src: [4]u8 = .{ 1, 0, 2, 0 };
+    var dst: [len]u8 = @splat(0);
+    try zplatform.audio.mix(&dst, &src, .s16le, 1);
+}
+
+/// Puts 4 samples on each channel of a 16-bit stereo stream from buffers
+/// of `T` of `len` samples, the second channel's short when `len` is.
+fn planar(comptime T: type, comptime len: usize) !void {
+    const spec: zplatform.audio.AudioSpec = .{ .format = .s16, .channels = 2, .freq = 8000 };
+    const stream = try zplatform.audio.createStream(spec, spec);
+    defer stream.destroy();
+    const left: [4]T = @splat(1);
+    const right: [len]T = @splat(2);
+    try stream.putPlanarSamples(T, &.{ &left, &right }, 4);
+}
 
 /// Asks a HID device for its manufacturer's name into a buffer of `len`
 /// units. The device was never opened, so SDL refuses it once the wrapper
@@ -309,6 +445,55 @@ fn customSamples(channels: u8, comptime len: usize) !void {
     var values: [len]u16 = @splat(0);
     try custom.setData(channels, &values);
 }
+
+/// The name of the virtual gamepad `openMappedGamepad` attaches.
+const pad_name = "zplatform death pad";
+
+/// Starts gamepads, attaches a virtual gamepad, gives its GUID a mapping of
+/// the app's own (named "zplatform mapped pad"), and opens it.
+fn openMappedGamepad() !*zplatform.gamepad.Gamepad {
+    try zplatform.init.init(.{ .gamepad = true });
+    const virtual = try zplatform.joystick.attachVirtual(.{ .type = .gamepad, .naxes = 6, .nbuttons = 15, .name = pad_name }, null);
+    var text: [128]u8 = undefined;
+    const guid = std.fmt.bytesToHex(virtual.id.getGuid().data, .lower);
+    const mapping = try std.mem.printSentinel(&text, "{s},zplatform mapped pad,a:b0,b:b1,leftx:a0,lefty:a1", .{&guid}, 0);
+    _ = try zplatform.gamepad.addMapping(mapping);
+    return zplatform.gamepad.open(virtual.id);
+}
+
+/// The byte the poisoning seam writes over a block SDL frees.
+const freed_byte = 0xdd;
+
+/// An allocator for the memory seam that never reuses a block SDL frees:
+/// it fills the block with `freed_byte`, ending in one 0 so that a C string
+/// read from it ends inside it, and keeps it. A read through a pointer SDL
+/// kept past its `SDL_free` then reads the pattern, in every build mode.
+const poisoning: std.mem.Allocator = .{ .ptr = undefined, .vtable = &.{
+    .alloc = Poisoning.alloc,
+    .resize = Poisoning.resize,
+    .remap = Poisoning.remap,
+    .free = Poisoning.free,
+} };
+
+const Poisoning = struct {
+    fn alloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
+        return std.heap.smp_allocator.rawAlloc(len, alignment, ra);
+    }
+
+    /// Never in place: a block that moves is freed, and poisoned.
+    fn resize(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) bool {
+        return false;
+    }
+
+    fn remap(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) ?[*]u8 {
+        return null;
+    }
+
+    fn free(_: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+        @memset(memory, freed_byte);
+        memory[memory.len - 1] = 0;
+    }
+};
 
 /// Reads axis `axis` and button `button` of an open virtual joystick with
 /// one of each.

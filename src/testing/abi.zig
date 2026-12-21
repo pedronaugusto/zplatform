@@ -733,6 +733,8 @@ const Mirrors = struct {
     struct_mirrors: usize = 0,
     union_mirrors: usize = 0,
     unpaired: usize = 0,
+    /// Raw types paired through `raw_also`.
+    also: usize = 0,
 };
 
 fn upper(comptime text: []const u8) []const u8 {
@@ -804,6 +806,7 @@ fn checkEnumMirror(comptime what: []const u8, comptime T: type, comptime tally: 
     const info = @typeInfo(T).@"enum";
     if (info.tag_type != T.Raw) fail(what ++ "'s tag type is " ++ @typeName(info.tag_type) ++ ", not its `Raw`, " ++ @typeName(T.Raw));
     sameSizeAlign(what, T, T.Raw);
+    checkRawAlso(what, T, tally);
     if (info.field_names.len == 0) {
         if (info.mode != .nonexhaustive) fail(what ++ " has no values, so it is a typed ID, which is non-exhaustive");
         if (@hasDecl(T, "raw_prefix")) fail(what ++ " is a typed ID, whose values SDL does not name: drop `raw_prefix`");
@@ -825,6 +828,7 @@ fn checkFlags(comptime what: []const u8, comptime T: type, comptime tally: *Mirr
     const info = @typeInfo(T).@"struct";
     if (info.backing_integer.? != T.Raw) fail(what ++ "'s backing integer is not its `Raw`, " ++ @typeName(T.Raw));
     sameSizeAlign(what, T, T.Raw);
+    checkRawAlso(what, T, tally);
     var flags: []const []const u8 = &.{};
     for (info.field_names, info.field_types) |field, Field| {
         if (Field == bool) {
@@ -857,6 +861,49 @@ fn isFlagWord(comptime T: type) bool {
         .@"struct" => |info| info.layout == .@"packed" and @hasDecl(T, "Raw"),
         else => false,
     };
+}
+
+/// The further raw types a mirror lists in `raw_also`: each is an integer
+/// that is `T.Raw` bit for bit on this target (the same size, alignment and
+/// signedness), and none is `Raw` itself. A C type and SDL's fixed-width
+/// alias of it are distinct Zig types (`c_ushort` and `u16`, `c_int` and
+/// `i32`), so a mirror that crosses SDL as both names the second here, and
+/// the check, compiled for each target, proves the two are one integer
+/// there (`usb.VendorId`: SDL's `Uint16` and HIDAPI's `unsigned short`).
+fn checkRawAlso(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
+    if (!@hasDecl(T, "raw_also")) return;
+    if (T.raw_also.len == 0) fail(what ++ ".raw_also is empty; drop it");
+    for (T.raw_also) |Also| {
+        if (@TypeOf(Also) != type) fail(what ++ ".raw_also holds a value, not a type");
+        if (Also == T.Raw) fail(what ++ ".raw_also repeats its `Raw`, " ++ @typeName(T.Raw));
+        sameInteger(what ++ ".raw_also " ++ @typeName(Also), Also, T.Raw);
+        tally.also += 1;
+    }
+}
+
+/// `A` and `B` are integers of the same bits and signedness, and so of the
+/// same size and alignment.
+fn sameInteger(comptime what: []const u8, comptime A: type, comptime B: type) void {
+    const a = switch (@typeInfo(A)) {
+        .int => |info| info,
+        else => fail(what ++ " is no integer"),
+    };
+    const b = switch (@typeInfo(B)) {
+        .int => |info| info,
+        else => fail(what ++ ": its `Raw`, " ++ @typeName(B) ++ ", is no integer"),
+    };
+    if (a.bits != b.bits) fail(what ++ " is " ++ num(a.bits) ++ " bits on this target, its `Raw`, " ++ @typeName(B) ++ ", " ++ num(b.bits));
+    if (a.signedness != b.signedness) fail(what ++ " and its `Raw`, " ++ @typeName(B) ++ ", differ in signedness on this target");
+    sameSizeAlign(what, A, B);
+}
+
+/// Whether the mirror `T` lists `Raw` in `raw_also`.
+fn isRawAlso(comptime T: type, comptime Raw: type) bool {
+    if (!@hasDecl(T, "raw_also")) return false;
+    for (T.raw_also) |Also| {
+        if (Also == Raw) return true;
+    }
+    return false;
 }
 
 fn checkScalar(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {
@@ -918,7 +965,8 @@ fn checkStructMirror(comptime what: []const u8, comptime T: type, comptime tally
 /// that stands for it bit for bit:
 ///
 /// - a mirror whose `Raw` it is (a typed ID, an enum, a flag word, a
-///   struct mirror);
+///   struct mirror), or that lists it in `raw_also` (`sensor.SensorType`
+///   for a gamepad sensor event's `Sint32`);
 /// - an aegis scalar listed in `scalar_twins` with that raw type (an event's
 ///   `timestamp`, `timer.Ticks`, for SDL's `Uint64`);
 /// - `*H` or `?*H` for SDL's `T *`, where `H` is the API's handle for the
@@ -929,8 +977,8 @@ fn checkStructMirror(comptime what: []const u8, comptime T: type, comptime tally
 fn checkMirrorField(comptime field: []const u8, comptime Ours: type, comptime Theirs: type) void {
     if (Ours == Theirs) return;
     const mirrored = switch (@typeInfo(Ours)) {
-        .@"enum" => if (@hasDecl(Ours, "aegis_scalar")) scalarTwin(Ours, Theirs) else @hasDecl(Ours, "Raw") and Ours.Raw == Theirs,
-        .@"struct" => @hasDecl(Ours, "Raw") and Ours.Raw == Theirs,
+        .@"enum" => if (@hasDecl(Ours, "aegis_scalar")) scalarTwin(Ours, Theirs) else @hasDecl(Ours, "Raw") and (Ours.Raw == Theirs or isRawAlso(Ours, Theirs)),
+        .@"struct" => @hasDecl(Ours, "Raw") and (Ours.Raw == Theirs or isRawAlso(Ours, Theirs)),
         .pointer, .optional => handleOf(Ours, Theirs),
         else => false,
     };
@@ -1514,6 +1562,37 @@ test "abi: every API type that stands for an SDL type matches its raw twin" {
         break :blk checkMirrors();
     };
     // The walk reached the API: each kind it checks is there.
-    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0 and tally.struct_mirrors > 0 and tally.union_mirrors > 0);
+    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0 and tally.struct_mirrors > 0 and tally.union_mirrors > 0 and tally.also > 0);
     try std.testing.expectEqual(@as(usize, unpaired.len), tally.unpaired);
+}
+
+/// The family's targets (build.zig's `family_targets`, docs/design.md §2),
+/// as triples.
+const family_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.Target.Abi }{
+    .{ .x86_64, .linux, .gnu },
+    .{ .aarch64, .linux, .gnu },
+    .{ .aarch64, .macos, .none },
+    .{ .x86_64, .macos, .none },
+    .{ .x86_64, .windows, .gnu },
+    .{ .aarch64, .windows, .gnu },
+    .{ .x86_64, .windows, .msvc },
+};
+
+test "abi: the C integers a raw_also pairs are their fixed-width twins on every family target" {
+    // The mirror check proves each `raw_also` pairing on the target it is
+    // compiled for, and the check is compiled only for the targets this
+    // host builds (no msvc but on Windows). Zig's own C type sizes, read
+    // here for every family target, cover the rest: `unsigned short` is
+    // 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
+    // (`sensor.SensorType`) on each.
+    comptime {
+        for (family_targets) |triple| {
+            const arch, const tag, const abi = triple;
+            const os: std.Target.Os = .{ .tag = tag, .version_range = .{ .none = {} } };
+            const target: std.Target = .{ .cpu = .baseline(arch, os), .os = os, .abi = abi, .ofmt = .elf, .dynamic_linker = .none };
+            const name = @tagName(arch) ++ "-" ++ @tagName(tag) ++ "-" ++ @tagName(abi);
+            if (target.cTypeBitSize(.ushort) != 16) fail("unsigned short is not 16 bits on " ++ name);
+            if (target.cTypeBitSize(.int) != 32) fail("int is not 32 bits on " ++ name);
+        }
+    }
 }

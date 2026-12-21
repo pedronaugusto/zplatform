@@ -45,8 +45,8 @@ try headless.setUp();
 
 or `try headless.requireSeam();` for a test that counts allocations, as its
 first statement. The first call installs the memory seam over a thread-safe
-allocator and sets SDL's `offscreen` video and `dummy` audio drivers as
-override hints, above the environment; later calls return at once. A test
+allocator and sets SDL's `offscreen` video, `dummy` audio and `dummy`
+camera drivers as override hints, above the environment; later calls return at once. A test
 that quits SDL or resets its hints calls `headless.applyHints` before it
 returns. `zig build check-test-setup` (`ci/test_setup.zig`, one of
 preflight's extra checks) reads every test's first statement and refuses
@@ -66,14 +66,31 @@ the child ended: stopped with the check's message, or exited cleanly.
 - The thread checks must stop a main-thread call made off the main thread,
   and a bound object used off its thread, in Debug and ReleaseSafe, and let
   both run in ReleaseFast, where they are compiled out. The joystick lock
-  released off its thread is a case only where the check is on: without
-  it, SDL's own assertion fires and its prompt waits on the main thread,
-  which is joining the caller, so the child never ends.
+  and an audio stream's lock released off their thread are cases only
+  where the check is on: without it, SDL's own assertion fires and its
+  prompt waits on the main thread, which is joining the caller, so the
+  child never ends.
 - The caller-buffer contracts are aegis invariants, on in every build, so
   each must stop its short-buffer case in all three modes, and its case at
   the bound must run through. HIDAPI's reference rules (an `exit` with no
   `init` of the program's own, an `enumerate` or `open` before any `init`)
-  and a custom haptic effect's samples are cases of the same program.
+  and a custom haptic effect's samples are cases of the same program, and
+  so is `gamepad.reloadMappings` with a gamepad open (once open, and once
+  opened twice and closed once), beside a reload with every gamepad closed
+  that must run through. So are the audio contracts: `audio.mix` with a
+  destination shorter than its source, and `Stream.putPlanarSamples` with
+  a channel short of `samples` or samples of another type than the
+  stream's input, each beside a case at the bound. `Stream.putSamples`
+  with samples of another type is the one check that is not an
+  invariant: its case must stop the child in Debug and ReleaseSafe and
+  run through in ReleaseFast.
+- One case pins the SDL behaviour a contract guards against, so that an
+  upstream fix shows: `gamepad-reload-raw-reads-freed` installs a memory
+  seam whose allocator fills each block SDL frees with `0xdd` (ending in
+  one 0) and never reuses it, reloads through the raw layer with a gamepad
+  open, and stops when the gamepad's name reads back as the pattern. The
+  same seam, in the closed-reload case, shows the sanctioned path reads no
+  freed memory.
 
 ## D3D12 on WARP
 
@@ -114,8 +131,15 @@ arguments.
 There are no fuzz targets yet: SDL's parsers (BMP, PNG, WAV, gamepad
 mappings) get theirs with the API that takes their input. The memory seam
 counts SDL's allocations but does not fail them, so SDL's handling of an
-allocation failure is not exercised yet. The camera has no test on CI,
-since SDL has no virtual camera. Joysticks and gamepads are tested through
+allocation failure is not exercised yet. An open camera has no test:
+SDL has no virtual camera, and its dummy camera driver lists none and opens
+none, so the camera tests cover the mirrors, the drivers and each call's
+refusal with no camera; opening one, its permission, its format and its
+frames need hardware. Audio runs on SDL's `dummy` driver (playback that
+discards, recording that gives silence) and its `disk` driver (playback
+written to a file and read back, recording read from one); a device
+removed while open, and a device's format changing, have no headless
+trigger and are not tested. Joysticks and gamepads are tested through
 SDL's virtual driver alone: the IOKit, GameController and HIDAPI drivers,
 rumble on a real device, Apple's symbol names and Steam handles need
 hardware. Haptics, sensors and HIDAPI have no virtual driver: headless,

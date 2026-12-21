@@ -87,7 +87,8 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     // The caller-buffer contracts' death tests: a short buffer, a
     // rectangle outside its surface or texture, a vertex attribute short of
-    // the vertices drawn (src/testing/buffer_death.zig). Those checks are
+    // the vertices drawn, a gamepad open across a mapping reload
+    // (src/testing/buffer_death.zig). Those checks are
     // aegis invariants, on in every build, so each case must stop its child
     // in all three modes, each over zplatform built in that mode.
     for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| {

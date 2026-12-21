@@ -42,7 +42,8 @@ test "init fails with SDL's message for a subsystem this build cannot start" {
     // The camera driver is chosen by name; one that does not exist fails.
     const hint = c.hints.SDL_HINT_CAMERA_DRIVER;
     if (!c.hints.SDL_SetHintWithPriority(hint, "zplatform-no-such-driver", c.hints.SDL_HINT_OVERRIDE)) return error.SdlFailed;
-    defer _ = c.hints.SDL_ResetHint(hint);
+    // Restores the headless camera driver, which setUp selected.
+    defer headless.applyHints() catch {};
     try expectError(error.SdlFailed, init.init(.{ .camera = true }));
     try expect(err.lastError().len > 0);
     try expectError(error.SdlFailed, init.initSubSystem(.{ .camera = true }));

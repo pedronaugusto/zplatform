@@ -58,7 +58,11 @@ main. On macOS it must be the process's first thread, which AppKit requires.
   (`render.GpuRenderState`), and the joystick lock another: `joystick.lock`
   returns a `joystick.Lock` that holds the locking thread, since SDL has
   `SDL_UnlockJoysticks` called on the thread that called
-  `SDL_LockJoysticks`, and `Lock.unlock` checks it. An open haptic device
+  `SDL_LockJoysticks`, and `Lock.unlock` checks it. An audio stream's lock
+  is the same: `audio.Stream.lock` returns an `audio.StreamLock` whose
+  `unlock` checks the locking thread, the one `.conditional` rule of
+  `SDL_audio.h`. The stream itself is any-thread, each call under its
+  lock. An open haptic device
   (`haptic.Haptic`) and an open HID device (`hid.Device`) are two more:
   SDL keeps no lock on either, so each holds the opening thread, and
   `Device.takeOver` hands a HID device to the calling thread for a
@@ -68,8 +72,9 @@ main. On macOS it must be the process's first thread, which AppKit requires.
   serve.
 - **Death tests prove the checks fire.** `src/testing/thread_death.zig`
   runs a main-thread call on another thread and a bound object off its
-  thread (an owner, a HID device, a haptic device, and a HID device a
-  thread took over, which must run), each in a child process, in Debug, ReleaseSafe and ReleaseFast:
+  thread (an owner, a HID device, a haptic device, the joystick lock and
+  an audio stream's lock, and a HID device a thread took over and a lock
+  released on its own thread, which must run), each in a child process, in Debug, ReleaseSafe and ReleaseFast:
   the child must stop with the check's message in the first two and run
   through in the third.
 
@@ -93,5 +98,9 @@ that needs it does:
 
 A callback says in its doc comment which thread it runs on: an event filter
 or watch on the thread that pushes the event, under SDL's lock on its watch
-list; a timer on `SDLTimer`; an audio stream's callback on its device's
-thread, with the stream locked.
+list; a timer on `SDLTimer`; an audio stream's get or put callback on the
+thread that takes or puts its data, which for a bound stream is its
+device's thread, with the stream's and the device's locks held; a
+device's postmix callback on its thread, with the device's lock held; a
+no-copy put's release on the thread that drains, clears or destroys the
+stream. Nothing of the app's runs on a camera's thread.

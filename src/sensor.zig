@@ -102,6 +102,9 @@ pub const SensorType = enum(c.sensor.SDL_SensorType) {
 
     /// SDL's type, which this one mirrors value for value.
     pub const Raw = c.sensor.SDL_SensorType;
+    /// The `Sint32` a gamepad's sensor event holds the kind in, the same
+    /// integer as `Raw` on every target (the ABI check proves it).
+    pub const raw_also = .{@FieldType(c.events.SDL_GamepadSensorEvent, "sensor")};
     /// The prefix of the SDL constants that name the values.
     pub const raw_prefix = "SDL_SENSOR_";
     /// SDL's constants with the prefix and no field here: the failure

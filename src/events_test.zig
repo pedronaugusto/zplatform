@@ -510,6 +510,37 @@ test "text input, drops, the clipboard and mouse buttons read through their acce
     _ = &common;
 }
 
+test "joystick and gamepad events hold the API's hat, power state, sensor kind, axis and button" {
+    try headless.setUp();
+    var hat = eventOf(.joystick_hat_motion);
+    hat.jhat.value = .left_down;
+    try expectEqual(c.joystick.SDL_HAT_LEFTDOWN, hat.toRaw().jhat.value);
+
+    var battery = eventOf(.joystick_battery_updated);
+    battery.jbattery.state = .charging;
+    try expectEqual(c.power.SDL_POWERSTATE_CHARGING, battery.toRaw().jbattery.state);
+    // A state SDL does not name (its failure value, from an app's own
+    // event) reads as itself: the enum is open.
+    battery.jbattery.state = @fromBackingInt(c.power.SDL_POWERSTATE_ERROR);
+    try expectEqual(c.power.SDL_POWERSTATE_ERROR, battery.toRaw().jbattery.state);
+
+    var reading = eventOf(.gamepad_sensor_update);
+    reading.gsensor.sensor = .gyro;
+    try expectEqual(@as(i32, c.sensor.SDL_SENSOR_GYRO), reading.toRaw().gsensor.sensor);
+
+    var axis = eventOf(.gamepad_axis_motion);
+    axis.gaxis.axis = c.gamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+    try expectEqual(@as(?@import("gamepad.zig").GamepadAxis, .right_trigger), axis.kind().gamepad_axis_motion.getAxis());
+    axis.gaxis.axis = 200;
+    try expectEqual(null, axis.gaxis.getAxis());
+
+    var button = eventOf(.gamepad_button_down);
+    button.gbutton.button = c.gamepad.SDL_GAMEPAD_BUTTON_START;
+    try expectEqual(@as(?@import("gamepad.zig").GamepadButton, .start), button.kind().gamepad_button_down.getButton());
+    button.gbutton.button = 200;
+    try expectEqual(null, button.gbutton.getButton());
+}
+
 test "a range covers its ends, and only a type names one" {
     try headless.setUp();
     try expect(events.Range.all.contains(.quit));

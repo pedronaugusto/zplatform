@@ -17,7 +17,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   return `error.Disconnected`. USB vendor and product IDs are typed
   (`joystick.VendorId`, `joystick.ProductId`). A frame's update and its reads of axes,
   buttons and hats allocate nothing, as tests pin. A negative joystick
-  index stops the program in every build.
+  index stops the program in every build, and so does
+  `gamepad.reloadMappings` with a gamepad open: SDL would free the
+  mapping the open gamepad reads its name and mapping from (UPSTREAM.md).
 - Haptics, over `SDL_haptic.h`: `zplatform.haptic` (`HapticId`, `Haptic`,
   bound to the thread that opened it; `Features` and `EffectTypes` as
   flag words; each effect kind as a typed literal of `Effect`; gain,
@@ -33,14 +35,51 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   HIDAPI's `wchar_t` strings). `exit` without an `init` of the program's
   own, and enumerating or opening before any `init`, stop the program in
   every build.
+- Audio, over `SDL_audio.h`: `zplatform.audio` (`AudioDeviceId` with the
+  default devices and the per-device queries, `Device` opened from one,
+  with pause, `unpause`, gain, binding and a postmix callback; `*Stream`
+  with its formats, frequency ratio, gain, channel maps, data put and got
+  as bytes or typed samples, planar puts, no-copy puts with a release
+  callback, its lock, and get and put callbacks run on SDL's audio thread;
+  `openDeviceStream`; `AudioFormat` and `AudioSpec` mirrors; WAV loading,
+  mixing and conversion into `Owned` buffers). Feeding a stream each frame
+  allocates nothing once warmed up, bound to a device or not, as tests
+  pin; the puts that allocate are in docs/frame.md. Typed samples of
+  another type than the stream's format stop the program in safe builds
+  (in every build for a planar put, and for a mix whose destination is
+  short of its source).
+- Cameras, over `SDL_camera.h`: `zplatform.camera` (`CameraId`, its
+  supported formats as one `Owned` list, `*Camera` with its permission
+  state and format, `acquireFrame` returning a `Frame` released with
+  `release`, `CameraSpec`, `Position` and `PermissionState` mirrors).
+- `ownership.nullablePointers` and `ownership.writableCounted`.
 
 ### Changed
 
 - `events.JoystickId` is `joystick.JoystickId`, which `events` re-exports.
 - `events.SensorId` is `sensor.SensorId`, which `events` re-exports.
+- `events.AudioDeviceId` is `audio.AudioDeviceId`, and `events.CameraId`
+  `camera.CameraId`, which `events` re-exports; the audio and camera
+  device events' `which` hold them.
+- The test setup selects SDL's `dummy` camera driver beside `offscreen`
+  video and `dummy` audio.
 - The ABI check accepts a flag word nested at bit 0 of another
   (`haptic.Features.effects`).
 - `ownership.bytes` takes a `*const anyopaque`.
+- One pair of USB ID types, `usb.VendorId` and `usb.ProductId` over SDL's
+  `Uint16`, which `joystick` and `hid` both re-export; `hid`'s own pair
+  over `c_ushort` is gone. A mirror may name further raw types it crosses
+  SDL as in `raw_also`, and the ABI check proves each is its `Raw` bit for
+  bit on every target it compiles for (`unsigned short` and `Uint16`;
+  `int` and `Sint32` for `sensor.SensorType`).
+- The joystick and gamepad events hold the API's types: a hat event's
+  `value` is a `joystick.Hat`, a battery event's `state` a
+  `joystick.PowerState`, a gamepad sensor event's `sensor` a
+  `sensor.SensorType`; a gamepad axis or button event reads its `Uint8` as
+  a `gamepad.GamepadAxis` or `GamepadButton` through `getAxis` and
+  `getButton`.
+- `joystick.PowerState` is open (non-exhaustive), since a battery event
+  may hold a state SDL does not name.
 
 ## [0.1.0] - 2026-12-20
 

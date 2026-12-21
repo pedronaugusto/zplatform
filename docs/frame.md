@@ -137,6 +137,66 @@ time (`CopyHIDDeviceInfo`, `src/hidapi/SDL_hidapi.c:1103`, called at
 SDL allocates, freed by `DeviceList.deinit`. HIDAPI reads need a device
 attached, so no HIDAPI path is measured here.
 
+## Audio and camera
+
+### Locks
+
+Each audio stream has its own mutex. `Stream.putData`, `getAvailable`,
+`getQueued` and `getData` take it once each (`src/audio/SDL_audiocvt.c`),
+and the stream's put or get callback runs under it. `putSamples` and
+`getSamples` take it once more in Debug and ReleaseSafe, to read the
+stream's format for their type check; ReleaseFast compiles that out.
+A device's thread takes its physical device's lock, then each bound
+stream's, once per buffer it mixes; `Stream.lock` holds the stream's
+across a frame's calls, and the device's thread waits for it. A camera's
+`acquireFrame` and `Frame.release` take the camera's lock once each
+(`src/camera/SDL_camera.c:1274-1362`).
+
+### Allocations
+
+Feeding a stream each frame allocates nothing once SDL's queue has
+warmed up, measured through the counting allocator:
+
+- `audio_test.zig` pins a frame of put, available, queued and get on an
+  unbound stream at zero allocations, for a stream that passes its data
+  as it is and for one that converts the rate, the channels and the
+  sample format (its work and history buffers only grow, so they stop
+  after the first frames);
+- and a frame of put, available and queued on a stream bound to the dummy
+  playback device, with SDL's audio thread draining it at the same time,
+  also at zero: the count is process-wide, so the device thread's
+  mixing is included.
+
+What does allocate:
+
+- SDL queues what is put in 8 KiB chunks and keeps four freed chunks for
+  reuse (`SDL_CreateAudioQueue`, `src/audio/SDL_audioqueue.c:160-161`). A
+  frame whose put needs more chunks than the queue has spare allocates
+  the rest, and the queue frees what it cannot keep once it is drained.
+  The steady state, then: a put of up to 32 KiB per frame, drained
+  between frames, recycles chunks and allocates nothing; more allocates
+  about one block per 8 KiB past that, every frame. `audio_test.zig` pins
+  0 allocations for a 32 KiB put, 1 for 40 KiB and 4 for 64 KiB less one
+  frame.
+- A put of 64 KiB or more is copied whole into a block of its own,
+  allocated on every call (`SDL_PutAudioStreamData`,
+  `src/audio/SDL_audiocvt.c:878-885`), outside the stream's lock; the test
+  pins it at 1 allocation.
+- `Stream.putPlanarSamples` interleaves on SDL's stack up to 1,024 bytes
+  and allocates a block above that, on every call.
+- A stream's properties group (`Stream.getProperties`), on the first call;
+  `Stream.unbind` reads it, so the first unbind of a stream makes it.
+- `AudioDeviceId.getName`, SDL's per-thread copy on a thread's first read.
+- Each frame a camera captures: SDL's camera thread sets the frame's
+  rotation property (`src/camera/SDL_camera.c:932`), which allocates the
+  property and a copy of its name on every set (`SDL_SetFloatProperty`,
+  `src/SDL_properties.c:454`, and `SDL_PrivateSetProperty`, `:343`), and
+  a frame that needs converting or scaling is copied on that thread. None
+  of it runs on the caller's thread: `Camera.acquireFrame` and
+  `Frame.release` move a surface between SDL's lists and allocate
+  nothing. That is read from SDL's source, not measured: SDL has no
+  virtual camera, so no frame can be acquired headless.
+
 ## The dynamic API's jump
 
 SDL is built with its dynamic API on (design section 2). Each public
