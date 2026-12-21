@@ -54,15 +54,22 @@ main. On macOS it must be the process's first thread, which AppKit requires.
 - **Thread-bound objects carry their thread.** An object SDL binds to the
   thread that created it holds a `thread_class.Owner`, the creating
   thread's ID in safe builds and nothing in ReleaseFast and ReleaseSmall, and
-  checks it on every call. The 2D renderer's GPU render state is the one so
-  far (`render.GpuRenderState`); the GPU command buffer follows with the GPU
-  API.
+  checks it on every call. The 2D renderer's GPU render state is one
+  (`render.GpuRenderState`), and the joystick lock another: `joystick.lock`
+  returns a `joystick.Lock` that holds the locking thread, since SDL has
+  `SDL_UnlockJoysticks` called on the thread that called
+  `SDL_LockJoysticks`, and `Lock.unlock` checks it. An open haptic device
+  (`haptic.Haptic`) and an open HID device (`hid.Device`) are two more:
+  SDL keeps no lock on either, so each holds the opening thread, and
+  `Device.takeOver` hands a HID device to the calling thread for a
+  blocking read. The GPU command buffer follows with the GPU API.
 - **The rest is stated.** A `.conditional` or `.unsafe` rule that no type
   can carry is in the wrapper's doc comment, in SDL's words where they
   serve.
 - **Death tests prove the checks fire.** `src/testing/thread_death.zig`
   runs a main-thread call on another thread and a bound object off its
-  thread, each in a child process, in Debug, ReleaseSafe and ReleaseFast:
+  thread (an owner, a HID device, a haptic device, and a HID device a
+  thread took over, which must run), each in a child process, in Debug, ReleaseSafe and ReleaseFast:
   the child must stop with the check's message in the first two and run
   through in the third.
 

@@ -833,8 +833,15 @@ fn checkFlags(comptime what: []const u8, comptime T: type, comptime tally: *Mirr
             if (@popCount(bit) != 1) fail(what ++ "." ++ field ++ ": " ++ name ++ " is not a single bit");
             if (@bitOffsetOf(T, field) != @ctz(bit)) fail(what ++ "." ++ field ++ " is bit " ++ num(@bitOffsetOf(T, field)) ++ ", but " ++ name ++ " is bit " ++ num(@ctz(bit)));
             flags = flags ++ .{field};
+        } else if (isFlagWord(Field)) {
+            // A narrower flag word nested in this one (a haptic device's
+            // effect kinds in its features): its constants are of its own
+            // `Raw`, the same bits in the low part of this word, so it sits
+            // at bit 0, and it is checked as a flag word of its own.
+            if (@bitOffsetOf(T, field) != 0) fail(what ++ "." ++ field ++ " is a flag word nested at bit " ++ num(@bitOffsetOf(T, field)) ++ "; its constants' bits are this word's only at bit 0");
+            checkFlags(what ++ "." ++ field, Field, tally);
         } else if (!std.mem.startsWith(u8, field, "reserved_")) {
-            fail(what ++ "." ++ field ++ " is no flag: a flag is a bool, and padding is named reserved_<first bit>_<last bit>");
+            fail(what ++ "." ++ field ++ " is no flag: a flag is a bool, a nested flag word, or padding named reserved_<first bit>_<last bit>");
         }
     }
     // Every field has a default, and the defaults are all zero bits.
@@ -842,6 +849,14 @@ fn checkFlags(comptime what: []const u8, comptime T: type, comptime tally: *Mirr
     if (@backingInt(empty) != 0) fail(what ++ "'s defaults are not all zero bits");
     checkComplete(what, T, flags);
     tally.flags += 1;
+}
+
+/// Whether `T` is an API flag word: a packed struct that declares `Raw`.
+fn isFlagWord(comptime T: type) bool {
+    return switch (@typeInfo(T)) {
+        .@"struct" => |info| info.layout == .@"packed" and @hasDecl(T, "Raw"),
+        else => false,
+    };
 }
 
 fn checkScalar(comptime what: []const u8, comptime T: type, comptime tally: *Mirrors) void {

@@ -298,6 +298,49 @@ libxkbcommon, JACK2, alsa-lib, expat, libthai, libusb and sndio.
   other platform (`src/core/SDL_core_unsupported.c:76-94`); their header
   docs do not say so. `SDL_RegisterApp` returns false; the other two
   return nothing, so only the error string changes.
+- **A negative joystick index reads before SDL's arrays.**
+  `SDL_GetJoystickAxis`, `SDL_GetJoystickAxisInitialState`,
+  `SDL_GetJoystickBall`, `SDL_GetJoystickHat` and `SDL_GetJoystickButton`
+  (`src/joystick/SDL_joystick.c:1759`, `:1782`, `:1808`, `:1831`, `:1861`)
+  check only `index < count`, on a signed `int`. zplatform's wrappers
+  assert the index is not negative, in every build, and a death test pins
+  it.
+- **A virtual joystick's trackballs never reach the joystick.**
+  `VIRTUAL_JoystickOpen` (`src/joystick/virtual/SDL_virtualjoystick.c:578-580`)
+  copies the description's axis, button and hat counts to the opened
+  joystick but not `nballs`, so it reports no trackballs:
+  `SDL_SetJoystickVirtualBall` succeeds, `SDL_GetJoystickBall` fails, and
+  `SDL_SendJoystickBall` drops the motion. A test pins it, so that an
+  upstream fix shows.
+- **`SDL_AddGamepadMappingsFromIO` skips a line with no platform field.**
+  It counts and adds only lines with `platform:` naming this platform
+  (`src/joystick/SDL_gamepad.c`, the loop of `SDL_AddGamepadMappingsFromIO`),
+  where `SDL_AddGamepadMapping` takes the same line without one; its header
+  doc does not say so. It also counts only new mappings, not replaced ones.
+  The wrapper's doc says both, and a test pins them.
+- **The haptic mouse is a device index where an ID is wanted, and on macOS
+  always there.** `SDL_OpenHapticFromMouse` (`src/haptic/SDL_haptic.c:289-300`)
+  passes the backend's device index to `SDL_OpenHaptic`, which takes an
+  instance ID; every backend's `SDL_SYS_HapticMouse` returns an index. On
+  macOS that function also returns 0, not -1, when no haptic mouse exists
+  (`src/haptic/darwin/SDL_syshaptic.c:582`), so `SDL_IsMouseHaptic` is
+  always true there and the open fails with "Haptic device 0 not found".
+  zplatform's doc comments say so, and a test pins the macOS answer.
+- **No event reports a haptic device removed.** Each backend's removal
+  path carries "!!! TODO: Send a haptic remove event?"
+  (`src/haptic/darwin/SDL_syshaptic.c:317`, `linux/SDL_syshaptic.c:329`,
+  `windows/SDL_windowshaptic.c:96`, `android/SDL_syshaptic.c:296`). An
+  open handle's calls fail with a message, and nothing distinct; design
+  section 4 records it.
+- **HIDAPI's calls take a reference nothing releases.**
+  `SDL_hid_enumerate`, `SDL_hid_open`, `SDL_hid_open_path` and
+  `SDL_hid_device_change_count` call `SDL_hid_init` when the count is 0
+  (`src/hidapi/SDL_hidapi.c:1325`, `:1408`, `:1494`, `:1535`), and
+  nothing calls the matching `SDL_hid_exit`; `SDL_Quit` does not. The
+  count has no lock and the HIDAPI joystick driver shares it
+  (`src/joystick/hidapi/SDL_hidapijoystick.c:579`, `:1748`). zplatform's
+  `hid` asserts its own `init` comes first and that `exit` has one to
+  release.
 
 ## Headers the toolchains lack
 

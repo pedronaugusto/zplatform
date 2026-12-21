@@ -1,6 +1,8 @@
 //! The death tests of the thread checks: a main-thread-only call made on
-//! another thread, and an object used off the thread that created it, must
-//! stop the process in Debug and ReleaseSafe, naming what happened. In
+//! another thread, an object used off the thread that created it (or last
+//! took it over), and the joystick lock released off the thread that took
+//! it, must stop the
+//! process in Debug and ReleaseSafe, naming what happened. In
 //! ReleaseFast and ReleaseSmall the same calls must run through, since the
 //! checks are compiled out there.
 //!
@@ -34,7 +36,17 @@ const cases = [_]Case{
     .{ .name = "owner-off-thread", .message = "was used on thread", .fires = checks_enabled },
     .{ .name = "main-on-main", .message = "", .fires = false },
     .{ .name = "owner-on-owner", .message = "", .fires = false },
-};
+    .{ .name = "joystick-unlock-on-owner", .message = "", .fires = false },
+    .{ .name = "hid-device-off-thread", .message = "was used on thread", .fires = checks_enabled },
+    .{ .name = "hid-device-taken-over", .message = "", .fires = false },
+    .{ .name = "haptic-off-thread", .message = "was used on thread", .fires = checks_enabled },
+} ++ if (checks_enabled) [_]Case{
+    // Only where the check stops it. Without the check, the OS refuses the
+    // other thread's unlock and SDL's own assertion fires
+    // (src/thread/pthread/SDL_sysmutex.c:151), whose prompt waits on the
+    // main thread, blocked joining this one: the child never ends.
+    .{ .name = "joystick-unlock-off-thread", .message = "was used on thread", .fires = true },
+} else [_]Case{};
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -73,7 +85,55 @@ fn child(name: []const u8) !void {
         callMain();
     } else if (std.mem.eql(u8, name, "owner-on-owner")) {
         checkOwner(Owner.current());
+    } else if (std.mem.eql(u8, name, "joystick-unlock-off-thread")) {
+        try zplatform.init.init(.{ .joystick = true });
+        const held = zplatform.joystick.lock();
+        const thread = try std.Thread.spawn(.{}, unlockJoysticks, .{held});
+        thread.join();
+    } else if (std.mem.eql(u8, name, "joystick-unlock-on-owner")) {
+        try zplatform.init.init(.{ .joystick = true });
+        unlockJoysticks(zplatform.joystick.lock());
+    } else if (std.mem.eql(u8, name, "hid-device-off-thread")) {
+        var device = notOpenDevice();
+        const thread = try std.Thread.spawn(.{}, useDevice, .{ &device, false });
+        thread.join();
+    } else if (std.mem.eql(u8, name, "hid-device-taken-over")) {
+        var device = notOpenDevice();
+        const thread = try std.Thread.spawn(.{}, useDevice, .{ &device, true });
+        thread.join();
+    } else if (std.mem.eql(u8, name, "haptic-off-thread")) {
+        // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
+        const device: zplatform.haptic.Haptic = .fromRaw(@ptrFromInt(@alignOf(usize)));
+        const thread = try std.Thread.spawn(.{}, pauseHaptic, .{device});
+        thread.join();
     } else return error.UnknownCase;
+}
+
+/// A HID device handle no SDL call opened, owned by the calling thread;
+/// SDL refuses it once the owner check lets a call through.
+fn notOpenDevice() zplatform.hid.Device {
+    // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
+    return .fromRaw(@ptrFromInt(@alignOf(usize)));
+}
+
+/// Uses `device` on this thread, after taking it over when `take_over`.
+fn useDevice(device: *zplatform.hid.Device, take_over: bool) void {
+    if (take_over) device.takeOver();
+    device.setNonblocking(true) catch |failure| switch (failure) {
+        // The device was never opened, so SDL refuses it; the check is
+        // what the case is about.
+        error.SdlFailed => {},
+        else => unreachable, // unreachable: setNonblocking fails only with SdlFailed
+    };
+}
+
+/// Pauses `device`, which checks its owner first.
+fn pauseHaptic(device: zplatform.haptic.Haptic) void {
+    device.pause() catch |failure| switch (failure) {
+        // The device was never opened, so SDL refuses it.
+        error.SdlFailed => {},
+        else => unreachable, // unreachable: pause fails only with SdlFailed
+    };
 }
 
 /// A wrapper SDL allows only on the main thread, which checks it first.
@@ -83,4 +143,9 @@ fn callMain() void {
 
 fn checkOwner(owner: Owner) void {
     owner.check();
+}
+
+/// Releases the joystick lock, which checks it is the thread that took it.
+fn unlockJoysticks(held: zplatform.joystick.Lock) void {
+    held.unlock();
 }

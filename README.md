@@ -270,7 +270,7 @@ verdicts and what the check refuses.
 | Events and input | 73 | 73 | 0 | 0 | 0 | 0 |
 | Time | 19 | 19 | 0 | 0 | 0 | 0 |
 | 2D | 200 | 200 | 0 | 0 | 0 | 0 |
-| Devices | 199 | 0 | 0 | 0 | 199 | 0 |
+| Devices | 199 | 199 | 0 | 0 | 0 | 0 |
 | Audio and camera | 73 | 0 | 0 | 0 | 73 | 0 |
 | GPU | 107 | 0 | 0 | 0 | 107 | 0 |
 | Files and processes | 103 | 0 | 0 | 0 | 103 | 0 |
@@ -278,15 +278,14 @@ verdicts and what the check refuses.
 | System | 65 | 6 | 0 | 0 | 59 | 0 |
 | stdinc | 166 | 0 | 0 | 0 | 166 | 0 |
 | Declared by no header | 1 | 0 | 0 | 0 | 0 | 1 |
-| **Total** | **1270** | **483** | **1** | **3** | **782** | **1** |
+| **Total** | **1270** | **682** | **1** | **3** | **583** | **1** |
 <!-- END GENERATED -->
 
 ### Not wrapped yet
 
 Everything outside the groups the table shows wrapped is open, apart from
-`SDL_main.h`'s functions (`zplatform.app`): gamepads, joysticks, haptics, sensors and
-HIDAPI; audio and the camera; the GPU API with its Vulkan and Metal glue; I/O
-streams, asynchronous I/O, the file system, storage, dialogs, processes and
+`SDL_main.h`'s functions (`zplatform.app`): audio and the camera; the GPU
+API with its Vulkan and Metal glue; I/O streams, asynchronous I/O, the file system, storage, dialogs, processes and
 shared objects; threads, locks, atomics and CPU information; the tray, the
 system calls, the locale, power and the `SDL_stdinc.h` utilities, most of
 which Zig's `std` already does. They follow in that order. All of them can be
@@ -311,8 +310,9 @@ else the one that started events, else the first to call `SDL_Init`. On
 macOS it must be the process's first thread.
 
 An object SDL binds to the thread that created it carries that thread in safe
-builds and checks it on every call: the 2D renderer's GPU render state is the
-one so far. In ReleaseFast it is zero-sized.
+builds and checks it on every call: the 2D renderer's GPU render state, an
+open haptic device and an open HID device (which `hid.Device.takeOver`
+hands to another thread). In ReleaseFast it is zero-sized.
 
 SDL runs threads of its own, by design: the audio devices' threads, the
 timer thread, HIDAPI and joystick threads, the camera's threads and the
@@ -404,6 +404,7 @@ These allocate on every call, in SDL:
   window property each time it looks for the window's display. Take the
   pixel size from `SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED` instead;
 - `GpuRenderState.setFragmentUniforms`, each call;
+- `hid.Device.getDeviceInfo`: SDL copies the device's strings again;
 - a log message that is shown and longer than 256 bytes.
 
 A number or float property read as a string allocates its text once per

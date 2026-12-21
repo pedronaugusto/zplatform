@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Added
+
+- Joysticks and gamepads, over `SDL_joystick.h` and `SDL_gamepad.h`:
+  `zplatform.joystick` (`JoystickId`, `*Joystick`, virtual joysticks with
+  their callbacks as a context's methods, the joystick lock) and
+  `zplatform.gamepad` (`*Gamepad`, its buttons, axes, touchpads, sensors
+  and mappings). A device unplugged under an open handle makes its calls
+  return `error.Disconnected`. USB vendor and product IDs are typed
+  (`joystick.VendorId`, `joystick.ProductId`). A frame's update and its reads of axes,
+  buttons and hats allocate nothing, as tests pin. A negative joystick
+  index stops the program in every build.
+- Haptics, over `SDL_haptic.h`: `zplatform.haptic` (`HapticId`, `Haptic`,
+  bound to the thread that opened it; `Features` and `EffectTypes` as
+  flag words; each effect kind as a typed literal of `Effect`; gain,
+  autocenter, pause and `unpause`, and rumble). A haptic device removed
+  under an open handle has no event of its own: its calls fail with
+  `SdlFailed`.
+- Sensors, over `SDL_sensor.h`: `zplatform.sensor` (`SensorId`,
+  `SensorType`, `*Sensor`, `getData` into a caller's slice, which
+  allocates nothing).
+- HIDAPI, over `SDL_hidapi.h`: `zplatform.hid` (`init` and `exit`,
+  `enumerate` returning a `DeviceList` freed by `SDL_hid_free_enumeration`,
+  `Device` with its reads, writes, reports and strings, `wideToUtf8` for
+  HIDAPI's `wchar_t` strings). `exit` without an `init` of the program's
+  own, and enumerating or opening before any `init`, stop the program in
+  every build.
+
+### Changed
+
+- `events.JoystickId` is `joystick.JoystickId`, which `events` re-exports.
+- `events.SensorId` is `sensor.SensorId`, which `events` re-exports.
+- The ABI check accepts a flag word nested at bit 0 of another
+  (`haptic.Features.effects`).
+- `ownership.bytes` takes a `*const anyopaque`.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

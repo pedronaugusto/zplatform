@@ -110,10 +110,10 @@ fn Terminated(comptime Array: type) type {
     return [:info.sentinel().?]const info.child;
 }
 
-/// The `size` bytes at `data`, a buffer SDL returned as `void *` beside its
-/// size in bytes (an ICC profile, clipboard data). The slice views SDL's
-/// buffer and copies nothing.
-pub fn bytes(data: *anyopaque, size: usize) []const u8 {
+/// The `size` bytes at `data`, a buffer SDL returned or passed as `void *`
+/// beside its size in bytes (an ICC profile, clipboard data, a virtual
+/// joystick's effect). The slice views SDL's buffer and copies nothing.
+pub fn bytes(data: *const anyopaque, size: usize) []const u8 {
     // safe: SDL reports the buffer's size in bytes, and bytes need no alignment.
     const many: [*]const u8 = @ptrCast(data);
     return many[0..size];

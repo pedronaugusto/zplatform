@@ -219,7 +219,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddGamepadMappingsFromFile",
@@ -228,7 +228,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddGamepadMappingsFromIO",
@@ -237,7 +237,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddHintCallback",
@@ -302,7 +302,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AudioDevicePaused",
@@ -738,7 +738,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseHaptic",
@@ -748,7 +748,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseIO",
@@ -767,7 +767,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseSensor",
@@ -777,7 +777,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseStorage",
@@ -1124,7 +1124,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateMutex",
@@ -1493,7 +1493,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyMutex",
@@ -1624,7 +1624,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DisableScreenSaver",
@@ -2187,7 +2187,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GamepadEventsEnabled",
@@ -2196,7 +2196,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GamepadHasAxis",
@@ -2205,7 +2205,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GamepadHasButton",
@@ -2214,7 +2214,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GamepadHasSensor",
@@ -2223,7 +2223,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GamepadSensorEnabled",
@@ -2232,7 +2232,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GenerateMipmapsForGPUTexture",
@@ -3139,7 +3139,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadAppleSFSymbolsNameForButton",
@@ -3148,7 +3148,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadAxis",
@@ -3157,7 +3157,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadAxisFromString",
@@ -3166,7 +3166,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadBindings",
@@ -3175,7 +3175,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadButton",
@@ -3184,7 +3184,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadButtonFromString",
@@ -3193,7 +3193,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadButtonLabel",
@@ -3202,7 +3202,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadButtonLabelForType",
@@ -3211,7 +3211,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadConnectionState",
@@ -3220,7 +3220,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadFirmwareVersion",
@@ -3229,7 +3229,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadFromID",
@@ -3238,7 +3238,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadFromPlayerIndex",
@@ -3247,7 +3247,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadGUIDForID",
@@ -3256,7 +3256,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadID",
@@ -3265,7 +3265,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadJoystick",
@@ -3274,7 +3274,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadMapping",
@@ -3283,7 +3283,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadMappingForGUID",
@@ -3292,7 +3292,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadMappingForID",
@@ -3301,7 +3301,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadMappings",
@@ -3310,7 +3310,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadName",
@@ -3319,7 +3319,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadNameForID",
@@ -3328,7 +3328,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadPath",
@@ -3337,7 +3337,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadPathForID",
@@ -3346,7 +3346,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadPlayerIndex",
@@ -3355,7 +3355,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadPlayerIndexForID",
@@ -3364,7 +3364,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadPowerInfo",
@@ -3373,7 +3373,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadProduct",
@@ -3382,7 +3382,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadProductForID",
@@ -3391,7 +3391,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadProductVersion",
@@ -3400,7 +3400,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadProductVersionForID",
@@ -3409,7 +3409,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadProperties",
@@ -3418,7 +3418,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadSensorData",
@@ -3427,7 +3427,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadSensorDataRate",
@@ -3436,7 +3436,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadSerial",
@@ -3445,7 +3445,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadSteamHandle",
@@ -3454,7 +3454,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadStringForAxis",
@@ -3463,7 +3463,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadStringForButton",
@@ -3472,7 +3472,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadStringForType",
@@ -3481,7 +3481,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadTouchpadFinger",
@@ -3490,7 +3490,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadType",
@@ -3499,7 +3499,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadTypeForID",
@@ -3508,7 +3508,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadTypeFromString",
@@ -3517,7 +3517,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadVendor",
@@ -3526,7 +3526,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadVendorForID",
@@ -3535,7 +3535,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepads",
@@ -3544,7 +3544,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGlobalMouseState",
@@ -3581,7 +3581,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticFeatures",
@@ -3591,7 +3591,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticFromID",
@@ -3601,7 +3601,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticID",
@@ -3611,7 +3611,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticName",
@@ -3621,7 +3621,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHapticNameForID",
@@ -3631,7 +3631,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHaptics",
@@ -3641,7 +3641,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetHint",
@@ -3698,7 +3698,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickAxisInitialState",
@@ -3707,7 +3707,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickBall",
@@ -3716,7 +3716,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickButton",
@@ -3725,7 +3725,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickConnectionState",
@@ -3734,7 +3734,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickFirmwareVersion",
@@ -3743,7 +3743,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickFromID",
@@ -3752,7 +3752,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickFromPlayerIndex",
@@ -3761,7 +3761,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickGUID",
@@ -3770,7 +3770,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickGUIDForID",
@@ -3779,7 +3779,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickGUIDInfo",
@@ -3788,7 +3788,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickHat",
@@ -3797,7 +3797,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickID",
@@ -3806,7 +3806,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickName",
@@ -3815,7 +3815,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickNameForID",
@@ -3824,7 +3824,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickPath",
@@ -3833,7 +3833,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickPathForID",
@@ -3842,7 +3842,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickPlayerIndex",
@@ -3851,7 +3851,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickPlayerIndexForID",
@@ -3860,7 +3860,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickPowerInfo",
@@ -3869,7 +3869,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickProduct",
@@ -3878,7 +3878,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickProductForID",
@@ -3887,7 +3887,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickProductVersion",
@@ -3896,7 +3896,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickProductVersionForID",
@@ -3905,7 +3905,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickProperties",
@@ -3914,7 +3914,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickSerial",
@@ -3923,7 +3923,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickType",
@@ -3932,7 +3932,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickTypeForID",
@@ -3941,7 +3941,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickVendor",
@@ -3950,7 +3950,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickVendorForID",
@@ -3959,7 +3959,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoysticks",
@@ -3968,7 +3968,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetKeyFromName",
@@ -4071,7 +4071,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMaxHapticEffectsPlaying",
@@ -4081,7 +4081,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMemoryFunctions",
@@ -4191,7 +4191,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumGamepadTouchpads",
@@ -4200,7 +4200,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumHapticAxes",
@@ -4210,7 +4210,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumJoystickAxes",
@@ -4219,7 +4219,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumJoystickBalls",
@@ -4228,7 +4228,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumJoystickButtons",
@@ -4237,7 +4237,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumJoystickHats",
@@ -4246,7 +4246,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumLogicalCPUCores",
@@ -4495,7 +4495,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRealGamepadTypeForID",
@@ -4504,7 +4504,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetRectAndLineIntersection",
@@ -4861,7 +4861,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorFromID",
@@ -4871,7 +4871,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorID",
@@ -4881,7 +4881,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorName",
@@ -4891,7 +4891,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorNameForID",
@@ -4901,7 +4901,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorNonPortableType",
@@ -4911,7 +4911,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorNonPortableTypeForID",
@@ -4921,7 +4921,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorProperties",
@@ -4931,7 +4931,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorType",
@@ -4941,7 +4941,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorTypeForID",
@@ -4951,7 +4951,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensors",
@@ -4961,7 +4961,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSilenceValueForFormat",
@@ -5722,7 +5722,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HapticRumbleSupported",
@@ -5732,7 +5732,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-fixed",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasARMSIMD",
@@ -5822,7 +5822,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasJoystick",
@@ -5831,7 +5831,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasKeyboard",
@@ -6068,7 +6068,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_InitSubSystem",
@@ -6142,7 +6142,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsJoystickHaptic",
@@ -6153,7 +6153,7 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/haptic/SDL_haptic.c:303-322 holds SDL_LockJoysticks() for its whole body; it reads only the joystick (under that lock) and the backend's per-joystick haptic test.",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsJoystickVirtual",
@@ -6162,7 +6162,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsMainThread",
@@ -6181,7 +6181,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsTV",
@@ -6208,7 +6208,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_JoystickEventsEnabled",
@@ -6217,7 +6217,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_KillProcess",
@@ -6363,7 +6363,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockMutex",
@@ -6759,7 +6759,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenHaptic",
@@ -6769,7 +6769,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenHapticFromJoystick",
@@ -6779,7 +6779,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenHapticFromMouse",
@@ -6789,7 +6789,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenIO",
@@ -6807,7 +6807,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenSensor",
@@ -6817,7 +6817,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenStorage",
@@ -6893,7 +6893,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PeepEvents",
@@ -6912,7 +6912,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PollEvent",
@@ -7403,7 +7403,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RemoveEventWatch",
@@ -7815,7 +7815,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RotateSurface",
@@ -7834,7 +7834,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RumbleGamepadTriggers",
@@ -7843,7 +7843,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RumbleJoystick",
@@ -7852,7 +7852,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RumbleJoystickTriggers",
@@ -7861,7 +7861,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RunApp",
@@ -7881,7 +7881,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RunOnMainThread",
@@ -8014,7 +8014,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SendJoystickEffect",
@@ -8023,7 +8023,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SendJoystickVirtualSensorData",
@@ -8032,7 +8032,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetAppMetadata",
@@ -8390,7 +8390,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGamepadLED",
@@ -8399,7 +8399,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGamepadMapping",
@@ -8408,7 +8408,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGamepadPlayerIndex",
@@ -8417,7 +8417,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGamepadSensorEnabled",
@@ -8426,7 +8426,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetHapticAutocenter",
@@ -8436,7 +8436,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetHapticGain",
@@ -8446,7 +8446,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetHint",
@@ -8482,7 +8482,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickLED",
@@ -8491,7 +8491,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickPlayerIndex",
@@ -8500,7 +8500,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickVirtualAxis",
@@ -8509,7 +8509,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickVirtualBall",
@@ -8518,7 +8518,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickVirtualButton",
@@ -8527,7 +8527,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickVirtualHat",
@@ -8536,7 +8536,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickVirtualTouchpad",
@@ -8545,7 +8545,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetLinuxThreadPriority",
@@ -9477,7 +9477,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StopHapticEffects",
@@ -9487,7 +9487,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StopHapticRumble",
@@ -9497,7 +9497,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StopTextInput",
@@ -9738,7 +9738,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockMutex",
@@ -9833,7 +9833,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateHapticEffect",
@@ -9843,7 +9843,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "haptic-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateJoysticks",
@@ -9852,7 +9852,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateNVTexture",
@@ -9871,7 +9871,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "sensor",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateTexture",
@@ -10712,7 +10712,7 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/hidapi/SDL_hidapi.c:1690-1696 is a no-op except on iOS and tvOS, where hid_ble_scan (src/hidapi/ios/hid.m:882-892) goes through the dispatch_once shared manager and starts or stops the scan under @synchronized(self) (src/hidapi/ios/hid.m:376-415).",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_close",
@@ -10722,7 +10722,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_device_change_count",
@@ -10732,7 +10732,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_enumerate",
@@ -10742,7 +10742,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_exit",
@@ -10752,7 +10752,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_free_enumeration",
@@ -10763,7 +10763,7 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/hidapi/SDL_hidapi.c:1476-1487 frees the list the caller was given, field by field; it touches no shared state.",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_device_info",
@@ -10773,7 +10773,7 @@
             .borrowed = true,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_feature_report",
@@ -10783,7 +10783,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_indexed_string",
@@ -10793,7 +10793,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_input_report",
@@ -10803,7 +10803,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_manufacturer_string",
@@ -10813,7 +10813,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_product_string",
@@ -10823,7 +10823,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_properties",
@@ -10833,7 +10833,7 @@
             .borrowed = false,
             .since = "3.4.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_report_descriptor",
@@ -10843,7 +10843,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_get_serial_number_string",
@@ -10853,7 +10853,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_init",
@@ -10863,7 +10863,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_open",
@@ -10873,7 +10873,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_open_path",
@@ -10883,7 +10883,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_read",
@@ -10893,7 +10893,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_read_timeout",
@@ -10903,7 +10903,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_send_feature_report",
@@ -10913,7 +10913,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_set_nonblocking",
@@ -10923,7 +10923,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_write",
@@ -10933,7 +10933,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "hidapi-device",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_iconv",

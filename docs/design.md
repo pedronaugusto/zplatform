@@ -188,6 +188,8 @@ src/
   message_box.zig
   events.zig events/  Event and its payloads, event types, device IDs
   keyboard.zig keyboard/  mouse.zig touch.zig pen.zig
+  joystick.zig gamepad.zig  joysticks, virtual joysticks and gamepads
+  haptic.zig sensor.zig hid.zig  force feedback, device sensors, HIDAPI
   render.zig render/  Renderer and Texture, the GPU render state, buffer bounds
   surface.zig pixels.zig rect.zig blend_mode.zig clipboard.zig
   timer.zig time.zig
@@ -271,8 +273,21 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
       caller destroys the renderer, with its textures, and creates
       another;
   - an audio device is lost: `SDL_EVENT_AUDIO_DEVICE_REMOVED`;
-  - a gamepad or joystick is unplugged: `SDL_EVENT_*_REMOVED`, plus a
-    disconnected handle reporting so through its own call.
+  - a gamepad or joystick is unplugged: `SDL_EVENT_JOYSTICK_REMOVED` and,
+    for a gamepad, `SDL_EVENT_GAMEPAD_REMOVED` (`joystick_removed`,
+    `gamepad_removed`). A handle open on it stays valid until closed:
+    `connected()` turns false, its reads return the device at rest, and
+    each call SDL then fails because the device is gone (rumble, trigger
+    rumble, LED, effect, sensor enabling, the virtual setters) returns
+    `error.Disconnected` (`joystick.DeviceError`). Queries SDL answers
+    from what it kept (power, connection state, name) still answer.
+  - a haptic device is unplugged: SDL reports nothing of its own. No
+    event exists for it (each backend's removal path carries "!!! TODO:
+    Send a haptic remove event?"), and the open `haptic.Haptic` stays
+    valid until closed while its calls fail with `SdlFailed`. A joystick's
+    haptic goes with the joystick, so `SDL_EVENT_JOYSTICK_REMOVED` is the
+    signal; `haptic.getHaptics` drops the ID. Nothing is distinct enough to
+    type, so it stays `SdlFailed` (UPSTREAM.md).
 
   - a display is removed: `SDL_EVENT_DISPLAY_REMOVED`, after which its ID
     fails every call and the modes SDL handed out for it are invalid; its
@@ -976,3 +991,104 @@ Each step is bound, wrapped, tested and counted before the next one starts.
   misspelt name or a wrong value type does not compile, and nothing is
   looked up or allocated at run time. Names of the app's own go through
   `setNumber`, `getString` and the rest.
+- **Gamepads' per-ID queries are free functions.** A joystick's are methods
+  of `joystick.JoystickId` (`id.getName()`), but `gamepad.getNameForId(id)`
+  and the rest of `SDL_Get*ForID` in `SDL_gamepad.h` take the ID as their
+  argument: a `JoystickId` method returning a `*Gamepad` would make
+  `joystick.zig` and `gamepad.zig` import each other, which preflight
+  refuses, and SDL names the gamepad's set separately anyway. `Gamepad`
+  names `Joystick` (`getJoystick`), never the reverse.
+- **`error.Disconnected` is told by asking SDL, after the failure.** A
+  call on a device handle that fails asks `SDL_JoystickConnected` (or
+  `SDL_GamepadConnected`) and, when that says no, the handle's ID, which
+  SDL keeps after the device goes and gives as 0 for a handle it does not
+  know. Disconnected is gone with a known ID; everything else is
+  `SdlFailed`. This is the one place a wrapper calls SDL between a failure
+  and its return, and it keeps section 4's rule in effect: for a handle SDL
+  knows neither question sets a message, and for one it does not they set
+  the invalid-parameter message the failed call set already (a test reads
+  it back). Only the calls SDL fails for a gone device map; a read SDL
+  answers at rest (an axis, a button) has no failure to map.
+- **A negative joystick index stops the program.** SDL's per-index reads
+  (`SDL_GetJoystickAxis`, `AxisInitialState`, `Ball`, `Hat`, `Button`)
+  check only the upper bound and read before their array with a negative
+  one (`SDL_joystick.c:1759`, `:1782`, `:1808`, `:1831`, `:1861`), so the
+  wrappers assert `index >= 0` with `aegis.assert.invariant`, on in every
+  build, as the caller-buffer contracts are (`buffer_death.zig`).
+  UPSTREAM.md.
+- **A virtual joystick's callbacks are one context's methods.**
+  `joystick.attachVirtual(desc, context)` takes a description in Zig types
+  (slices for its touchpads and sensors, a name) and a pointer whose type
+  declares any of `update`, `setPlayerIndex`, `rumble`, `rumbleTriggers`,
+  `setLed`, `sendEffect`, `setSensorsEnabled` and `cleanup`; SDL is given
+  only the ones declared, so a missing `rumble` is SDL's own "unsupported"
+  and the device's capability properties say what it has. The registration
+  is a stored callback (section 7), released by SDL's `Cleanup`, which it
+  calls once when the joystick is detached, when joysticks quit, or when
+  attaching fails after SDL took the description. If SDL cannot allocate
+  its first record it calls nothing, and the registration's count in safe
+  builds stays one high; the wrapper cannot tell that failure from a later
+  one.
+- **USB vendor and product IDs are typed.** `joystick.VendorId` and
+  `joystick.ProductId` wrap SDL's `Uint16`, so the two cannot be swapped
+  (glint's P008), and a 0 SDL reports for "unknown" is null. HIDAPI's
+  `hid.VendorId` and `hid.ProductId` are the same idea over HIDAPI's
+  `unsigned short`; each pairs with its own raw type in the ABI check, so
+  they stay two types.
+- **`joystick.PowerState` lives with joysticks.** It is SDL's
+  `SDL_PowerState` from `SDL_power.h`, which joysticks report per device;
+  the system's power information will take the same type when that header
+  is wrapped.
+- **Names, paths and serials are SDL's per-thread copies.** SDL hands every
+  device string out through `SDL_GetPersistentString`: a copy per thread,
+  kept until that thread ends or SDL quits. The wrappers return them as
+  `[:0]const u8` and say so; the first read of a string on a thread
+  allocates (docs/frame.md).
+- **`sensor.SensorId` lives with sensors.** It moved from `events` to
+  `sensor.zig`, which `events` re-exports, as `JoystickId` moved to
+  `joystick.zig`: the ID's methods are the sensor's per-ID queries.
+- **A haptic device's features nest the effect kinds.** `haptic.Features`
+  is a `packed struct(u32)` whose low 16 bits are `haptic.EffectTypes`,
+  the flag word `Haptic.getFeatures` and an effect's kind share, so a
+  caller tests `features.effects.sine` and the same type names an
+  effect's kind. The ABI check now walks a nested flag word at bit 0
+  (`checkFlags`), and BINDING.md allows one.
+- **Each effect kind has its own type enum.** SDL's effect structs share
+  one `Uint16 type` across sixteen constants; each kind's mirror
+  (`haptic.Periodic`, `Condition`, ...) types its field with only the
+  constants that kind takes (`PeriodicType` has the five waves), and the
+  kinds with one constant default it. An effect is written as a literal
+  of SDL's union, `.{ .periodic = .{ .type = .sine, ... } }`: a typed,
+  zero-cost construction with no constructor functions, and a kind's
+  `type` cannot name another kind's constant.
+- **`Haptic.unpause` for `SDL_ResumeHaptic`.** `resume` is a Zig keyword.
+- **`Haptic.getEffectStatus` clears the message first.** SDL returns
+  false both for an effect that is not playing and for a failure, and
+  clears its message only after its own checks, just before it asks the
+  device (`SDL_haptic.c:694`). The wrapper clears it before the call too,
+  and reads a false return with a message as `SdlFailed` and one without
+  as not playing, so a stale message from an earlier call cannot turn
+  "not playing" into a failure.
+- **A haptic device carries its thread.** SDL's haptic calls have no lock
+  and touch the device's state, so a `Haptic` is a struct of the handle
+  and a `thread_class.Owner`, as `render.GpuRenderState` is, and each
+  call that changes the device checks it; its fixed values (name,
+  features, effect counts) are any-thread, as the ledger has them.
+- **HIDAPI's reference count is the program's to keep honest.** SDL
+  counts `SDL_hid_init`s with no lock, its HIDAPI joystick driver holds
+  references in the same count, and `SDL_hid_enumerate`, `open`,
+  `open_path` and `device_change_count` take a reference of their own
+  when none is held, which nothing releases. `hid` counts the program's
+  own `init`s and asserts, in every build, that `exit` has one to give
+  back and that those four calls run after an `init` (death tests). This
+  is stricter than SDL's documented lazy init.
+- **A HID device carries its thread and can be handed over.**
+  `hid.Device` holds a `thread_class.Owner`; `Device.takeOver` makes the
+  calling thread its owner, so a blocking `read` can run off the main
+  thread without the device being shared.
+- **HIDAPI's device records are read in place.** `hid.DeviceList` views
+  SDL's linked list and its `deinit` calls `SDL_hid_free_enumeration`,
+  not `SDL_free`; `hid.DeviceInfo` is SDL's record behind getters, and
+  its strings are `[:0]const hid.WideChar` with no copy. `hid.wideToUtf8`
+  converts one into a caller's buffer. `VendorId` and `ProductId` are
+  typed, so the two `u16`s cannot be swapped.

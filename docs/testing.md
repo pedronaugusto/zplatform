@@ -65,10 +65,15 @@ the child ended: stopped with the check's message, or exited cleanly.
 
 - The thread checks must stop a main-thread call made off the main thread,
   and a bound object used off its thread, in Debug and ReleaseSafe, and let
-  both run in ReleaseFast, where they are compiled out.
+  both run in ReleaseFast, where they are compiled out. The joystick lock
+  released off its thread is a case only where the check is on: without
+  it, SDL's own assertion fires and its prompt waits on the main thread,
+  which is joining the caller, so the child never ends.
 - The caller-buffer contracts are aegis invariants, on in every build, so
   each must stop its short-buffer case in all three modes, and its case at
-  the bound must run through.
+  the bound must run through. HIDAPI's reference rules (an `exit` with no
+  `init` of the program's own, an `enumerate` or `open` before any `init`)
+  and a custom haptic effect's samples are cases of the same program.
 
 ## D3D12 on WARP
 
@@ -110,4 +115,14 @@ There are no fuzz targets yet: SDL's parsers (BMP, PNG, WAV, gamepad
 mappings) get theirs with the API that takes their input. The memory seam
 counts SDL's allocations but does not fail them, so SDL's handling of an
 allocation failure is not exercised yet. The camera has no test on CI,
-since SDL has no virtual camera.
+since SDL has no virtual camera. Joysticks and gamepads are tested through
+SDL's virtual driver alone: the IOKit, GameController and HIDAPI drivers,
+rumble on a real device, Apple's symbol names and Steam handles need
+hardware. Haptics, sensors and HIDAPI have no virtual driver: headless,
+there is no haptic device (a virtual joystick's rumble is the joystick's,
+and it has no haptic), no sensor on macOS or Linux (SDL builds only its
+dummy sensor driver there), and HIDAPI lists only what is attached. Their
+tests cover each call's refusal on an unknown ID or a handle SDL does not
+know, the mirrors, `hid.wideToUtf8`, and HIDAPI's init, enumeration
+(empty or not) and exit; creating and playing an effect, reading a
+sensor's data and a HID device's reads and writes need hardware.

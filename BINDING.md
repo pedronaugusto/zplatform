@@ -164,7 +164,10 @@ with the namespace's own noun dropped where it would repeat:
 `SDL_SetHint` is `hints.set`, `SDL_AddTimer` is `timer.add`,
 `SDL_GetLogPriority` is `log.getPriority`. A function on a typed ID is a
 method of that ID: `SDL_SetNumberProperty(props, …)` is
-`props.setNumber(…)`. Every wrapper calls its raw function as
+`props.setNumber(…)`, unless the method would make two files import each
+other: the gamepad's `SDL_Get*ForID` functions take a `JoystickId`, which
+`joystick.zig` defines, so they are `gamepad.getNameForId(id)` and the like
+(design §14). Every wrapper calls its raw function as
 `c.<file>.SDL_Name`, never through an alias, because the coverage check
 finds callers by that text.
 
@@ -218,6 +221,12 @@ past it. The doc comment states the bound and that a short buffer stops the
 program. A slice that is too long for SDL's `int` count is
 `error.TooLong`, as everywhere.
 
+**Unpluggable devices.** A call on the handle of a device that can go
+away under it (a joystick, a gamepad) that SDL fails for a gone device
+returns `error.Disconnected` in place of `SdlFailed`: its return type is
+the subsystem's `DeviceError`, and a private `result` helper asks SDL
+whether the device is still connected after the failure (design §4, §14).
+
 **API mirrors.** A Zig enum, flag word or typed ID that stands for an SDL
 type says which, in declarations the ABI check reads:
 
@@ -247,7 +256,10 @@ wrapper reports it as an error.
   value;
 - a flag that is not a single bit of its raw constant at the same position,
   a non-`bool` field not named `reserved_<first>_<last>`, or defaults that
-  are not all zero bits;
+  are not all zero bits. One exception: a field that is itself a flag word
+  with its own `Raw` and `raw_prefix` may sit at bit 0, and is checked as
+  one (`haptic.Features.effects` is `haptic.EffectTypes`, the low 16 bits
+  SDL's effect kinds take);
 - a raw constant of type `Raw` with the prefix that is neither a field nor
   omitted, and an omitted name that is no such constant;
 - a typed ID (an enum with no fields) that is exhaustive or names a prefix;

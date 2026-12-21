@@ -64,6 +64,79 @@ The measurement program for the lock counts and times is not kept in the
 repository; it called the C functions directly, with a breakpoint command
 counting `SDL_LockMutex` calls between two marker functions.
 
+## Joysticks and gamepads
+
+### Locks
+
+SDL guards every joystick and gamepad with one recursive lock,
+`SDL_joystick_lock` (`src/joystick/SDL_joystick.c`). Each read of an open
+handle (`Joystick.getAxis`, `getButton`, `getHat`, `Gamepad.getAxis`,
+`getButton`) takes it once, and `joystick.update` (`SDL_UpdateJoysticks`, which
+`gamepad.update` and every event pump call) takes it once around the
+drivers' updates. Holding it with `joystick.lock` across a frame's reads
+keeps another thread out between them; each read still takes it, as a
+nested take on the same thread.
+
+### Allocations
+
+A frame's update and its reads allocate nothing: `joystick_test.zig` pins
+`joystick.update` with a virtual joystick's axes, buttons and hat, and
+`gamepad_test.zig` pins `gamepad.update` with every axis and button of a
+virtual gamepad, both through the counting allocator after a warm-up. This
+is measured with SDL's virtual driver; the IOKit, GameController and HIDAPI
+drivers' own updates need a device attached and are not measured here.
+
+What does allocate, outside the per-frame path:
+
+- The first read on a thread of each distinct name, path, serial or Apple
+  symbol name: SDL keeps a per-thread copy of every such string
+  (`SDL_GetPersistentString`, `src/SDL_utils.c:482`), freed when the thread
+  ends or SDL quits. The same string read again on that thread allocates
+  nothing.
+- The lists (`joystick.getJoysticks`, `gamepad.getGamepads`,
+  `gamepad.getMappings`, `Gamepad.getBindings`) and the mapping strings
+  (`getMapping`, `getMappingForId`, `getMappingForGuid`): each is one SDL
+  allocation the caller frees through `Owned` or `OwnedString`.
+- `Joystick.sendVirtualSensorData` grows its queue by one reading with
+  `SDL_realloc` when it is full (`src/joystick/virtual/SDL_virtualjoystick.c:469`),
+  so a virtual device that sends more readings between updates than any
+  frame before allocates.
+
+## Sensors, haptics and HIDAPI
+
+### Sensors
+
+`Sensor.getData` takes SDL's sensor lock once and copies at most 16
+values, the readings SDL keeps, into the caller's slice
+(`src/sensor/SDL_sensor.c:480-485`): no allocation. `sensor.update`
+(`SDL_UpdateSensors`, which every event pump also calls) takes the same
+lock once around the drivers' updates and their device detection;
+`sensor_test.zig` pins it as allocating nothing after a warm-up. No sensor
+exists headless on macOS or Linux, so that is the update with none open,
+and `getData`'s copy is read from SDL's source, not measured.
+
+What does allocate, outside the per-frame path: `sensor.getSensors`, one
+SDL allocation the caller frees through `Owned`; a sensor's name, SDL's
+per-thread copy on a thread's first read; and `Sensor.getProperties`, whose
+group SDL creates on the first call (`SDL_sensor.c:394`).
+
+### Haptics
+
+`Haptic.getEffectStatus`, the haptic call a frame may poll, adds no
+allocation of the wrapper's: `haptic_test.zig` pins its refused path, the
+only one reachable with no device. Playing, creating and updating effects
+go to the platform's force-feedback API and are not measured.
+
+### HIDAPI
+
+`hid.Device.read` and `readTimeout` pass the caller's buffer through;
+the wrapper allocates nothing. `Device.getDeviceInfo` allocates on every
+call: SDL copies the backend's strings into the device's record again each
+time (`CopyHIDDeviceInfo`, `src/hidapi/SDL_hidapi.c:1103`, called at
+`:1676`), so it is not for a frame's loop. `hid.enumerate` builds a list
+SDL allocates, freed by `DeviceList.deinit`. HIDAPI reads need a device
+attached, so no HIDAPI path is measured here.
+
 ## The dynamic API's jump
 
 SDL is built with its dynamic API on (design section 2). Each public

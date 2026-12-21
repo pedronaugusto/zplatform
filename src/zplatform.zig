@@ -99,6 +99,23 @@ pub const touch = @import("touch.zig");
 /// Pens.
 pub const pen = @import("pen.zig");
 
+/// Joysticks: devices read as numbered axes, buttons, hats and trackballs,
+/// and virtual joysticks.
+pub const joystick = @import("joystick.zig");
+
+/// Gamepads: joysticks with a mapping, read as named sticks, triggers and
+/// buttons, with their touchpads, sensors, rumble and mappings.
+pub const gamepad = @import("gamepad.zig");
+
+/// Force feedback: rumble and shaped effects on joysticks, wheels and mice.
+pub const haptic = @import("haptic.zig");
+
+/// Sensors of the device the program runs on: accelerometers and gyroscopes.
+pub const sensor = @import("sensor.zig");
+
+/// HID devices read and written directly, through SDL's HIDAPI.
+pub const hid = @import("hid.zig");
+
 /// The program's entry into SDL: the main callbacks and platform entry
 /// points.
 pub const app = @import("app.zig");

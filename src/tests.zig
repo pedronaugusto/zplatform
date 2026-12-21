@@ -32,6 +32,11 @@ test {
     _ = @import("mouse_test.zig");
     _ = @import("touch_test.zig");
     _ = @import("pen_test.zig");
+    _ = @import("joystick_test.zig");
+    _ = @import("gamepad_test.zig");
+    _ = @import("haptic_test.zig");
+    _ = @import("sensor_test.zig");
+    _ = @import("hid_test.zig");
     _ = @import("app_test.zig");
     _ = @import("testing/allocation_test.zig");
 }
