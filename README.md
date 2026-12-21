@@ -10,8 +10,12 @@ API does not cover yet is reachable through `zplatform.c` today.
 
 Status: **v0.1.0.** Pre-1.0, so names and shapes can change between minor
 versions. The Zig API covers core, video, events and input with input methods,
-time, 2D (pixels, rectangles, surfaces, the clipboard, the renderer), and
-SDL's main callbacks (`app.run`). The rest of SDL is declared raw.
+time, 2D (pixels, rectangles, surfaces, the clipboard, the renderer), devices
+(joysticks, gamepads, haptics, sensors, HIDAPI), audio and cameras, and SDL's
+main callbacks (`app.run`). It does not cover these groups yet: the GPU API
+with Vulkan and Metal, files and processes, threads, most of the system
+calls, and `SDL_stdinc.h`. They are declared raw, in `zplatform.c`
+([Coverage](#coverage) has the count per group).
 
 ## Install
 
@@ -284,9 +288,9 @@ verdicts and what the check refuses.
 ### Not wrapped yet
 
 Everything outside the groups the table shows wrapped is open, apart from
-`SDL_main.h`'s functions (`zplatform.app`): the GPU
-API with its Vulkan and Metal glue; I/O streams, asynchronous I/O, the file system, storage, dialogs, processes and
-shared objects; threads, locks, atomics and CPU information; the tray, the
+`SDL_main.h`'s functions (`zplatform.app`): the GPU API with its Vulkan and
+Metal glue; I/O streams, asynchronous I/O, the file system, storage, dialogs,
+processes and shared objects; threads, locks, atomics and CPU information; the tray, the
 system calls, the locale, power and the `SDL_stdinc.h` utilities, most of
 which Zig's `std` already does. They follow in that order. All of them can be
 called through `zplatform.c` now. Until the GPU API is wrapped, the 2D

@@ -86,7 +86,7 @@ fn untranslated(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
         const prefix = "pub const ";
         const marker = " = @compileError(";
         if (!std.mem.startsWith(u8, line, prefix)) continue;
-        const end = std.mem.indexOf(u8, line, marker) orelse continue;
+        const end = std.mem.find(u8, line, marker) orelse continue;
         try names.append(a, line[prefix.len..end]);
     }
     return names.items;
@@ -96,10 +96,10 @@ fn untranslated(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
 fn exportedFunctions(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
     var names: std.ArrayList([]const u8) = .empty;
     var at: usize = 0;
-    while (std.mem.indexOfPos(u8, text, at, "extern SDL_DECLSPEC")) |start| {
-        const end = std.mem.indexOfScalarPos(u8, text, start, ';') orelse break;
+    while (std.mem.findPos(u8, text, at, "extern SDL_DECLSPEC")) |start| {
+        const end = std.mem.findScalarPos(u8, text, start, ';') orelse break;
         at = end;
-        const call = std.mem.indexOfPos(u8, text[0..end], start, "SDLCALL") orelse continue;
+        const call = std.mem.findPos(u8, text[0..end], start, "SDLCALL") orelse continue;
         var i = call + "SDLCALL".len;
         while (i < end and std.ascii.isWhitespace(text[i])) i += 1;
         const first = i;
@@ -116,17 +116,17 @@ const VaListFunction = struct { name: []const u8, indices: []const usize };
 fn vaListParams(a: std.mem.Allocator, text: []const u8) ![]const VaListFunction {
     var found: std.ArrayList(VaListFunction) = .empty;
     var at: usize = 0;
-    while (std.mem.indexOfPos(u8, text, at, "extern SDL_DECLSPEC")) |start| {
-        const end = std.mem.indexOfScalarPos(u8, text, start, ';') orelse break;
+    while (std.mem.findPos(u8, text, at, "extern SDL_DECLSPEC")) |start| {
+        const end = std.mem.findScalarPos(u8, text, start, ';') orelse break;
         at = end;
-        const call = std.mem.indexOfPos(u8, text[0..end], start, "SDLCALL") orelse continue;
+        const call = std.mem.findPos(u8, text[0..end], start, "SDLCALL") orelse continue;
         var i = call + "SDLCALL".len;
         while (i < end and std.ascii.isWhitespace(text[i])) i += 1;
         const first = i;
         while (i < end and (std.ascii.isAlphanumeric(text[i]) or text[i] == '_')) i += 1;
         if (i == first) continue;
         const name = text[first..i];
-        const open = std.mem.indexOfScalarPos(u8, text[0..end], i, '(') orelse continue;
+        const open = std.mem.findScalarPos(u8, text[0..end], i, '(') orelse continue;
 
         // The parameter list: to the matching parenthesis, split at the
         // commas outside any nested one (a callback's own parameters).
@@ -164,7 +164,7 @@ fn macroWrappers(a: std.mem.Allocator, text: []const u8) ![]const Wrapper {
     while (lines.next()) |line| {
         const is_void = std.mem.startsWith(u8, line, "ZP_WRAP_VOID(");
         if (!is_void and !std.mem.startsWith(u8, line, "ZP_WRAP(")) continue;
-        const open = std.mem.indexOfScalar(u8, line, '(').?;
+        const open = std.mem.findScalar(u8, line, '(').?;
         var fields = std.mem.splitScalar(u8, line[open + 1 ..], ',');
         const file = std.mem.trim(u8, fields.first(), " ");
         if (!is_void) _ = fields.next();

@@ -7,7 +7,7 @@ const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
 const video = @import("../video.zig");
 const payload = @import("payload.zig");
-const EventType = @import("event_type.zig").EventType;
+const EventType = @import("types.zig").EventType;
 
 const Recoverable = err.Recoverable;
 const Window = video.Window;

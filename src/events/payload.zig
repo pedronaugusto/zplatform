@@ -31,7 +31,7 @@ const joystick = @import("../joystick.zig");
 const gamepad = @import("../gamepad.zig");
 const sensor = @import("../sensor.zig");
 const device = @import("device.zig");
-const EventType = @import("event_type.zig").EventType;
+const EventType = @import("types.zig").EventType;
 
 const Ticks = timer.Ticks;
 const WindowId = video.WindowId;

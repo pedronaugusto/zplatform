@@ -36,7 +36,7 @@ const mirror = @import("mirror.zig");
 const thread_class = @import("thread_class.zig");
 const timer = @import("timer.zig");
 const event = @import("events/event.zig");
-const types = @import("events/event_type.zig");
+const types = @import("events/types.zig");
 const payload = @import("events/payload.zig");
 const device = @import("events/device.zig");
 

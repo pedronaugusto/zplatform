@@ -133,9 +133,9 @@ and EGL/GL. Three kinds of files are involved:
    - Where it does not (meson's `#mesondefine`, xcb's XML), a small Zig
      generator step reads the upstream template or XML and writes the header.
    - No generated output is checked in, and nothing needs Python or meson.
-   - For one target, a test compares each output with the upstream build's
-     own output. That output was captured once, and its provenance (the
-     project, its tag, the command) is stated beside the test.
+   - A test checks that the build configures exactly the headers it lists.
+     Their text is not compared with upstream's own configure output
+     (docs/testing.md, "The Linux headers").
 
 **macOS** needs Apple's SDK for its frameworks (Cocoa, Metal, QuartzCore,
 GameController, CoreHaptics, AVFoundation, CoreAudio, AudioToolbox, IOKit,
@@ -201,8 +201,7 @@ src/
 tools/          harvest.zig: the header harvester behind section 1 and the ledger
 ci/             preflight.json, workflow.json, layers.zig, ledger.zon, coverage.zig,
                 test_setup.zig, consumer.zig, abi_drift.zig
-tests/          smoke.c (the C smoke test), linux/ (the configured headers'
-                upstream captures and their provenance)
+tests/          smoke.c (the C smoke test)
 bench/          dynapi.zig: the dynamic API's jump (section 2)
 examples/       the README's code, compiled and run
 ```
@@ -889,7 +888,7 @@ hosted run passes, D3D12 on WARP is unproven.
 - landing: the source checks (coverage, test setup and the consumer check
   among them), the README's snippets, and the Debug suite on native Linux,
   macOS and Windows; the macOS job also compiles the other macOS
-  architecture, and the configured headers are compared on every host;
+  architecture;
 - release: the ReleaseSafe suite on every host and ReleaseFast on Linux,
   the hardened run, and the cross job, which compiles every target of
   `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl,

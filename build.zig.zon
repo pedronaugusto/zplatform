@@ -208,8 +208,8 @@
             .lazy = true,
         },
         .aegis = .{
-            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.5.0#a5e31b494b9a1eda241e9c9dc2b2920a486fe0fe",
-            .hash = "aegis-0.5.0-rsxourRYDgBBm4yeSU1kWElAmUuEXC6qoeZPs_FVLRUs",
+            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.5.1#1114a8af2ebaa48bee6aa21ba89f077ed6ea65a0",
+            .hash = "aegis-0.5.1-rsxourZqDgA5PtZgqxWGXDk3Pi5lhNR_x5RuATjKxETM",
         },
     },
     .paths = .{
@@ -223,8 +223,8 @@
     },
     .dev_dependencies = .{
         .preflight = .{
-            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.22.0#1952655a04bdf5456ed998f2e7f7ed5148f7cd76",
-            .hash = "preflight-0.22.0-LX1Zwp9UNwCvAY_Xc33923B3Jtk_4VCS3CVrTfEQqCWC",
+            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.23.2#07dfcc51ee2379ba889c9ffd90486552b648ebcf",
+            .hash = "preflight-0.23.2-LX1ZwpvJOACIjUF5VkbHYCdvspzR8l52UEW-e8KvxMUb",
         },
         .shakedown = .{
             .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.8.0#b92eb37a348af71e193068369c13ad9ff45f7d5f",

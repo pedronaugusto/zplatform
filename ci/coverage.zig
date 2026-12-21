@@ -118,7 +118,7 @@ pub const Report = struct {
     thread: std.EnumArray(harvest.Thread, u32) = .initFill(0),
     assigned: std.EnumArray(Assigned, u32) = .initFill(0),
     /// The verdicts by the header that declares each function, "" for none.
-    by_header: std.StringArrayHashMapUnmanaged(Verdicts) = .empty,
+    by_header: std.array_hash_map.String(Verdicts) = .empty,
 
     pub fn printTally(r: Report, w: *Io.Writer) !void {
         try w.print("coverage: {d} names: done {d} (wrapped {d}, raw std {d}, raw superseded {d}), open {d} (of which raw platform {d}), exempt {d}; " ++
@@ -277,7 +277,7 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
         return report;
     }
 
-    var families: std.StringArrayHashMapUnmanaged(Family) = .empty;
+    var families: std.array_hash_map.String(Family) = .empty;
     var entries: std.ArrayList(Entry) = .empty;
     try ctx.readRoot(&families, &entries);
     if (report.problems != 0 and entries.items.len == 0) return report;
@@ -337,7 +337,7 @@ const Context = struct {
         return @intCast(ctx.ast.tokenLocation(0, ctx.ast.firstToken(ast_node)).line + 1);
     }
 
-    fn readRoot(ctx: *Context, families: *std.StringArrayHashMapUnmanaged(Family), entries: *std.ArrayList(Entry)) !void {
+    fn readRoot(ctx: *Context, families: *std.array_hash_map.String(Family), entries: *std.ArrayList(Entry)) !void {
         const root = Zoir.Node.Index.root;
         const s = switch (root.get(&ctx.zoir)) {
             .struct_literal => |s| s,
@@ -407,7 +407,7 @@ const Context = struct {
         return "(unnamed entry)";
     }
 
-    fn readFamily(ctx: *Context, node: Zoir.Node.Index, families: *std.StringArrayHashMapUnmanaged(Family)) !void {
+    fn readFamily(ctx: *Context, node: Zoir.Node.Index, families: *std.array_hash_map.String(Family)) !void {
         const line = ctx.lineOf(node);
         const name = ctx.nameOf(node);
         const s = switch (node.get(&ctx.zoir)) {
@@ -589,7 +589,7 @@ const Context = struct {
         return .{ .raw = .{ .reason = reason.?, .by = by, .text = text } };
     }
 
-    fn checkEntry(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family)) !void {
+    fn checkEntry(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.array_hash_map.String(Family)) !void {
         const r = ctx.report;
         r.names += 1;
         const verdict = e.verdict orelse return ctx.problemAt(e.line, e.name, "no .verdict", .{});
@@ -698,7 +698,7 @@ const Context = struct {
     /// The two caller checks for one entry: a `wrapped` verdict has a
     /// caller, and every caller of a main-class function asserts the main
     /// thread first.
-    fn checkCallers(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family), found: ?std.ArrayList(Reference)) !void {
+    fn checkCallers(ctx: *Context, e: *const Entry, f: *const harvest.Function, families: *std.array_hash_map.String(Family), found: ?std.ArrayList(Reference)) !void {
         const callers = if (found) |list| list.items else &.{};
         if (e.verdict) |verdict| {
             if (verdict == .wrapped and callers.len == 0)
@@ -755,7 +755,7 @@ const Context = struct {
 };
 
 /// Whether SDL, the entry or its family puts the function on the main thread.
-fn isMainClass(e: *const Entry, f: *const harvest.Function, families: *std.StringArrayHashMapUnmanaged(Family)) bool {
+fn isMainClass(e: *const Entry, f: *const harvest.Function, families: *std.array_hash_map.String(Family)) bool {
     if (f.thread == .main) return true;
     if (e.thread_assigned) |t| return t == .main;
     if (e.family) |name| {
@@ -929,7 +929,7 @@ fn isIdentifier(s: []const u8) bool {
 /// imports it.
 fn joinRelative(a: Allocator, from: []const u8, imported: []const u8) Allocator.Error![]const u8 {
     var parts: std.ArrayList([]const u8) = .empty;
-    var dir = std.mem.splitScalar(u8, std.fs.path.dirnamePosix(from) orelse "", '/');
+    var dir = std.mem.splitScalar(u8, std.Io.Dir.path.dirnamePosix(from) orelse "", '/');
     while (dir.next()) |part| if (part.len != 0) try parts.append(a, part);
     var rest = std.mem.splitScalar(u8, imported, '/');
     while (rest.next()) |part| {

@@ -2,8 +2,7 @@
 //! script rather than a template. It is built for the host and run by
 //! `build/linux.zig`. Each subcommand reads the upstream script or template
 //! from the pinned source and does what that script does, for the inputs
-//! SDL's Linux build reaches; tests/linux holds the upstream build's own
-//! output for x86_64-linux-gnu, and build/linux/configured_test.zig compares.
+//! SDL's Linux build reaches.
 //!
 //!   glib-versions   <gen-visibility-macros.py> <gversionmacros.h.in> <glib version> <out>
 //!   glib-visibility <gen-visibility-macros.py> <NAMESPACE> <glib version> <out>
@@ -58,13 +57,13 @@ pub fn main(init: std.process.Init) !void {
                 const lists = rest[i + 2];
                 i += 2;
                 const meson = try readFile(io, arena, meson_path);
-                const dir = std.fs.path.dirname(meson_path) orelse ".";
+                const dir = std.Io.Dir.path.dirname(meson_path) orelse ".";
                 var it = std.mem.splitScalar(u8, lists, ',');
                 while (it.next()) |list| {
                     const names = try mesonFilesList(arena, meson, list);
                     if (names.len == 0) fatal("{s}: no `{s} = files(...)` list", .{ meson_path, list });
                     for (names) |n| try files.append(arena, .{
-                        .path = try std.fs.path.join(arena, &.{ dir, n }),
+                        .path = try std.Io.Dir.path.join(arena, &.{ dir, n }),
                         .name = n,
                     });
                 }
@@ -72,7 +71,7 @@ pub fn main(init: std.process.Init) !void {
                 // Only there so the build system tracks the directory the
                 // --meson-files headers are read from.
             } else {
-                try files.append(arena, .{ .path = a, .name = std.fs.path.basename(a) });
+                try files.append(arena, .{ .path = a, .name = std.Io.Dir.path.basename(a) });
             }
         }
         const template = try readFile(io, arena, rest[1]);
@@ -82,8 +81,8 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "alsa-asoundlib")) {
         if (rest.len != 3) fatal("usage: gen alsa-asoundlib <configure.ac> <include dir> <out>", .{});
         const configure = try readFile(io, arena, rest[0]);
-        const head = try readFile(io, arena, try std.fs.path.join(arena, &.{ rest[1], "asoundlib-head.h" }));
-        const tail = try readFile(io, arena, try std.fs.path.join(arena, &.{ rest[1], "asoundlib-tail.h" }));
+        const head = try readFile(io, arena, try std.Io.Dir.path.join(arena, &.{ rest[1], "asoundlib-head.h" }));
+        const tail = try readFile(io, arena, try std.Io.Dir.path.join(arena, &.{ rest[1], "asoundlib-tail.h" }));
         const out = try alsaAsoundlib(arena, configure, head, tail);
         try writeFile(io, rest[2], out);
     } else if (std.mem.eql(u8, cmd, "alsa-version")) {
@@ -96,10 +95,7 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-fn fatal(comptime fmt: []const u8, args: anytype) noreturn {
-    std.debug.print("gen: " ++ fmt ++ "\n", args);
-    std.process.exit(1);
-}
+const fatal = std.process.fatal;
 
 fn readFile(io: Io, arena: Allocator, path: []const u8) ![]u8 {
     return Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(64 << 20)) catch |err|

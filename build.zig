@@ -237,9 +237,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     };
 
     //=====================================================================
-    // The build's own tests: the Linux configured headers against the
-    // upstream captures (configured for x86_64-linux-gnu on any host), and
-    // the harvester behind the coverage check.
+    // The build's own tests: which Linux headers are configured (for
+    // x86_64-linux-gnu, on any host), and the harvester behind the coverage
+    // check.
     //=====================================================================
 
     const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });

@@ -18,9 +18,8 @@ whole gate as CI does. The `test` step holds:
   the host builds (BINDING.md, "The ABI check");
 - the C smoke test, a C program over SDL's own API against an SDL built
   with Zig's C sanitizer;
-- the build's own tests: the Linux configured headers against the captures
-  in `tests/linux/` (their provenance is in `tests/linux/PROVENANCE.md`),
-  the header harvester, and the ABI drift program's;
+- the build's own tests: which Linux headers are configured (below), the
+  header harvester, and the ABI drift program's;
 - one run of each benchmark with `--smoke`, which checks it works and
   measures nothing.
 
@@ -117,6 +116,25 @@ tier runs it as the declared job "D3D12 on WARP" on `windows-latest`
 (`ci/workflow.json`; a release job also runs nightly). It is awaiting its
 first run: until a hosted run passes, nothing has shown that SDL's D3D12
 backend renders on WARP.
+
+## The Linux headers
+
+SDL's Linux build needs 20 headers that upstream projects write when they
+are configured or built (glib's `glibconfig.h`, D-Bus's `dbus-arch-deps.h`,
+PipeWire's `version.h` and the like). zplatform's build writes them from the
+pinned sources, with the target's values. In this release their text is not
+compared with upstream's own configure output, and neither is
+`SDL_build_config.h`. What stands behind them:
+
+- SDL's C sources compile with them for each Linux target, x86_64 and
+  aarch64, glibc and musl, in the cross job;
+- the whole test suite runs, on the SDL built with them, on hosted Linux
+  runners: x86_64 in every tier, aarch64 in the nightly;
+- `build/linux/configured_test.zig` checks, on any host, that the build
+  configures exactly the 20 it lists.
+
+A wrong value that still compiles, in a driver no headless test starts (X11,
+Wayland, the audio servers), would pass all three.
 
 ## Seeds
 

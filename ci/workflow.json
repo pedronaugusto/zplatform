@@ -7,20 +7,44 @@
     "x86_64-windows-gnu",
     "aarch64-windows-gnu"
   ],
+  "systems": [
+    "x86_64-linux",
+    "aarch64-linux",
+    "aarch64-macos",
+    "x86_64-macos",
+    "x86_64-windows",
+    "aarch64-windows"
+  ],
   "jobs": [
-    {"name": "ABI drift", "step": "abi-drift", "tiers": ["nightly"]},
-    {"name": "D3D12 on WARP", "step": "gpu-warp", "os": ["windows-latest"], "tiers": ["release"]}
+    {
+      "name": "ABI drift",
+      "step": "abi-drift",
+      "tiers": [
+        "nightly"
+      ]
+    },
+    {
+      "name": "D3D12 on WARP",
+      "step": "gpu-warp",
+      "os": [
+        "windows-latest"
+      ],
+      "tiers": [
+        "release"
+      ]
+    }
   ],
   "hardened": true,
   "fuzz_minutes": 0,
   "toolchain": {
-    "tag": "v0.22.0",
+    "tag": "v0.23.2",
     "hashes": {
-      "linux-zig-0.17.1": "N-V-__8AAACRKgW_t51h_DnEf9nziqi2hA3o-f00xAKe-KyF",
-      "linux-arm-zig-0.17.1": "N-V-__8AAGArBwWhQJS8yiNmoR-720ktTbZEVI24XJEn_zL2",
-      "macos-zig-0.17.1": "N-V-__8AAOiGxwAWEyxgvlkD-q3moZGHvIPyl5V4bRQ5dppb",
-      "windows-zig-0.17.1": "N-V-__8AAABy1QA2exCyI9GKG9zatuTpqHrv7dCwlLzlm1zh",
-      "windows-arm-zig-0.17.1": "N-V-__8AAABmuAAP15j8xQF0AIa-0YH8uZi_h1YydIZDJaJ0"
+      "linux-zig-0.17.1": "N-V-__8AABDXMwXKayY9rHJ2mxrBwDX-ZqYv0QU3U7YuPgxm",
+      "linux-arm-zig-0.17.1": "N-V-__8AAJhUEAXOJ1E7bEE-6YTFPyYHTphiu9rdz1Rxog01",
+      "macos-zig-0.17.1": "N-V-__8AADg0yQAy6nB31XdXj6mRcgxy1CrYIaw_jRixN45H",
+      "windows-zig-0.17.1": "N-V-__8AAAAy1wCX5MVtP4BBYmf4kxJrpmT_yFd6_WN-Jzob",
+      "windows-arm-zig-0.17.1": "N-V-__8AAADeuQC6hO4h7fppN09C5z9MhaYHIJOn38WHvUWQ",
+      "macos-intel-zig-0.17.1": "N-V-__8AAIpa4ADreOtB95tWURp6upVsBta1f5ZeqPawnIRT"
     }
   }
 }

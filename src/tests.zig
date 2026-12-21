@@ -41,4 +41,5 @@ test {
     _ = @import("camera_test.zig");
     _ = @import("app_test.zig");
     _ = @import("testing/allocation_test.zig");
+    _ = @import("testing/abi_lists.zig");
 }

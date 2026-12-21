@@ -248,7 +248,7 @@ const Generated = struct {
     protocols: std.Build.LazyPath,
     /// The Wayland protocol code.
     protocol_sources: []const std.Build.LazyPath,
-    /// Configured headers, by their path under tests/linux/<triple>/.
+    /// Configured headers, by project and path in its build tree.
     configured: []const Configured,
 };
 
@@ -354,10 +354,10 @@ pub fn configure(
 /// sources.
 const c_flags = @import("sdl.zig").c_flags;
 
-/// Every header the Linux build configures for `target`, in one directory with
-/// the layout of tests/linux/<triple>/, which build/linux/configured_test.zig
-/// compares with upstream's own output. Null while a lazy dependency is still
-/// to be fetched: the build is configured again once it is.
+/// Every header the Linux build configures for `target`, in one directory by
+/// project and path in its build tree, which build/linux/configured_test.zig
+/// checks holds exactly the headers it lists. Null while a lazy dependency is
+/// still to be fetched: the build is configured again once it is.
 pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
     const deps = lazyDeps(b) orelse return null;
     const generated = generate(b, sdl, deps, target);
@@ -1062,9 +1062,8 @@ fn dynamic(comptime soname: []const u8) []const u8 {
 }
 
 /// The Linux keys of SDL_build_config.h, as SDL's CMake sets them on a glibc
-/// system with every backend's headers present (checked against SDL's own
-/// configure output in tests/linux/x86_64-linux-gnu/sdl/SDL_build_config.h).
-/// The few that depend on the glibc version follow the target's.
+/// system with every backend's headers present. The few that depend on the
+/// glibc version follow the target's.
 fn linuxConfig(t: std.Target) LinuxConfig {
     const musl = t.abi.isMusl();
     const glibc_2_38 = if (t.os.versionRange().gnuLibCVersion()) |v|
