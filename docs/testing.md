@@ -14,8 +14,9 @@ whole gate as CI does. The `test` step holds:
   each built in Debug, ReleaseSafe and ReleaseFast;
 - the README's examples, built and run on SDL's dummy video and audio
   drivers and the software renderer;
-- the ABI check, run for the target and compiled for every other target
-  the host builds (BINDING.md, "The ABI check");
+- the ABI check: SDL's declarations compared while it compiles, for the
+  target and every other target the host builds, and the macros run beside
+  C's (BINDING.md, "The ABI check");
 - the C smoke test, a C program over SDL's own API against an SDL built
   with Zig's C sanitizer;
 - the build's own tests: which Linux headers are configured (below), the
@@ -23,7 +24,9 @@ whole gate as CI does. The `test` step holds:
 - one run of each benchmark with `--smoke`, which checks it works and
   measures nothing.
 
-For a target the host cannot run, each program is compiled and not run.
+For a target the host cannot run, each program is compiled and linked, and
+not run. Zig links a program only when something asks for its file, so
+`build.zig` asks (`dependOnLinked`).
 Steps of their own: `check-coverage` (docs/coverage.md), `check-test-setup`
 (below), `check-consumer` (a project that depends on zplatform through
 `b.dependency`, built with nothing fetched and run: a window on the dummy
@@ -141,7 +144,7 @@ Wayland, the audio servers), would pass all three.
 preflight's test runner shuffles the tests and prints its seed when a run
 fails: `PREFLIGHT_TEST_SEED=<seed>` repeats that order. The ABI check's
 macro comparisons draw their arguments from a fixed seed in
-`src/testing/abi.zig`, so every run calls each macro with the same
+`src/testing/abi_macros_test.zig`, so every run calls each macro with the same
 arguments.
 
 ## What is not tested

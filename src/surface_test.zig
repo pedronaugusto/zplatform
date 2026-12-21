@@ -361,6 +361,76 @@ test "an image round-trips through BMP and PNG, in memory and on disk" {
     try expectError(error.SdlFailed, Surface.loadBmpIo(garbage_stream, true));
 }
 
+/// A stream that takes `room` bytes and no more, and counts its closing.
+const Sink = struct {
+    room: usize,
+    closed: u32 = 0,
+
+    fn open(self: *Sink) !*c.iostream.SDL_IOStream {
+        const iface: c.iostream.SDL_IOStreamInterface = .{
+            .version = @sizeOf(c.iostream.SDL_IOStreamInterface),
+            .size = null,
+            .seek = seek,
+            .read = null,
+            .write = write,
+            .flush = null,
+            .close = close,
+        };
+        return c.iostream.SDL_OpenIO(&iface, self) orelse error.SdlFailed;
+    }
+
+    fn seek(_: ?*anyopaque, offset: i64, _: c.iostream.SDL_IOWhence) callconv(.c) i64 {
+        return offset;
+    }
+
+    fn write(userdata: ?*anyopaque, _: ?*const anyopaque, size: usize, _: ?*c.iostream.SDL_IOStatus) callconv(.c) usize {
+        const self: *Sink = @ptrCast(@alignCast(userdata.?));
+        const taken = @min(size, self.room);
+        self.room -= taken;
+        return taken;
+    }
+
+    fn close(userdata: ?*anyopaque) callconv(.c) bool {
+        const self: *Sink = @ptrCast(@alignCast(userdata.?));
+        self.closed += 1;
+        return true;
+    }
+};
+
+test "a stream that takes a part of an image is a failure, and is closed on every path" {
+    try headless.setUp();
+    const src = try solid(8, 8, red);
+    defer src.destroy();
+
+    // SDL itself calls the cut PNG a success, which is why savePngIo does not
+    // hand it the caller's stream.
+    var cut: Sink = .{ .room = 10 };
+    try expect(c.surface.SDL_SavePNG_IO(src.toRaw(), try cut.open(), true));
+    try expectEqual(@as(u32, 1), cut.closed);
+    cut = .{ .room = 10 };
+    try expectError(error.SdlFailed, src.savePngIo(try cut.open(), true));
+    try expect(err.lastError().len > 0);
+    try expectEqual(@as(u32, 1), cut.closed);
+
+    var whole: Sink = .{ .room = 1 << 20 };
+    try src.savePngIo(try whole.open(), true);
+    try expect(whole.room < 1 << 20);
+    try expectEqual(@as(u32, 1), whole.closed);
+
+    // SDL has no BMP of 4 bits a pixel, and returns before it closes.
+    const four_bits = try Surface.create(4, 4, .index4msb);
+    defer four_bits.destroy();
+    _ = try four_bits.createPalette();
+    var unprepared: Sink = .{ .room = 1 << 20 };
+    try expectError(error.SdlFailed, four_bits.saveBmpIo(try unprepared.open(), true));
+    try expectEqual(@as(u32, 1), unprepared.closed);
+    var saved: Sink = .{ .room = 1 << 20 };
+    try src.saveBmpIo(try saved.open(), true);
+    try expectEqual(@as(u32, 1), saved.closed);
+
+    try expectError(error.SdlFailed, src.savePng(".zig-cache/tmp/zplatform-no-such-directory/image.png"));
+}
+
 test "pixels convert and premultiply between caller buffers" {
     try headless.setUp();
     // RGBA32 is the bytes R, G, B, A in memory, whatever the byte order.

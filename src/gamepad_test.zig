@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
@@ -362,17 +363,23 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     all.deinit();
     try expect(found);
 
-    // A line counts only with a platform field naming this platform;
-    // macOS also takes SDL 2's name for it.
+    // A line counts only with a platform field naming this platform
+    // (SDL_gamepad.c:2398); macOS also takes SDL 2's name for it.
     const lines =
         \\03000000aaaa0000bbbb000000000000,zplatform io one,a:b0,platform:macOS,
         \\03000000aaaa0000cccc000000000000,zplatform io two,a:b0,platform:Mac OS X,
         \\03000000aaaa0000dddd000000000000,zplatform io three,a:b0,platform:Linux,
-        \\03000000aaaa0000eeee000000000000,zplatform io four,a:b0,
+        \\03000000aaaa0000eeee000000000000,zplatform io four,a:b0,platform:Windows,
+        \\03000000aaaa0000ffff000000000000,zplatform io five,a:b0,
         \\
     ;
     const io = try err.nonNull(c.iostream.SDL_IOFromConstMem(lines, lines.len));
-    try expectEqual(@as(c_int, 2), try gamepad.addMappingsFromIo(io, true));
+    const counted: c_int = switch (builtin.target.os.tag) {
+        .macos => 2,
+        .linux, .windows => 1,
+        else => @compileError("count the lines above that name this platform"),
+    };
+    try expectEqual(counted, try gamepad.addMappingsFromIo(io, true));
     try expectError(error.SdlFailed, gamepad.addMappingsFromFile("zplatform-no-such-mappings.txt"));
     const path = ".zig-cache/zplatform-gamepad-mappings.txt";
     try err.ok(c.iostream.SDL_SaveFile(path, lines, lines.len));

@@ -39,9 +39,18 @@
 //! can unpack it (.tar.gz, .tar.xz or .tar.zst). The others are pinned at the
 //! archive their forge makes of the tag, which is the tag's tree:
 //!
-//! - libxkbcommon, JACK2 and systemd publish no release archive.
-//! - alsa-lib and libusb publish theirs only as .tar.bz2 (libusb also as
-//!   .7z), which Zig's package fetch cannot unpack.
+//! - libxkbcommon and JACK2 publish no release archive.
+//! - alsa-lib publishes its own only as .tar.bz2, which Zig's package fetch
+//!   cannot unpack.
+//!
+//! systemd and libusb are pinned at one path of Debian's GitLab copy of their
+//! tags (salsa.debian.org, the `upstream/` tags): the tags' own archives hold
+//! names or a link that cannot be unpacked on every Windows host
+//! (UPSTREAM.md). One header is read from each, `libudev.h` of systemd 263 and
+//! `libusb.h` of libusb 1.0.30, both under LGPL-2.1-or-later as their first
+//! lines say, and both byte for byte the upstream tag's. GitLab packs these
+//! archives on request; Zig hashes the files they unpack to, not the archive,
+//! so one packed differently still matches its pin.
 //!
 //! Where a release archive differs from the tag's tree in a way the build
 //! sees:

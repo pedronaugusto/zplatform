@@ -742,8 +742,8 @@ pixels. A missing device skips the test by name and never passes silently.
 
 **The ABI check.** This follows zjolt's mechanism (`docs/abi.md` there),
 pointed at SDL's headers instead of our own. A test-only module translates
-`SDL3/SDL.h` with `addTranslateC`, and a comptime walk over `zplatform.c`
-compares every declaration by name:
+`SDL3/SDL.h` with `addTranslateC`, and a comptime walk over `zplatform.c`,
+compiled and never linked, compares every declaration by name:
 
 - every function's parameter count, variadic-ness, and parameter and return
   types by size, alignment and scalar identity (signedness, int or float);
@@ -758,7 +758,8 @@ scratch copy of the sources it makes one edit of one raw file at a time (a
 field's type changed in signedness alone, a field dropped, a constant's
 value, a parameter's type, a return type, a function dropped, an
 enumerator's value, a `va_list` declared as C's own `[*c]u8`, a macro's
-body off by one), builds and runs the check for each, and counts a
+body off by one), compiles the declarations and runs the macros for each,
+and counts a
 mutation refused only when the check fails with a line that names the
 declaration. The unmutated check must pass first, or no refusal would
 prove anything. It builds the check once per mutation, so it is a step of
@@ -817,7 +818,7 @@ calls the assertion: every `c.<header>.SDL_X` of a function SDL tags
 must follow `thread_class.main(` in the innermost function around it. A
 reference outside any function is refused.
 
-**API mirrors.** The ABI check's third test walks the API's public types and
+**API mirrors.** The ABI check also walks the API's public types and
 proves each typed ID, flag word, enum and aegis scalar against its raw twin
 (BINDING.md, "API mirrors").
 

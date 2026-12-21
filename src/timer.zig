@@ -127,6 +127,10 @@ pub const TimerNs = struct {
 /// It must stay valid until the timer is removed and any call already
 /// running has returned. The timer thread runs every timer's calls one after
 /// another, so a slow `fire` delays the others.
+///
+/// Call `init.init` first. The first timer starts SDL's timer thread, and
+/// where SDL has no main thread yet, starting one makes the calling thread
+/// SDL's main thread.
 pub fn add(interval: Milliseconds, context: anytype) Error!Timer {
     const pending = callback.stored(c.timer.SDL_TimerCallback, "fire", context);
     const id = try err.nonZero(c.timer.SDL_AddTimer(interval.raw(), pending.function, pending.userdata));
@@ -135,6 +139,7 @@ pub fn add(interval: Milliseconds, context: anytype) Error!Timer {
 
 /// `add` in nanoseconds: `context` has
 /// `pub fn fire(self, id: TimerId, interval: Nanoseconds) Nanoseconds`.
+/// Call `init.init` first, as for `add`.
 pub fn addNs(interval: Nanoseconds, context: anytype) Error!TimerNs {
     const pending = callback.stored(c.timer.SDL_NSTimerCallback, "fire", context);
     const id = try err.nonZero(c.timer.SDL_AddTimerNS(interval.raw(), pending.function, pending.userdata));

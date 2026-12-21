@@ -91,7 +91,9 @@ Rules:
 
 `src/testing/abi.zig` translates SDL's `SDL3/SDL.h`, with `SDL3/SDL_vulkan.h`
 and `SDL3/SDL_main.h`, from the pinned `sdl` dependency, a test-only module
-built by `build/abi.zig`. It first asserts that it read SDL 3.4.22:
+built by `build/abi.zig`. It is compiled and never linked: it names every
+function SDL exports, and all it proves is decided at compile time. It first
+asserts that it read SDL 3.4.22:
 `/opt/homebrew/include` holds another SDL, and a check against that copy
 proves nothing. It then walks the `pub` declarations of `zplatform.c` by
 reflection and compares each with the C declaration of the same name:
@@ -107,7 +109,7 @@ reflection and compares each with the C declaration of the same name:
   offset, size and scalar identity;
 - **constants:** value, and for a string, the bytes.
 
-A third test checks the API layer's types against their raw twins: "API
+It also checks the API layer's types against their raw twins: "API
 mirrors", below.
 
 A declaration the walk cannot classify is a compile error, never a pass. A
@@ -119,13 +121,14 @@ declaration that is not `pub` (`thread.zig`'s `_beginthreadex`) is not walked.
 a function `zp_<name>` that calls SDL's own macro or inline function. An
 `inline fn` without its line is a compile error, and so is a line for a file
 in `c.files` that lacks the `inline fn`. The wrapper's signature must match
-the `inline fn`'s. A test then calls both with the same arguments and
+the `inline fn`'s. `src/testing/abi_macros_test.zig`, a program of its own,
+then calls both with the same arguments and
 requires the same result, the same bytes behind each pointer, and the same
 calls to the SDL functions the shim stands in for (the check links no SDL).
 The arguments are every integer constant of the file plus edge and seeded
 values for an integer, the IEEE edges for a float, and small field values
-for a struct. The comparison runs on the host; for other targets it is only
-compiled.
+for a struct. The comparison runs on the host; for other targets it is
+compiled and linked.
 
 **Completeness.** `c.files` must list every file of `c`. Each file must
 declare every function SDL exports from its header, and no function of
@@ -259,7 +262,7 @@ condition SDL's header uses. A sentinel SDL's getters return on failure
 (`SDL_BLENDMODE_INVALID`, `SDL_SCALEMODE_INVALID`) is omitted too, and the
 wrapper reports it as an error.
 
-`src/testing/abi.zig`'s third test walks every public type reachable from
+`src/testing/abi.zig` also walks every public type reachable from
 `zplatform`, past `c`, and refuses:
 
 - an enum or packed struct without `Raw`, unless `unpaired` in `abi.zig`
@@ -268,7 +271,7 @@ wrapper reports it as an error.
 - a size, alignment, tag type or backing integer that differs from `Raw`;
 - a `raw_also` type that is not an integer of `Raw`'s bits and signedness
   on the target, or that is `Raw` itself. The check is compiled for each
-  target, so each pairing is proved for each; another test reads Zig's C
+  target, so each pairing is proved for each; another block reads Zig's C
   type sizes for every family target, the ones this host does not build
   included (`unsigned short` is 16 bits and `int` 32 on each);
 - an enum field whose raw constant is missing, has another type or another

@@ -64,9 +64,9 @@ The source checks are lexical: they read tokens, not types. A call through
 an alias of `c` or of a function would escape them, and BINDING.md's naming
 rule forbids such aliases.
 
-Declaration is the ABI check's to prove, not the ledger's: its second test
-refuses an exported function that `zplatform.c` does not declare, and its
-first a raw file that declares a function its header does not export.
+Declaration is the ABI check's to prove, not the ledger's: it refuses an
+exported function that `zplatform.c` does not declare, and a raw file that
+declares a function its header does not export.
 
 ## The tally
 

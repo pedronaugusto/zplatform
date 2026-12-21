@@ -58,9 +58,11 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     tests.root_module.linkLibrary(package.artifact("SDL3"));
     sdl_build.addAppleSdk(p, tests.root_module, target);
-    const run_tests = b.addRunArtifact(tests);
-    run_tests.setCwd(p.path("."));
-    test_step.dependOn(&run_tests.step);
+    if (canRun(b, target.result)) {
+        const run_tests = b.addRunArtifact(tests);
+        run_tests.setCwd(p.path("."));
+        test_step.dependOn(&run_tests.step);
+    } else dependOnLinked(test_step, tests);
 
     // The thread checks' death tests: a program that runs each case in a
     // child of its own and judges how the child ended
@@ -82,7 +84,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             const run = b.addRunArtifact(thread_death);
             run.expectExitCode(0);
             test_step.dependOn(&run.step);
-        } else test_step.dependOn(&thread_death.step);
+        } else dependOnLinked(test_step, thread_death);
     }
 
     // The caller-buffer contracts' death tests: a short buffer, a
@@ -105,7 +107,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             const run = b.addRunArtifact(buffer_death);
             run.expectExitCode(0);
             test_step.dependOn(&run.step);
-        } else test_step.dependOn(&buffer_death.step);
+        } else dependOnLinked(test_step, buffer_death);
     }
 
     // The D3D12 proof on WARP: SDL's Direct3D 12 GPU backend creates a
@@ -128,7 +130,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         const run = b.addRunArtifact(gpu_warp);
         run.stdio = .inherit;
         gpu_warp_step.dependOn(&run.step);
-    } else gpu_warp_step.dependOn(&gpu_warp.step);
+    } else dependOnLinked(gpu_warp_step, gpu_warp);
 
     //=====================================================================
     // The examples: the README's code, each block a region of one of them
@@ -156,7 +158,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             run.setEnvironmentVariable("SDL_RENDER_DRIVER", "software");
             run.expectExitCode(0);
             examples_step.dependOn(&run.step);
-        } else examples_step.dependOn(&example.step);
+        } else dependOnLinked(examples_step, example);
     }
     test_step.dependOn(examples_step);
 
@@ -164,7 +166,8 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The ABI check: run for the target, and where the target is the
     // host's own system, compiled for every other family target this host
     // builds.
-    // Every comparison is made at compile time, so the compile is the check.
+    // Every declaration is compared at compile time, so for those the compile
+    // is the check; only the macros run.
     //=====================================================================
 
     const abi_step = b.step("abi", "Check zplatform.c against SDL's header (run natively, compiled for the other targets this host builds)");
@@ -224,7 +227,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         const run = b.addRunArtifact(smoke);
         run.expectExitCode(0);
         smoke_step.dependOn(&run.step);
-    } else smoke_step.dependOn(&smoke.step);
+    } else dependOnLinked(smoke_step, smoke);
     test_step.dependOn(smoke_step);
 
     // A macOS target needs Apple's SDK, which only a Mac has, so the release
@@ -347,8 +350,9 @@ fn zplatformModule(p: *std.Build, package: *std.Build.Dependency, target: std.Bu
     return module;
 }
 
-/// One ABI check of `target` under `step`: run where the host runs the
-/// target, compiled otherwise.
+/// The ABI check of `target` under `step`: its declarations compiled, never
+/// linked (`abi.Check`), and its macros run where the host runs the target,
+/// linked otherwise.
 fn addAbi(
     b: *std.Build,
     package: *std.Build,
@@ -358,7 +362,8 @@ fn addAbi(
     optimize: std.lang.Optimize,
 ) void {
     const check = abi.addCheck(b, package, sdl, target, optimize);
-    if (canRun(b, target.result)) step.dependOn(&b.addRunArtifact(check).step) else step.dependOn(&check.step);
+    step.dependOn(&check.declarations.step);
+    if (canRun(b, target.result)) step.dependOn(&b.addRunArtifact(check.macros).step) else dependOnLinked(step, check.macros);
 }
 
 /// The targets the family builds (docs/design.md §2).
@@ -389,6 +394,15 @@ fn hostSystem(target: std.Build.ResolvedTarget) bool {
 
 fn sameTriple(x: std.Target, y: std.Target) bool {
     return x.cpu.arch == y.cpu.arch and x.os.tag == y.os.tag and x.abi == y.abi;
+}
+
+/// Makes `step` build `program` for a target this host cannot run, down to the
+/// linked file. Zig builds a program whose file nothing asks for without
+/// linking it (`-fno-emit-bin`), and a symbol the link cannot find then fails
+/// first on the target's own host.
+fn dependOnLinked(step: *std.Build.Step, program: *std.Build.Step.Compile) void {
+    _ = program.getEmittedBin();
+    step.dependOn(&program.step);
 }
 
 /// Whether this host runs `target`: the host's OS and CPU.

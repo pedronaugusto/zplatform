@@ -331,22 +331,48 @@ pub const Surface = opaque {
     }
 
     /// Writes the surface as BMP to `stream`, closing it before returning
-    /// when `close_io` is true. `stream` is SDL's raw I/O stream, until
-    /// zplatform wraps `SDL_iostream.h`.
+    /// when `close_io` is true, even when it fails. `stream` is SDL's raw I/O
+    /// stream, until zplatform wraps `SDL_iostream.h`.
     pub fn saveBmpIo(self: *Surface, stream: *IoStream, close_io: bool) Error!void {
-        return err.ok(c.surface.SDL_SaveBMP_IO(self.toRaw(), stream, close_io));
+        // SDL leaves the stream open when it cannot prepare the surface, and
+        // reports that like the failures after which it is closed
+        // (UPSTREAM.md), so the closing is done here.
+        const saved = err.ok(c.surface.SDL_SaveBMP_IO(self.toRaw(), stream, false));
+        return closeAfter(saved, stream, close_io);
     }
 
-    /// Writes the surface as a PNG file at `path`, as `saveBmp` does.
+    /// Writes the surface as a PNG file at `path`, as `saveBmp` does. Fails
+    /// when the file could not take the whole image.
     pub fn savePng(self: *Surface, path: [:0]const u8) Error!void {
-        return err.ok(c.surface.SDL_SavePNG(self.toRaw(), path));
+        const png = try self.encodePng();
+        defer _ = c.iostream.SDL_CloseIO(png);
+        const file = try err.nonNull(c.iostream.SDL_IOFromFile(path, "wb"));
+        return closeAfter(writeWhole(png, file), file, true);
     }
 
     /// Writes the surface as PNG to `stream`, closing it before returning
-    /// when `close_io` is true. `stream` is SDL's raw I/O stream, until
-    /// zplatform wraps `SDL_iostream.h`.
+    /// when `close_io` is true, even when it fails. The image is encoded in
+    /// memory first and written in one call; a stream that takes only a part
+    /// of it is a failure. `stream` is SDL's raw I/O stream, until zplatform
+    /// wraps `SDL_iostream.h`.
     pub fn savePngIo(self: *Surface, stream: *IoStream, close_io: bool) Error!void {
-        return err.ok(c.surface.SDL_SavePNG_IO(self.toRaw(), stream, close_io));
+        return closeAfter(self.writePng(stream), stream, close_io);
+    }
+
+    fn writePng(self: *Surface, stream: *IoStream) Error!void {
+        const png = try self.encodePng();
+        defer _ = c.iostream.SDL_CloseIO(png);
+        return writeWhole(png, stream);
+    }
+
+    /// The surface as PNG in a memory stream, which the caller closes. SDL
+    /// takes any part of the image written for success (UPSTREAM.md), and a
+    /// memory stream that grows takes all of it or nothing.
+    fn encodePng(self: *Surface) Error!*IoStream {
+        const memory = try err.nonNull(c.iostream.SDL_IOFromDynamicMem());
+        errdefer _ = c.iostream.SDL_CloseIO(memory);
+        try err.ok(c.surface.SDL_SavePNG_IO(self.toRaw(), memory, false));
+        return memory;
     }
 
     /// Turns RLE encoding on or off. An encoded surface blits faster when it
@@ -743,4 +769,25 @@ fn expectInside(r: Rect, surface: *Surface) void {
     const inside = r.x >= 0 and r.y >= 0 and r.w >= 0 and r.h >= 0 and
         r.w <= raw.w - r.x and r.h <= raw.h - r.y;
     aegis.assert.invariant(inside, "zplatform.surface: an unchecked blit was given a rectangle outside its surface");
+}
+
+/// Writes everything `memory`, a stream of `SDL_IOFromDynamicMem`, holds to
+/// `stream`, and fails when it takes less.
+fn writeWhole(memory: *IoStream, stream: *IoStream) Error!void {
+    const size = std.math.cast(usize, c.iostream.SDL_GetIOSize(memory)) orelse return error.SdlFailed;
+    const bytes = try err.nonNull(c.properties.SDL_GetPointerProperty(c.iostream.SDL_GetIOProperties(memory), c.iostream.SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, null));
+    if (c.iostream.SDL_WriteIO(stream, bytes, size) == size) return;
+    // SDL clears the message before a write, and a stream that takes a part
+    // may leave none.
+    if (err.lastError().len == 0) err.setError("the stream took only a part of the image", .{});
+    return error.SdlFailed;
+}
+
+/// `result`, with `stream` closed first when `close_io` is true. A close that
+/// fails is a failure of a write that did not.
+fn closeAfter(result: Error!void, stream: *IoStream, close_io: bool) Error!void {
+    if (!close_io) return result;
+    const closed = err.ok(c.iostream.SDL_CloseIO(stream));
+    try result;
+    return closed;
 }

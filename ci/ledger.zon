@@ -7939,7 +7939,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.surface.Surface.savePng", .text = "SDL_SavePNG reports success when the file took only a part of the image; savePng encodes with SDL_SavePNG_IO in memory and fails unless the file takes all of it" } },
         },
         .{
             .name = "SDL_SavePNG_IO",

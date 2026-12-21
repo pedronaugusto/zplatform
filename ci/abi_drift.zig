@@ -18,9 +18,9 @@
 //! `zplatform ABI` and the declaration's name: a failure for any other
 //! reason (a typo in the mutation, a broken command line) is reported as a
 //! wrong failure, never counted. The check is built as the build builds it
-//! (`build/abi.zig`), with Zig's command line, so each mutation is one build
-//! of the check and one run of its tests: the macro comparisons run, the
-//! rest is decided at compile time.
+//! (`build/abi.zig`), with Zig's command line, so each mutation is one
+//! compile of the declarations, which decides everything but the macros, and
+//! where that passes one build and run of the macro comparisons.
 //!
 //! It prints one line per mutation and exits 1 unless every one was refused
 //! for its own reason.
@@ -197,27 +197,53 @@ fn apply(a: Allocator, io: Io, inputs: Inputs, mutation: Mutation) !?Outcome {
     return try runCheck(a, io, inputs);
 }
 
-/// Builds the ABI check over the scratch sources and runs its tests, as
-/// `build/abi.zig` builds it for the host: `src/testing/abi.zig` importing
-/// the API (`zplatform`, stripped, with aegis), the translated header
-/// (`sdl_h`, stripped), its lists and SDL's export list, with the macro shim
-/// compiled in and libc linked.
+/// The two halves of the ABI check, as `build/abi.zig` builds them.
+const Half = enum {
+    /// `src/testing/abi.zig`: compiled, neither linked nor run.
+    declarations,
+    /// `src/testing/abi_macros_test.zig`, with the macro shim: built and run.
+    macros,
+};
+
+/// Runs the ABI check over the scratch sources: the declarations, then,
+/// where they pass, the macros.
 fn runCheck(a: Allocator, io: Io, inputs: Inputs) !Outcome {
+    const declarations = try runHalf(a, io, inputs, .declarations);
+    if (!declarations.passed) return declarations;
+    return runHalf(a, io, inputs, .macros);
+}
+
+/// Builds one half as `build/abi.zig` builds it for the host: its root
+/// importing the API (`zplatform`, stripped, with aegis), the translated
+/// header (`sdl_h`, stripped) and its lists, the declarations with SDL's
+/// export list, the macros with the shim compiled in.
+fn runHalf(a: Allocator, io: Io, inputs: Inputs, half: Half) !Outcome {
     const src = inputs.scratch;
     var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ inputs.zig, "test", "--cache-dir", try a.print("{s}/cache", .{src}) });
-    // The root module: the check, with libc, SDL's headers and the shim.
-    try argv.appendSlice(a, &.{ "-lc", try a.print("-I{s}/include", .{inputs.sdl}) });
-    try argv.appendSlice(a, &.{ "-cflags", "-std=c11", "-Wall", "-Wextra", "-Werror", "--" });
-    try argv.append(a, try a.print("{s}/src/testing/abi_macros.c", .{src}));
-    for ([_][]const u8{ "zplatform", "sdl_h", "sdl_lists", "sdl_dynapi_sym" }) |name| try argv.appendSlice(a, &.{ "--dep", name });
-    try argv.append(a, try a.print("-Mroot={s}/src/testing/abi.zig", .{src}));
+    try argv.append(a, inputs.zig);
+    try argv.appendSlice(a, switch (half) {
+        .declarations => &.{ "build-obj", "-fno-emit-bin" },
+        // LLVM as in `build/abi.zig`, which says why.
+        .macros => &.{ "test", "-fllvm" },
+    });
+    try argv.appendSlice(a, &.{ "--cache-dir", try a.print("{s}/cache", .{src}), "-lc" });
+    if (half == .macros) {
+        try argv.append(a, try a.print("-I{s}/include", .{inputs.sdl}));
+        try argv.appendSlice(a, &.{ "-cflags", "-std=c11", "-Wall", "-Wextra", "-Werror", "--" });
+        try argv.append(a, try a.print("{s}/src/testing/abi_macros.c", .{src}));
+    }
+    for ([_][]const u8{ "zplatform", "sdl_h", "sdl_lists" }) |name| try argv.appendSlice(a, &.{ "--dep", name });
+    if (half == .declarations) try argv.appendSlice(a, &.{ "--dep", "sdl_dynapi_sym" });
+    try argv.append(a, try a.print("-Mroot={s}/src/testing/{s}", .{ src, switch (half) {
+        .declarations => "abi.zig",
+        .macros => "abi_macros_test.zig",
+    } }));
     // The modules it imports, the two that declare externs stripped.
     try argv.appendSlice(a, &.{ "-fstrip", "--dep", "aegis", try a.print("-Mzplatform={s}/src/zplatform.zig", .{src}) });
     try argv.append(a, try a.print("-Maegis={s}", .{inputs.aegis}));
     try argv.appendSlice(a, &.{ "-fstrip", try a.print("-Msdl_h={s}", .{inputs.header}) });
     try argv.append(a, try a.print("-Msdl_lists={s}", .{inputs.lists}));
-    try argv.append(a, try a.print("-Msdl_dynapi_sym={s}/src/dynapi/SDL_dynapi.sym", .{inputs.sdl}));
+    if (half == .declarations) try argv.append(a, try a.print("-Msdl_dynapi_sym={s}/src/dynapi/SDL_dynapi.sym", .{inputs.sdl}));
     const result = try std.process.run(a, io, .{ .argv = argv.items, .cwd = .{ .path = src } });
     return .{
         .passed = result.term == .exited and result.term.exited == 0,

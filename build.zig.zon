@@ -107,13 +107,13 @@
             .lazy = true,
         },
         .systemd = .{
-            .url = "https://github.com/systemd/systemd/archive/refs/tags/v263.tar.gz",
-            .hash = "N-V-__8AACrFuwZ0bKM_PIeFjJVIL9f4z_ab4z-AqvryAROC",
+            .url = "https://salsa.debian.org/systemd-team/systemd/-/archive/upstream/263/systemd-upstream-263.tar.gz?path=src/libudev",
+            .hash = "N-V-__8AAAOgAQBtBjipWCjQFsrTwHbYQ8QGwOyWBJnj2ggw",
             .lazy = true,
         },
         .libusb = .{
-            .url = "https://github.com/libusb/libusb/archive/refs/tags/v1.0.30.tar.gz",
-            .hash = "N-V-__8AAPiYHABnv0glu6zoTGkhikaLpjx-2pBKdChsqtW4",
+            .url = "https://salsa.debian.org/aurel32/libusb-1.0/-/archive/upstream/1.0.30/libusb-1.0-upstream-1.0.30.tar.gz?path=libusb",
+            .hash = "N-V-__8AADe1EgCLQvvER5WyB2ERRdwY6QFGLA_6KZIRaJAg",
             .lazy = true,
         },
 

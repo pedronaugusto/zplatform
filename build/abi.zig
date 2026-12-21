@@ -1,4 +1,5 @@
-//! The ABI check's build: `src/testing/abi.zig` over `zplatform.c` and the
+//! The ABI check's build: `src/testing/abi.zig`, compiled and never linked,
+//! and `src/testing/abi_macros_test.zig`, run, over `zplatform.c` and the
 //! API's types, against SDL's own `SDL3/SDL.h`, with `SDL3/SDL_vulkan.h` and
 //! `SDL3/SDL_main.h` which `SDL.h` does not include, as translate-c reads them from the pinned
 //! `sdl` dependency, with SDL's export list and each header's functions for
@@ -60,20 +61,29 @@ pub fn inputs(
     return .{ .header = header.getOutput(), .lists = list.addOutputFileArg2("sdl_lists.zig", .{}) };
 }
 
-/// The test artifact of the ABI check for `target`, made in `b` from the
-/// sources of `package`. Every comparison is made at compile time, so
-/// compiling it for a target checks that target's layout.
+/// The two halves of the ABI check for one target.
+pub const Check = struct {
+    /// `src/testing/abi.zig`: every declaration against SDL's header, decided
+    /// while it compiles. An object whose file nothing asks for, so Zig
+    /// analyzes it and links nothing: it names every function SDL exports,
+    /// and a link would have to find them all.
+    declarations: *std.Build.Step.Compile,
+    /// `src/testing/abi_macros_test.zig`: every `inline fn` called beside C's
+    /// own macro. A test program, linked and run.
+    macros: *std.Build.Step.Compile,
+};
+
+/// The ABI check for `target`, made in `b` from the sources of `package`.
 pub fn addCheck(
     b: *std.Build,
     package: *std.Build,
     sdl: *std.Build.Dependency,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
-) *std.Build.Step.Compile {
+) Check {
     // The two modules that declare externs, the API's and SDL's translated
-    // header, are stripped: the check is made at compile time, and their debug
-    // info would make every extern it inspects a symbol the link must find.
-    // The check's own module keeps its debug info, which glint's lint reads.
+    // header, are stripped. The check's own modules keep their debug info,
+    // which glint's lint reads.
     // The API, rooted at `src/zplatform.zig`, holds the raw layer as `c`: the
     // check reaches both through it, since one file cannot be in two modules.
     const api = b.createModule(.{
@@ -87,28 +97,42 @@ pub fn addCheck(
     });
     const shim = package.path("src/testing/abi_macros.c");
     const read = inputs(b, package, sdl, target, optimize);
+    const imports: []const std.Build.Module.Import = &.{
+        .{ .name = "zplatform", .module = api },
+        .{ .name = "sdl_h", .module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true }) },
+        .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
+    };
 
-    const header_module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true });
-
-    const check = b.addTest(.{
+    const declarations = b.addObject(.{
         .name = "abi",
         .root_module = b.createModule(.{
             .root_source_file = package.path("src/testing/abi.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
-            .imports = &.{
-                .{ .name = "zplatform", .module = api },
-                .{ .name = "sdl_h", .module = header_module },
-                .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
-            },
+            .imports = imports,
         }),
     });
     // SDL's export list, which the check reads at compile time.
-    check.root_module.addAnonymousImport("sdl_dynapi_sym", .{ .root_source_file = sdl.path("src/dynapi/SDL_dynapi.sym") });
+    declarations.root_module.addAnonymousImport("sdl_dynapi_sym", .{ .root_source_file = sdl.path("src/dynapi/SDL_dynapi.sym") });
+
+    const macros = b.addTest(.{
+        .name = "abi-macros",
+        .root_module = b.createModule(.{
+            .root_source_file = package.path("src/testing/abi_macros_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = imports,
+        }),
+        // Zig's own x86_64 backend writes debug info that names every extern
+        // of a file whose declarations the program lists, called or not and
+        // stripped or not, and the link then needs all of SDL. LLVM's does not.
+        .use_llvm = true,
+    });
     // The shim proper: each wrapper calls SDL's macro, and stand-ins for the
     // SDL functions the macros call, since the check links no SDL.
-    check.root_module.addIncludePath(sdl.path("include"));
-    check.root_module.addCSourceFile(.{ .file = shim, .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
-    return check;
+    macros.root_module.addIncludePath(sdl.path("include"));
+    macros.root_module.addCSourceFile(.{ .file = shim, .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+    return .{ .declarations = declarations, .macros = macros };
 }

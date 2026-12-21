@@ -18,13 +18,18 @@
 //!   order, with its offset, size and type as above;
 //! - type aliases and enums: the type as above;
 //! - constants: the value, and a string byte for byte;
-//! - `inline fn` macros: the signature where C's twin has one, else the
-//!   parameter count and, over integers, the value at a few arguments.
+//! - `inline fn` macros: the signature, against the macro's C wrapper and
+//!   C's twin where it has one. What they compute is the other half's to
+//!   prove (`abi_macros_test.zig`).
+//!
+//! All of it is decided while this file compiles, so it is built as an object
+//! no file is asked of (`build/abi.zig`): nothing is linked, since a link
+//! would have to find every function SDL exports, and nothing runs.
 //!
 //! The walk also proves the file list complete, and each file complete
 //! against its header: every function SDL exports from `SDL_<file>.h` is
 //! declared in `c/<file>.zig`, and nothing else is. The one file named
-//! otherwise is `c/sdl_main.zig`, for `SDL_main.h` (`renamed_headers`). A second test proves
+//! otherwise is `c/sdl_main.zig`, for `SDL_main.h` (`renamed_headers`). A second block proves
 //! that every function SDL exports (`SDL_dynapi.sym`) is declared somewhere.
 //!
 //! A function the host's headers hide (Android, iOS, GDK) has no twin here;
@@ -38,7 +43,7 @@
 //! single-versus-many, the sentinel, and a pointee's signedness are the Zig
 //! side's word alone; and type info carries no parameter names.
 //!
-//! A third test walks the API layer and proves that each of its types that
+//! A third block walks the API layer and proves that each of its types that
 //! stands for an SDL type matches its raw twin (BINDING.md, "API mirrors"):
 //! an enum each value, a flag word each bit, a typed ID its integer, an
 //! aegis scalar the integer it crosses SDL as, all by size and alignment
@@ -51,44 +56,22 @@ const zplatform = @import("zplatform");
 const c = zplatform.c;
 const h = @import("sdl_h");
 const lists = @import("sdl_lists");
+const shape = @import("abi_shape.zig");
 
-const pin = .{ 3, 4, 22 };
-
-const quota = 50_000_000;
-
-fn fail(comptime msg: []const u8) noreturn {
-    @compileError("zplatform ABI: " ++ msg);
-}
-
-fn num(comptime n: anytype) []const u8 {
-    return std.fmt.comptimePrint("{d}", .{n});
-}
+const Pointer = shape.Pointer;
+const assertPinned = shape.assertPinned;
+const fail = shape.fail;
+const fileName = shape.fileName;
+const num = shape.num;
+const pointerOf = shape.pointerOf;
+const quota = shape.quota;
 
 fn params(comptime n: usize) []const u8 {
     return num(n) ++ (if (n == 1) " parameter" else " parameters");
 }
 
-/// The SDL this check reads, before anything is compared: /opt/homebrew/include
-/// holds another SDL, and a check against that copy proves nothing.
-fn assertPinned() void {
-    comptime {
-        const read = .{ h.SDL_MAJOR_VERSION, h.SDL_MINOR_VERSION, h.SDL_MICRO_VERSION };
-        if (read[0] != pin[0] or read[1] != pin[1] or read[2] != pin[2]) {
-            fail("the translated header is SDL " ++ num(read[0]) ++ "." ++ num(read[1]) ++ "." ++
-                num(read[2]) ++ ", not the pinned " ++ num(pin[0]) ++ "." ++ num(pin[1]) ++ "." ++ num(pin[2]));
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Names
-
-/// A raw file's name, `init` for `c/init.zig`, from its type name.
-fn fileName(comptime F: type) []const u8 {
-    const full = @typeName(F);
-    const dot = std.mem.findScalarLast(u8, full, '.') orelse return full;
-    return full[dot + 1 ..];
-}
 
 /// The raw files not named after their header. `SDL_main.h` would be
 /// `c/main.zig`, an import preflight's structure check refuses, so it is
@@ -213,19 +196,6 @@ fn isUntranslated(comptime name: []const u8) bool {
 
 // ---------------------------------------------------------------------------
 // Type comparison
-
-const Pointer = struct { child: type, is_const: bool, optional: bool, c: bool };
-
-fn pointerOf(comptime T: type) ?Pointer {
-    return switch (@typeInfo(T)) {
-        .pointer => |p| .{ .child = p.child, .is_const = p.attrs.@"const", .optional = false, .c = p.size == .c },
-        .optional => |o| switch (@typeInfo(o.child)) {
-            .pointer => |p| .{ .child = p.child, .is_const = p.attrs.@"const", .optional = true, .c = false },
-            else => null,
-        },
-        else => null,
-    };
-}
 
 /// `Ours` (the Zig side) against `Theirs` (translate-c's), as a value crosses
 /// the boundary.
@@ -1082,488 +1052,74 @@ fn checkMirrors() Mirrors {
 // ---------------------------------------------------------------------------
 // The tests
 
-test "abi: every declaration matches SDL's header" {
-    comptime {
-        @setEvalBranchQuota(quota);
-        assertPinned();
-
-        // The file list is complete: a namespace of `c` missing from `files`
-        // would be a file nothing checks.
-        const decls = @typeInfo(c).@"struct".decl_names;
-        var listed = 0;
-        for (decls) |name| {
-            if (std.mem.eql(u8, name, "files")) continue;
-            const F = @field(c, name);
-            if (@TypeOf(F) != type) fail("`c." ++ name ++ "` is not a raw file");
-            var found = false;
-            for (c.files) |G| found = found or G == F;
-            if (!found) fail("`c." ++ name ++ "` is missing from `c.files`, so nothing checks it");
-            listed += 1;
-        }
-        if (listed != c.files.len) fail("`c.files` lists a file that `c` does not export");
-        for (renamed_headers) |renamed| {
-            var named = false;
-            for (c.files) |F| named = named or std.mem.eql(u8, fileName(F), renamed.file);
-            if (!named) fail("`renamed_headers` names `c." ++ renamed.file ++ "`, which `c.files` does not list; drop the entry here and in BINDING.md");
-        }
-
-        var tally: Tally = .{};
-        for (c.files) |F| checkFile(F, &tally);
-        checkWrappers();
-    }
-}
-
-test "abi: every exported function is declared" {
-    const missing = comptime blk: {
-        @setEvalBranchQuota(quota);
-        assertPinned();
-        assertExempt();
-        var names: []const []const u8 = &.{};
-        for (exported) |name| {
-            var found = false;
-            for (c.files) |F| {
-                if (@hasDecl(F, name) and @typeInfo(@TypeOf(@field(F, name))) == .@"fn") found = true;
-            }
-            if (!found) names = names ++ .{name};
-        }
-        break :blk names;
-    };
-    if (missing.len == 0) return;
-    // Grouped by the header that declares each, with a count per header.
-    const groups = comptime blk: {
-        @setEvalBranchQuota(quota);
-        var out: []const struct { []const u8, []const []const u8 } = &.{};
-        var placed: []const []const u8 = &.{};
-        for (@typeInfo(lists.header_functions).@"struct".decl_names) |header| {
-            var names: []const []const u8 = &.{};
-            for (@field(lists.header_functions, header)) |name| {
-                for (missing) |m| if (std.mem.eql(u8, m, name)) {
-                    names = names ++ .{name};
-                };
-            }
-            if (names.len > 0) out = out ++ .{.{ header, names }};
-            placed = placed ++ names;
-        }
-        var rest: []const []const u8 = &.{};
-        for (missing) |m| {
-            var found = false;
-            for (placed) |p| found = found or std.mem.eql(u8, m, p);
-            if (!found) rest = rest ++ .{m};
-        }
-        if (rest.len > 0) out = out ++ .{.{ "(no header)", rest }};
-        break :blk out;
-    };
-    std.debug.print("{d} of the {d} functions SDL exports are not declared in zplatform.c:\n", .{ missing.len, exported.len });
-    inline for (groups) |g| {
-        std.debug.print("  {s}: {d}\n", .{ g[0], g[1].len });
-        inline for (g[1]) |name| std.debug.print("    {s}\n", .{name});
-    }
-    return error.UndeclaredFunctions;
-}
-
-// ---------------------------------------------------------------------------
-// Macros against C itself
-//
-// Every inline fn is called next to its C wrapper over the same arguments, and
-// the two must return the same value (a float bit for bit), leave the same
-// bytes behind in what their pointer parameters point to, and make the same
-// calls to the SDL functions the shim stands in for. The arguments, for each
-// parameter by its type:
-//
-// - an integer: 0, 1, 2 and the powers of two around a byte and a short with
-//   their neighbours, the type's minimum and maximum and their neighbours, the
-//   sign edge, 32 values from a seeded generator, and every integer constant
-//   of the inline fn's own file (every SDL_PIXELFORMAT_* for a pixel-format
-//   predicate);
-// - a float: both zeros, ±1, ½, the type's epsilon, smallest normal, smallest
-//   subnormal and maximum, both infinities, a NaN, and 16 seeded values;
-// - a struct, by value or behind a pointer: 16 values built field by field
-//   from small samples, each twice, so that two pointers can hold equal
-//   values; a NULL pointer only where `probe_rules` says C tests for it;
-// - a C string: "", "a", "zplatform", "%s %d %%" and "été";
-// - an opaque, `void` or function pointer, which SDL never reads here: NULL
-//   and one address.
-//
-// Every combination when there are at most `max_calls` of them; otherwise
-// `max_calls` seeded draws and the diagonal, so that every sample is used.
-
-const max_calls = 4096;
-const seed = 0x5D1_0322;
-
-const Range = struct { comptime_int, comptime_int };
-
-/// Where the probes differ from the default for a name.
-const Rule = struct {
-    /// Per parameter, the integers to probe, inclusive: C's own expression is
-    /// undefined outside them (a signed shift or product past `int`).
-    ranges: []const ?Range = &.{},
-    /// Whether NULL is part of the function's contract (C tests for it).
-    null_ok: bool = false,
-};
-
-const probe_rules = struct {
-    // `(type) << 24` and the other signed shifts overflow `int` past each
-    // field's width: type, order and layout are 4 bits, bits and bytes 8.
-    pub const SDL_DEFINE_PIXELFORMAT: Rule = .{ .ranges = &.{ .{ 0, 15 }, .{ 0, 15 }, .{ 0, 15 }, .{ 0, 255 }, .{ 0, 255 } } };
-    // `major * 1000000 + minor * 1000 + patch` overflows `int` past these.
-    pub const SDL_VERSIONNUM: Rule = .{ .ranges = &.{ .{ -2146, 2146 }, .{ -999, 999 }, .{ -999, 999 } } };
-    // Through SDL_VERSIONNUM, as above.
-    pub const SDL_VERSION_ATLEAST: Rule = .{ .ranges = &.{ .{ -2146, 2146 }, .{ -999, 999 }, .{ -999, 999 } } };
-    // `1u << ((X)-1)` shifts by -1 at 0: SDL defines it for the buttons
-    // SDL_BUTTON_LEFT (1) to SDL_BUTTON_X2 (5).
-    pub const SDL_BUTTON_MASK: Rule = .{ .ranges = &.{.{ 1, 5 }} };
-    // The rect helpers test their pointers for NULL in C, so NULL is a probe.
-    pub const SDL_PointInRect: Rule = .{ .null_ok = true };
-    pub const SDL_RectEmpty: Rule = .{ .null_ok = true };
-    pub const SDL_RectsEqual: Rule = .{ .null_ok = true };
-    pub const SDL_PointInRectFloat: Rule = .{ .null_ok = true };
-    pub const SDL_RectEmptyFloat: Rule = .{ .null_ok = true };
-    pub const SDL_RectsEqualEpsilon: Rule = .{ .null_ok = true };
-    pub const SDL_RectsEqualFloat: Rule = .{ .null_ok = true };
-};
-
-fn ruleOf(comptime name: []const u8) Rule {
-    return if (@hasDecl(probe_rules, name)) @field(probe_rules, name) else .{};
-}
-
-fn rangeOf(comptime rule: Rule, comptime i: usize) ?Range {
-    return if (i < rule.ranges.len) rule.ranges[i] else null;
-}
-
-const Prng = std.Random.DefaultPrng;
-
-fn intSamples(comptime T: type, comptime F: type, comptime range: ?Range, comptime salt: u64) []const T {
-    comptime {
-        @setEvalBranchQuota(quota);
-        const min = std.math.minInt(T);
-        const max = std.math.maxInt(T);
-        const bits = @typeInfo(T).int.bits;
-        var wanted: []const comptime_int = &.{
-            0,       1,      2,       3,               7,                     8,    15,   16,
-            31,      32,     33,      63,              64,                    127,  128,  255,
-            256,     0xFFFF, 0x10000, -1,              -2,                    -128, -129, min,
-            min + 1, max,    max - 1, 1 << (bits - 1), (1 << (bits - 1)) - 1,
-        };
-        if (range) |r| wanted = wanted ++ .{ r[0], r[0] + 1, @divTrunc(r[0] + r[1], 2), r[1] - 1, r[1] };
-        // Every integer constant of the file.
-        for (@typeInfo(F).@"struct".decl_names) |name| {
-            const V = @TypeOf(@field(F, name));
-            if (V == type or @typeInfo(V) == .@"fn") continue;
-            if (@typeInfo(V) == .int or @typeInfo(V) == .comptime_int) wanted = wanted ++ .{@as(comptime_int, @field(F, name))};
-        }
-        const lo = if (range) |r| @max(r[0], min) else min;
-        const hi = if (range) |r| @min(r[1], max) else max;
-        var out: []const T = &.{};
-        for (wanted) |v| if (v >= lo and v <= hi) {
-            out = out ++ .{@as(T, v)};
-        };
-        var prng = Prng.init(seed ^ salt);
-        for (0..32) |_| out = out ++ .{prng.random().intRangeAtMost(T, lo, hi)};
-        return out;
-    }
-}
-
-fn floatSamples(comptime T: type) []const T {
-    comptime {
-        @setEvalBranchQuota(quota);
-        var out: []const T = &.{
-            0.0,                   -0.0,                  1.0,                  -1.0,                     0.5,
-            std.math.floatEps(T),  -std.math.floatEps(T), std.math.floatMin(T), std.math.floatTrueMin(T), std.math.floatMax(T),
-            -std.math.floatMax(T), std.math.inf(T),       -std.math.inf(T),     std.math.nan(T),
-        };
-        var prng = Prng.init(seed);
-        for (0..16) |_| out = out ++ .{(prng.random().float(T) - 0.5) * 2000.0};
-        return out;
-    }
-}
-
-/// Small field values: C's sums of two of them stay defined.
-fn fieldSamples(comptime T: type) []const T {
-    return switch (@typeInfo(T)) {
-        .int => |i| if (i.signedness == .signed)
-            &[_]T{ 0, 1, -1, 2, -2, 3, 5, 10, -10, 100, -100, 1000, 32767, -32768 }
-        else
-            &[_]T{ 0, 1, 2, 3, 4, 8, 0x10, 0x8010, 0x9120, 0xFFFF, std.math.maxInt(T) },
-        .float => &[_]T{ 0.0, -0.0, 1.0, -1.0, 0.5, 2.25, 100.0, -100.5, 1e-7, std.math.inf(T), -std.math.inf(T), std.math.nan(T) },
-        .bool => &[_]T{ false, true },
-        else => &[_]T{},
-    };
-}
-
-fn StructPool(comptime T: type) type {
-    return struct {
-        const items: []const T = blk: {
-            @setEvalBranchQuota(quota);
-            const info = @typeInfo(T).@"struct";
-            var out: []const T = &.{};
-            for (0..16) |j| {
-                var v: T = std.mem.zeroes(T);
-                for (info.field_names, info.field_types, 0..) |fname, FT, i| {
-                    const s = fieldSamples(FT);
-                    if (s.len > 0) @field(v, fname) = s[(j * 7 + i * 5) % s.len];
-                }
-                out = out ++ .{ v, v };
-            }
-            break :blk out;
-        };
-    };
-}
-
-fn valueSamples(comptime T: type, comptime F: type, comptime range: ?Range, comptime salt: u64) []const T {
-    return switch (@typeInfo(T)) {
-        .bool => &[_]bool{ false, true },
-        .int => intSamples(T, F, range, salt),
-        .float => floatSamples(T),
-        .@"struct" => StructPool(T).items,
-        else => @compileError("zplatform ABI: the macro probes have no samples for `" ++ @typeName(T) ++ "`"),
-    };
-}
-
-fn StringPool(comptime C: type) type {
-    return struct {
-        const texts = [_][]const u21{ &.{}, &.{'a'}, &.{ 'z', 'p', 'l', 'a', 't', 'f', 'o', 'r', 'm' }, &.{ '%', 's', ' ', '%', 'd', ' ', '%', '%' }, &.{ 0xE9, 't', 0xE9 } };
-        const items = blk: {
-            var out: [texts.len][:0]const C = undefined;
-            for (texts, 0..) |t, i| {
-                var units: []const C = &.{};
-                for (t) |cp| {
-                    if (C == u8) {
-                        var buf: [4]u8 = undefined;
-                        const n = std.unicode.utf8Encode(cp, &buf) catch unreachable;
-                        units = units ++ buf[0..n];
-                    } else units = units ++ .{@as(C, cp)};
-                }
-                const z = units ++ .{0};
-                out[i] = z[0..units.len :0];
-            }
-            break :blk out;
-        };
-    };
-}
-
-/// How a parameter is probed: by value, or as a pointer to shared constant
-/// samples, or as a pointer to a copy of its own for each side (mutable).
-const Kind = enum { value, shared, own };
-
-fn kindOf(comptime P: type) Kind {
-    const p = pointerOf(P) orelse return .value;
-    if (p.child == anyopaque or @typeInfo(p.child) == .@"opaque" or @typeInfo(p.child) == .@"fn") return .shared;
-    return if (p.is_const) .shared else .own;
-}
-
-/// The samples of parameter `i` of `name`: for `.value` and `.shared` the
-/// arguments themselves, for `.own` the values the pointee starts from.
-fn paramSamples(comptime P: type, comptime F: type, comptime name: []const u8, comptime i: usize) []const SampleOf(P) {
-    const rule = ruleOf(name);
-    const range = rangeOf(rule, i);
-    const salt = i + 1;
-    const p = pointerOf(P) orelse return valueSamples(P, F, range, salt);
-    const T = p.child;
-    if (T == anyopaque or @typeInfo(T) == .@"opaque" or @typeInfo(T) == .@"fn") {
-        return &[_]P{ null, @ptrFromInt(0x10000) };
-    }
-    const info = @typeInfo(@typeInfo(P).optional.child).pointer;
-    if (info.size == .many and info.sentinel() != null) {
-        const pool = StringPool(T).items;
-        var out: []const P = if (rule.null_ok) &.{null} else &.{};
-        for (&pool) |*s| out = out ++ .{@as(P, s.ptr)};
-        return out;
-    }
-    if (!p.is_const) return valueSamples(T, F, range, salt);
-    const pool = valueSamples(T, F, range, salt);
-    var out: []const P = if (rule.null_ok) &.{null} else &.{};
-    for (pool) |*v| out = out ++ .{@as(P, v)};
-    return out;
-}
-
-fn SampleOf(comptime P: type) type {
-    return if (kindOf(P) == .own) pointerOf(P).?.child else P;
-}
-
-fn paramTypes(comptime V: type) []const type {
-    var out: []const type = &.{};
-    for (@typeInfo(V).@"fn".param_types) |P| out = out ++ .{P.?};
-    return out;
-}
-
-/// The wrapper `zp_<name>` as an extern of the Zig side's own parameter types,
-/// which `sameWrapper` proved the same as C's, and C's return type.
-fn wrapperOf(comptime V: type, comptime name: []const u8) *const WrapperFn(V, name) {
-    return @extern(*const WrapperFn(V, name), .{ .name = "zp_" ++ name });
-}
-
-fn WrapperFn(comptime V: type, comptime name: []const u8) type {
-    const Ps = paramTypes(V);
-    const attrs: [Ps.len]std.lang.Type.Fn.ParamAttributes = @splat(.{});
-    const R = @typeInfo(@TypeOf(@field(h, "zp_" ++ name))).@"fn".return_type.?;
-    return @Fn(Ps, &attrs, R, .{ .@"callconv" = .c });
-}
-
-fn inlineFns(comptime F: type) []const []const u8 {
+// Every declaration matches SDL's header.
+comptime {
     @setEvalBranchQuota(quota);
-    var out: []const []const u8 = &.{};
-    for (@typeInfo(F).@"struct".decl_names) |name| {
-        const V = @TypeOf(@field(F, name));
-        if (@typeInfo(V) == .@"fn" and @typeInfo(V).@"fn".attrs.@"callconv" == .@"inline") out = out ++ .{name};
+    assertPinned();
+
+    // The file list is complete: a namespace of `c` missing from `files`
+    // would be a file nothing checks.
+    const decls = @typeInfo(c).@"struct".decl_names;
+    var listed = 0;
+    for (decls) |name| {
+        if (std.mem.eql(u8, name, "files")) continue;
+        const F = @field(c, name);
+        if (@TypeOf(F) != type) fail("`c." ++ name ++ "` is not a raw file");
+        var found = false;
+        for (c.files) |G| found = found or G == F;
+        if (!found) fail("`c." ++ name ++ "` is missing from `c.files`, so nothing checks it");
+        listed += 1;
     }
-    return out;
-}
-
-/// Whether two results are the same, C's `int` comparison standing for a bool.
-fn sameResult(ours: anytype, theirs: anytype) bool {
-    const O = @TypeOf(ours);
-    const T = @TypeOf(theirs);
-    if (O == void) return true;
-    if (O == bool and T != bool) return (theirs == 0 or theirs == 1) and @intFromBool(ours) == theirs;
-    return switch (@typeInfo(O)) {
-        .bool, .int => ours == theirs,
-        .float => @as(@Int(.unsigned, @bitSizeOf(O)), @bitCast(ours)) == @as(@Int(.unsigned, @bitSizeOf(T)), @bitCast(theirs)),
-        .optional, .pointer => address(ours) == address(theirs),
-        else => @compileError("zplatform ABI: the macro probes cannot compare a `" ++ @typeName(O) ++ "`"),
-    };
-}
-
-fn address(p: anytype) usize {
-    return switch (@typeInfo(@TypeOf(p))) {
-        .optional => if (p) |q| @intFromPtr(q) else 0,
-        else => @intFromPtr(p),
-    };
-}
-
-extern fn zp_log_reset() void;
-extern fn zp_log_text() [*:0]const u8;
-
-/// One inline fn against its wrapper over every probe. Returns the number of
-/// calls whose two sides differ, and prints the first few.
-fn compareMacro(comptime F: type, comptime name: []const u8) usize {
-    const ours_fn = @field(F, name);
-    const V = @TypeOf(ours_fn);
-    const theirs_fn = wrapperOf(V, name);
-    const Ps = comptime paramTypes(V);
-    const n = Ps.len;
-
-    // The sample lists, one per parameter, and their lengths.
-    const Lists = comptime blk: {
-        var types: [n]type = undefined;
-        for (Ps, 0..) |P, i| types[i] = []const SampleOf(P);
-        break :blk @Tuple(&types);
-    };
-    const lists_: Lists = comptime blk: {
-        var l: Lists = undefined;
-        for (Ps, 0..) |P, i| l[i] = paramSamples(P, F, name, i);
-        break :blk l;
-    };
-    const lens = comptime blk: {
-        var l: [n]usize = undefined;
-        for (0..n) |i| l[i] = lists_[i].len;
-        break :blk l;
-    };
-    const total = comptime blk: {
-        var t: usize = 1;
-        for (lens) |len| t = std.math.mul(usize, t, len) catch std.math.maxInt(usize);
-        break :blk t;
-    };
-    const exhaustive = total <= max_calls;
-    var longest: usize = 0;
-    for (lens) |len| longest = @max(longest, len);
-    const calls: usize = if (exhaustive) total else max_calls + longest;
-
-    var prng = Prng.init(seed ^ std.hash.Wyhash.hash(0, name));
-    var mismatches: usize = 0;
-    var log_ours: [4096]u8 = undefined;
-    for (0..calls) |call| {
-        // Which sample each parameter takes.
-        var pick: [n]usize = undefined;
-        if (exhaustive) {
-            var rest = call;
-            inline for (0..n) |i| {
-                pick[i] = rest % lens[i];
-                rest /= lens[i];
-            }
-        } else if (call < max_calls) {
-            inline for (0..n) |i| pick[i] = prng.random().uintLessThan(usize, lens[i]);
-        } else {
-            inline for (0..n) |i| pick[i] = (call - max_calls) % lens[i];
-        }
-
-        var own_ours: Owned(Ps) = undefined;
-        var own_theirs: Owned(Ps) = undefined;
-        var args_ours: @Tuple(Ps) = undefined;
-        var args_theirs: @Tuple(Ps) = undefined;
-        _ = .{ &pick, &own_ours, &own_theirs, &args_ours, &args_theirs };
-        inline for (Ps, 0..) |P, i| {
-            const sample = lists_[i][pick[i]];
-            if (comptime kindOf(P) == .own) {
-                own_ours[i] = sample;
-                own_theirs[i] = sample;
-                args_ours[i] = &own_ours[i];
-                args_theirs[i] = &own_theirs[i];
-            } else {
-                args_ours[i] = sample;
-                args_theirs[i] = sample;
-            }
-        }
-
-        zp_log_reset();
-        const ours = @call(.auto, ours_fn, args_ours);
-        const ours_log = std.mem.span(zp_log_text());
-        @memcpy(log_ours[0..ours_log.len], ours_log);
-        zp_log_reset();
-        const theirs = @call(.auto, theirs_fn, args_theirs);
-        const theirs_log = std.mem.span(zp_log_text());
-
-        var same = sameResult(ours, theirs) and std.mem.eql(u8, log_ours[0..ours_log.len], theirs_log);
-        inline for (Ps, 0..) |P, i| {
-            if (comptime kindOf(P) == .own) same = same and std.mem.eql(u8, std.mem.asBytes(&own_ours[i]), std.mem.asBytes(&own_theirs[i]));
-        }
-        if (!same) {
-            mismatches += 1;
-            if (mismatches <= 3) {
-                std.debug.print("zplatform ABI: `c.{s}.{s}` of {any} is {any} on the Zig side but {any} in C\n", .{ fileName(F), name, args_ours, ours, theirs });
-                inline for (Ps, 0..) |P, i| {
-                    if (comptime kindOf(P) == .own) std.debug.print("  parameter {d} points to {any} on the Zig side but {any} in C\n", .{ i + 1, own_ours[i], own_theirs[i] });
-                }
-                if (!std.mem.eql(u8, log_ours[0..ours_log.len], theirs_log)) {
-                    std.debug.print("  calls on the Zig side:\n{s}  calls in C:\n{s}", .{ log_ours[0..ours_log.len], theirs_log });
-                }
-            }
-        }
+    if (listed != c.files.len) fail("`c.files` lists a file that `c` does not export");
+    for (renamed_headers) |renamed| {
+        var named = false;
+        for (c.files) |F| named = named or std.mem.eql(u8, fileName(F), renamed.file);
+        if (!named) fail("`renamed_headers` names `c." ++ renamed.file ++ "`, which `c.files` does not list; drop the entry here and in BINDING.md");
     }
-    if (mismatches > 3) std.debug.print("zplatform ABI: `c.{s}.{s}`: {d} more calls differ\n", .{ fileName(F), name, mismatches - 3 });
-    return mismatches;
+
+    var tally: Tally = .{};
+    for (c.files) |F| checkFile(F, &tally);
+    checkWrappers();
 }
 
-/// For each parameter, the pointee a side owns when the parameter is `.own`.
-fn Owned(comptime Ps: []const type) type {
-    var types: [Ps.len]type = undefined;
-    for (Ps, 0..) |P, i| types[i] = if (kindOf(P) == .own) pointerOf(P).?.child else void;
-    return @Tuple(&types);
-}
-
-test "abi: every inline fn computes what C does" {
-    comptime assertPinned();
-    var mismatches: usize = 0;
-    var compared: usize = 0;
-    inline for (c.files) |F| {
-        inline for (comptime inlineFns(F)) |name| {
-            mismatches += compareMacro(F, name);
-            compared += 1;
+// Every exported function is declared: SDL's own export list, name by name.
+comptime {
+    @setEvalBranchQuota(quota);
+    assertPinned();
+    assertExempt();
+    var missing: []const []const u8 = &.{};
+    for (exported) |name| {
+        var found = false;
+        for (c.files) |F| {
+            if (@hasDecl(F, name) and @typeInfo(@TypeOf(@field(F, name))) == .@"fn") found = true;
         }
+        if (!found) missing = missing ++ .{name};
     }
-    if (mismatches > 0) {
-        std.debug.print("zplatform ABI: {d} calls of the {d} inline fns differ from C's own macros\n", .{ mismatches, compared });
-        return error.MacroMismatch;
+    if (missing.len > 0) {
+        var text: []const u8 = num(missing.len) ++ " of the " ++ num(exported.len) ++ " functions SDL exports are not declared in zplatform.c:";
+        for (missing) |name| text = text ++ " " ++ name ++ " (" ++ declaredIn(name) ++ ")";
+        fail(text);
     }
 }
 
-test "abi: every API type that stands for an SDL type matches its raw twin" {
-    const tally = comptime blk: {
-        @setEvalBranchQuota(quota);
-        break :blk checkMirrors();
-    };
+/// The header that declares `name`, for the message above.
+fn declaredIn(comptime name: []const u8) []const u8 {
+    for (@typeInfo(lists.header_functions).@"struct".decl_names) |header| {
+        for (@field(lists.header_functions, header)) |declared| if (std.mem.eql(u8, declared, name)) return header;
+    }
+    return "no header";
+}
+
+// Every API type that stands for an SDL type matches its raw twin.
+comptime {
+    @setEvalBranchQuota(quota);
+    const tally = checkMirrors();
     // The walk reached the API: each kind it checks is there.
-    try std.testing.expect(tally.enums > 0 and tally.flags > 0 and tally.ids > 0 and tally.scalars == scalar_twins.len and tally.sdl_types > 0 and tally.struct_mirrors > 0 and tally.union_mirrors > 0 and tally.also > 0);
-    try std.testing.expectEqual(@as(usize, unpaired.len), tally.unpaired);
+    if (tally.enums == 0 or tally.flags == 0 or tally.ids == 0 or tally.sdl_types == 0 or tally.struct_mirrors == 0 or tally.union_mirrors == 0 or tally.also == 0) {
+        fail("the walk over the API found no type of a kind it checks (enum, flag word, typed ID, SDL's own type, struct or union mirror, raw_also)");
+    }
+    if (tally.scalars != scalar_twins.len) fail("the walk over the API reached " ++ num(tally.scalars) ++ " of the " ++ num(scalar_twins.len) ++ " aegis scalars");
+    if (tally.unpaired != unpaired.len) fail("the walk over the API reached " ++ num(tally.unpaired) ++ " of the " ++ num(unpaired.len) ++ " types `unpaired` names");
 }
 
 /// The family's targets (build.zig's `family_targets`, docs/design.md §2),
@@ -1578,21 +1134,21 @@ const family_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.T
     .{ .x86_64, .windows, .msvc },
 };
 
-test "abi: the C integers a raw_also pairs are their fixed-width twins on every family target" {
+// The C integers a raw_also pairs are their fixed-width twins on every family
+// target.
+comptime {
     // The mirror check proves each `raw_also` pairing on the target it is
     // compiled for, and the check is compiled only for the targets this
     // host builds (no msvc but on Windows). Zig's own C type sizes, read
     // here for every family target, cover the rest: `unsigned short` is
     // 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
     // (`sensor.SensorType`) on each.
-    comptime {
-        for (family_targets) |triple| {
-            const arch, const tag, const abi = triple;
-            const os: std.Target.Os = .{ .tag = tag, .version_range = .{ .none = {} } };
-            const target: std.Target = .{ .cpu = .baseline(arch, os), .os = os, .abi = abi, .ofmt = .elf, .dynamic_linker = .none };
-            const name = @tagName(arch) ++ "-" ++ @tagName(tag) ++ "-" ++ @tagName(abi);
-            if (target.cTypeBitSize(.ushort) != 16) fail("unsigned short is not 16 bits on " ++ name);
-            if (target.cTypeBitSize(.int) != 32) fail("int is not 32 bits on " ++ name);
-        }
+    for (family_targets) |triple| {
+        const arch, const tag, const abi = triple;
+        const os: std.Target.Os = .{ .tag = tag, .version_range = .{ .none = {} } };
+        const target: std.Target = .{ .cpu = .baseline(arch, os), .os = os, .abi = abi, .ofmt = .elf, .dynamic_linker = .none };
+        const name = @tagName(arch) ++ "-" ++ @tagName(tag) ++ "-" ++ @tagName(abi);
+        if (target.cTypeBitSize(.ushort) != 16) fail("unsigned short is not 16 bits on " ++ name);
+        if (target.cTypeBitSize(.int) != 32) fail("int is not 32 bits on " ++ name);
     }
 }
