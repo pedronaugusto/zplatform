@@ -24,7 +24,7 @@
 //!   joystick/windows/SDL_windows_gaming_input.c is still compiled, as CMake
 //!   does, and is empty.
 //!
-//! Windows, msvc ABI (unverified here; it needs a Windows host with the SDK):
+//! Windows, msvc ABI (it needs a Windows host with the Windows SDK):
 //! - GameInput: `gameinput.h` comes from Microsoft's GameInput package, not
 //!   from the Windows SDK, so it is left out as on gnu.
 //!
@@ -261,7 +261,9 @@ fn addWinrtHeaders(b: *std.Build, module: *std.Build.Module) void {
 }
 
 /// The two WinRT headers SDL includes, then those they reach by `<NAME>`. What
-/// they include by `"NAME"` the compiler finds beside them.
+/// they include by `"NAME"` the compiler finds beside them. SDL compiles with
+/// this list against the Windows SDK 10.0.26100, servicing 9457. Another SDK's
+/// headers may reach others.
 const winrt_headers = [_][]const u8{
     "roapi.h",
     "windows.gaming.input.h",
@@ -1295,8 +1297,8 @@ const windows_config = .{
     .SDL_CAMERA_DRIVER_MEDIAFOUNDATION = true,
 };
 
-/// Windows, msvc ABI, applied on top of `windows_config`. Unverified: an
-/// msvc target builds only on a Windows host with the Windows SDK. This
+/// Windows, msvc ABI, applied on top of `windows_config`. An msvc target
+/// builds only on a Windows host with the Windows SDK, where CI tests it. This
 /// follows SDL's CMake checks against the UCRT and the Windows SDK. They find
 /// no strings.h, no strtok_r, and none of mingw's fseeko/fseeko64/fopen64.
 /// itoa needs oldnames.lib, so SDL's own is used. The Windows SDK ships

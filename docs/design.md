@@ -1012,8 +1012,9 @@ job also runs nightly. It passes there. It draws nothing: shaders on Direct3D
   its Linux runner, ThreadSanitizer, the Vulkan proof, and the ABI-drift
   mutations.
 
-`x86_64-windows-msvc` needs a Windows host with the Windows SDK and is not in
-CI yet. The caps are preflight's.
+`x86_64-windows-msvc` needs a Windows host with the Windows SDK. A landing job
+of its own runs the Debug suite for it (docs/testing.md). The caps are
+preflight's.
 
 ## 12. The tools zplatform uses
 
