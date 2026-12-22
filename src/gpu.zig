@@ -203,7 +203,8 @@ pub const DeviceOptions = struct {
     /// Vulkan: API version, features and extensions beyond SDL's minimum.
     vulkan_options: ?*VulkanOptions = null,
     /// Metal: allows MTLGPUFamilyMac1 hardware, for an app that writes no
-    /// sRGB texture.
+    /// sRGB texture. Without it SDL makes no device on such a GPU, which only
+    /// an Intel Mac can have.
     metal_allow_macfamily1: ?bool = null,
 
     /// Writes the options that are set, and `debug_mode` either way, into
@@ -253,6 +254,10 @@ pub fn getDriver(index: c_int) ?[:0]const u8 {
 /// video is started. It loads and unloads the backend's library to see, so
 /// it must not overlap another device's creation or `SDL_Vulkan_*` library
 /// calls.
+///
+/// For Metal, SDL does not look at the GPU here: on an Intel Mac whose GPU is
+/// older than Apple's Mac2 family this is true, and `createDevice` fails
+/// (`DeviceOptions.metal_allow_macfamily1`).
 pub fn supportsShaderFormats(formats: ShaderFormat, name: ?[:0]const u8) bool {
     return c.gpu.SDL_GPUSupportsShaderFormats(@backingInt(formats), ownership.cString(name));
 }
@@ -269,6 +274,11 @@ pub fn supportsProperties(props: Properties) bool {
 /// `name`. Destroy it with `Device.destroy`. It must not overlap another
 /// device's creation, `supportsShaderFormats` or `SDL_Vulkan_*` library
 /// calls.
+///
+/// On an Intel Mac whose GPU is older than Apple's Mac2 family it fails with
+/// `error.SdlFailed`, and `lastError` says the device does not meet the
+/// hardware requirements. `DeviceOptions.metal_allow_macfamily1` allows
+/// MTLGPUFamilyMac1; zplatform has not been tested on one.
 pub fn createDevice(formats: ShaderFormat, debug_mode: bool, name: ?[:0]const u8) Error!*Device {
     return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUDevice(@backingInt(formats), debug_mode, ownership.cString(name))));
 }

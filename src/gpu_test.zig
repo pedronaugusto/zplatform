@@ -1,7 +1,8 @@
-//! The GPU API on a real device: Metal on macOS, which every macOS host
-//! has, and whatever backend SDL picks elsewhere. A host with no GPU
-//! backend at all (a Linux runner with no Vulkan driver) skips the device
-//! tests, saying so; on macOS a device that cannot be made fails them.
+//! The GPU API on a real device: Metal on macOS, and whatever backend SDL
+//! picks elsewhere. A host with no GPU backend at all (a Linux runner with
+//! no Vulkan driver) skips the device tests, saying so. On macOS a device
+//! that cannot be made fails them, but for an Intel Mac whose GPU is older
+//! than SDL's Metal backend takes, which skips them.
 //!
 //! The build's `gpu-vulkan` step runs these same tests on SDL's Vulkan
 //! backend, on a software Vulkan driver it brings along
@@ -112,20 +113,31 @@ fn shaderCode(device: *gpu.Device, shader: Shader) !Code {
 // The device
 
 /// A device on the backend SDL picks for MSL or SPIR-V, or on Vulkan in the
-/// Vulkan proof. On macOS and in the proof it must be made; elsewhere a host
-/// with no backend skips, saying why. Video is started first (`gpu_video.start`).
+/// Vulkan proof; without one, `noDevice`. Video is started first
+/// (`gpu_video.start`).
 fn openDevice() !*gpu.Device {
     try gpu_video.start();
     errdefer init.quitSubSystem(video);
     const driver: ?[:0]const u8 = if (vulkan_proof.running()) "vulkan" else null;
-    return gpu.createDevice(.{ .msl = true, .spirv = true }, false, driver) catch |e| {
-        if (builtin.target.os.tag == .macos) {
-            std.debug.print("zplatform gpu tests: SDL made no device: {s}\n", .{err.lastError()});
-            return e;
-        }
-        return vulkan_proof.skip("no GPU backend on this host ({s})", .{err.lastError()});
-    };
+    return gpu.createDevice(.{ .msl = true, .spirv = true }, false, driver) catch |e| return noDevice(e);
 }
+
+/// The error of a test SDL made no device for, `e` being SDL's, with why
+/// printed. On macOS it is a failure, but for the one reason an Intel Mac can
+/// have; elsewhere, and there, a skip, which the proof makes a failure.
+fn noDevice(e: anyerror) anyerror {
+    const why = err.lastError();
+    if (builtin.target.os.tag == .macos and !(builtin.target.cpu.arch == .x86_64 and std.mem.eql(u8, why, old_gpu))) {
+        std.debug.print("zplatform gpu tests: SDL made no device: {s}\n", .{why});
+        return e;
+    }
+    return vulkan_proof.skip("no GPU backend on this host ({s})", .{why});
+}
+
+/// SDL's words for a Mac whose GPU is not of Apple's Mac2 family
+/// (`SDL_gpu_metal.m:4561-4587`), as the virtual GPU of the hosted Intel Mac
+/// is not. Every Apple silicon GPU is of it.
+const old_gpu = "Device does not meet the hardware requirements for SDL_GPU Metal";
 
 /// `openDevice` for the compute shader, whose SPIR-V is 1.3: on Vulkan, a
 /// device of version 1.1, which takes it. SDL asks for 1.0 by itself.
@@ -421,7 +433,7 @@ test "a device made from typed options is the one the properties ask for" {
     defer props.destroy();
     try options.apply(props);
     try expect(gpu.supportsProperties(props));
-    const device = try gpu.createDeviceWithOptions(options);
+    const device = gpu.createDeviceWithOptions(options) catch |e| return noDevice(e);
     defer device.destroy();
     try expectEqualStrings(options.name.?, try device.getDriver());
 }
@@ -761,18 +773,44 @@ test "the steady frame allocates nothing: acquire, a render pass with pipeline, 
     defer scene.destroy();
     try device.waitForIdle();
     try allocation.expectNone(Frame{ .scene = scene, .fenced = false });
-    // Fenced, SDL keeps two fences in turn: a frame's fence stays with its
-    // command buffer until the next submit cleans that buffer, so the
-    // second frame makes the second fence (`SDL_gpu_metal.m:2108-2134,
-    // 4119-4126`). One more frame of warm-up than `expectNone` gives.
-    const fenced: Frame = .{ .scene = scene, .fenced = true };
-    try fenced.run();
-    try allocation.expectNone(fenced);
+    try allocation.expectNone(Frame{ .scene = scene, .fenced = true });
 }
 
-/// One frame of the triangle. Unfenced, it waits for the device to be
-/// idle after submitting, so each frame finds SDL's pools as the last one
-/// left them; fenced, it waits on its fence and releases it.
+test "frames that only wait on their fence allocate for a second frame in flight, once" {
+    try headless.requireSeam();
+    const device = try openDevice();
+    defer closeDevice(device);
+    const scene = try Scene.create(device);
+    defer scene.destroy();
+    try device.waitForIdle();
+    const frame: Frame = .{ .scene = scene, .fenced = true };
+    try frame.run();
+    // Waiting on the fence cleans nothing: the next submit does. It also
+    // cleans the frame it submits, if the GPU has finished that one already
+    // (`SDL_gpu_metal.m:4119-4126`). So the first frame that finds the one
+    // before it uncleaned makes the second fence, a second place in the list
+    // of submitted command buffers, and two in the second command buffer's
+    // list of uniform buffers. Which frame that is depends on the GPU's speed.
+    // Those four are Metal's; elsewhere the test asks for no more than that
+    // the frames do not each allocate.
+    const metal = builtin.target.os.tag == .macos and !vulkan_proof.running();
+    const frames = 64;
+    const most: usize = if (metal) 4 else frames / 2;
+    const before = headless.counts().allocations;
+    for (0..frames) |_| {
+        const commands = try device.acquireCommandBuffer();
+        try scene.draw(commands);
+        const fence = try commands.submitAndAcquireFence();
+        defer device.release(fence);
+        try device.waitForFences(true, &.{fence});
+    }
+    try expect(headless.counts().allocations - before <= most);
+}
+
+/// One frame of the triangle, waited on with its fence where `fenced`. It
+/// then waits for the device to be idle, which puts what it used back in
+/// SDL's pools: each frame finds them as the last one did, however fast the
+/// GPU is.
 const Frame = struct {
     scene: Scene,
     fenced: bool,
@@ -785,10 +823,8 @@ const Frame = struct {
             const fence = try commands.submitAndAcquireFence();
             defer device.release(fence);
             try device.waitForFences(true, &.{fence});
-        } else {
-            try commands.submit();
-            try device.waitForIdle();
-        }
+        } else try commands.submit();
+        try device.waitForIdle();
     }
 };
 

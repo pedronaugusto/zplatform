@@ -277,11 +277,13 @@ Measured through the counting allocator (`gpu_test.zig`):
 - a frame of acquire, a render pass with pipeline, vertex buffer, sampler
   and both uniform pushes, a draw, and submit, waited on with
   `waitForIdle`: **0** after one frame of warm-up;
-- the same frame submitted with a fence, waited on and released: **0**
-  after two frames, because SDL keeps two fences in turn (a frame's fence
-  stays with its command buffer until the next submit cleans it,
-  `SDL_gpu_metal.m:2108-2134, 4119-4126`), so the second frame makes the
-  second;
+- the same frame submitted with a fence, waited on and released, and then
+  `waitForIdle`: **0** after one frame of warm-up;
+- frames that wait on their fence alone: at most 4 in 64 frames on Metal,
+  all of them once, at whichever frame first finds the one before it not yet
+  cleaned. A fence's wait puts nothing back in SDL's pools; the next submit
+  does (`SDL_gpu_metal.m:4119-4126`), so there are two command buffers and
+  two fences in turn, and the GPU's speed decides when the second are made;
 - a presenting frame on a hidden window (wait for and acquire the
   swapchain texture, clear it, submit), finished by the GPU before the
   next: **0** after four frames, once SDL's fences and the command buffer's

@@ -807,6 +807,13 @@ because SDL designed it as handles and plain-data create-info structs.
   backend: submit, `waitForFences`, `waitForIdle` and the swapchain acquire
   fail with `error.SdlFailed` on Vulkan, a submit on Direct3D 12, and
   nothing on Metal (section 5, `gpu.Device`).
+- **Which Macs.** SDL's Metal backend takes GPUs of Apple's Mac2 family
+  (`MTLGPUFamilyMac2`), which every Apple silicon Mac's is. On an Intel Mac
+  with an older one `createDevice` fails with `error.SdlFailed`, though
+  `supportsShaderFormats` is true. SDL has an option for the family before,
+  `gpu.DeviceOptions.metal_allow_macfamily1` with `createDeviceWithOptions`,
+  for a program that writes no sRGB texture. zplatform passes it on and has
+  not been tested on such a GPU.
 - **Shaders** come in whatever bytecode each backend takes (SPIR-V, DXIL,
   MSL, Metal library). `device.getShaderFormats()` reports which, as a
   packed struct. Cross-compilation is not SDL's job, and it is not
@@ -824,10 +831,11 @@ because SDL designed it as handles and plain-data create-info structs.
 
 **GPU tests.** GPU tests need a device:
 
-- macOS runners have a Metal device. SDL's Metal backend needs a video
-  driver that makes Metal views, which `offscreen` does not, so the GPU
-  tests start the cocoa driver as a background app and open only hidden
-  windows.
+- Apple silicon runners have a Metal device SDL takes. The Intel Mac's
+  virtual GPU is older than SDL takes ("Which Macs", above), so there the
+  device tests skip, saying so. SDL's Metal backend needs a video driver that
+  makes Metal views, which `offscreen` does not, so the GPU tests start the
+  cocoa driver as a background app and open only hidden windows.
 - Linux: no hosted runner image installs a Vulkan driver. The `gpu-vulkan`
   step brings SwiftShader, a software one, and runs the GPU and Vulkan tests
   on it, where none may skip (docs/testing.md). They pass there. It is a
@@ -1010,7 +1018,8 @@ job also runs nightly. It passes there. It draws nothing: shaders on Direct3D
   Windows runner; the D3D12-on-WARP proof (`gpu-warp`) on `windows-latest`;
   and the Vulkan proof (`gpu-vulkan`) on Linux and Windows;
 - nightly: the ARM runners' suites, the Debug suite of each musl target on
-  its Linux runner, ThreadSanitizer, the Vulkan proof, and the ABI-drift
+  its Linux runner, ReleaseFast on an Apple silicon Mac (the package's tests
+  and death tests), ThreadSanitizer, the Vulkan proof, and the ABI-drift
   mutations.
 
 `x86_64-windows-msvc` needs a Windows host with the Windows SDK. A landing job

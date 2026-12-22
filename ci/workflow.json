@@ -32,6 +32,23 @@
       ]
     },
     {
+      "name": "ReleaseFast on macos-latest",
+      "within": "test (macos-latest, ReleaseSafe)",
+      "step": "ci-test",
+      "args": [
+        "-Doptimize=fast",
+        "-Dci-lint=false",
+        "-Dci-bench-smoke=false",
+        "-Dsuite=package"
+      ],
+      "os": [
+        "macos-latest"
+      ],
+      "tiers": [
+        "nightly"
+      ]
+    },
+    {
       "name": "ABI drift",
       "step": "abi-drift",
       "tiers": [

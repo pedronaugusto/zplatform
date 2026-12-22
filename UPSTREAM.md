@@ -1060,6 +1060,15 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reads its entry with nothing between the two, which ThreadSanitizer reports.
   Each entry is one pointer, and either value of it works. One call to SDL
   before the first thread starts avoids it.
+- **HIDAPI's libusb thread shares plain variables with the others.** On Linux
+  `SDL_hid_exit` stops it by setting `shutdown_event_thread`, an `int` the
+  thread's loop reads with no lock (`src/hidapi/libusb/hid.c:648`, `:669`,
+  `:693`), which ThreadSanitizer reports. It does stop: the loop calls libusb
+  each time round, so it reads the variable again, and SDL wakes it after
+  setting it. That thread also counts each device that comes or goes in
+  `m_unDeviceChangeCounter` (`hid.c:655`, `:658`), which
+  `SDL_hid_device_change_count` reads and may write on the caller's
+  (`src/hidapi/SDL_hidapi.c:1331-1335`).
 - **Destroying a held lock frees it.** `pthread_mutex_destroy`'s and
   `pthread_rwlock_destroy`'s refusals are ignored
   (`src/thread/pthread/SDL_sysmutex.c:57`,

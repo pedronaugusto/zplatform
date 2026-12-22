@@ -71,8 +71,14 @@ holds, as said above.
 
 Everything else in the step is built in the mode it is given, and the hosted tiers
 give it all three: Debug on every host, ReleaseSafe on every host, ReleaseFast
-on Linux. On a Mac or on Windows, a change is checked as the hosts together
-check it by `zig build test abi host-free smoke`, in each mode.
+on Linux. The nightly also runs the package's tests and the four death tests in
+ReleaseFast on an Apple silicon Mac, in the job of its ReleaseSafe suite and
+after it: the one hosted run of the GPU tests on Metal in that mode. The hosted
+Intel Mac's virtual GPU is older than SDL's Metal backend takes, so the tests
+that need a GPU device skip there, saying so; on Apple silicon a refused device
+fails them. No hosted job runs ReleaseFast on Windows. On a Mac or on Windows, a
+change is checked as the hosts together check it by
+`zig build test abi host-free smoke`, in each mode.
 
 `zig build hardened-tsan` runs the tests, the death tests and the examples
 under ThreadSanitizer, on Linux and on a Mac. `build.zig` instruments SDL's C
