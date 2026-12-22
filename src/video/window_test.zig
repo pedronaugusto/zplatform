@@ -95,7 +95,7 @@ test "the position is where the window opened, which the offscreen driver cannot
     const window = try start(.{});
     defer finish(window);
     const opened = try window.getPosition();
-    try expectError(error.SdlFailed, window.setPosition(30, 40));
+    try expectError(error.SdlFailed, window.setPosition(.{ .at = .{ .x = 30, .y = 40 } }));
     try expectMessage("not supported");
     try expectEqual(opened, try window.getPosition());
     try expectEqual(try video.getPrimaryDisplay(), try window.getDisplay());

@@ -1074,7 +1074,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.render.createGpuRenderer", .text = "it puts the device, the window and the GPU renderer's name in a property group, ignoring a failure to, and calls SDL_CreateRendererWithProperties (src/render/SDL_render.c:1292-1304), as render.createGpuRenderer does with every option and each failure checked" } },
         },
         .{
             .name = "SDL_CreateGPUSampler",
@@ -1151,7 +1151,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.video.createPopupWindow", .text = "it puts its arguments in a property group, ignoring a failure to, and calls SDL_CreateWindowWithProperties, and leaks the group when the flags name no kind of popup (src/video/SDL_video.c:2631-2651); video.createPopupWindow makes the same call, and its kind is required" } },
         },
         .{
             .name = "SDL_CreateProcess",
@@ -1196,7 +1196,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.render.createRenderer", .text = "it puts the window and the name in a property group, ignoring a failure to, and calls SDL_CreateRendererWithProperties (src/render/SDL_render.c:1281-1290), as render.createRenderer does with every option and each failure checked" } },
         },
         .{
             .name = "SDL_CreateRendererWithProperties",
@@ -1279,7 +1279,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.render.Renderer.createTexture", .text = "it puts its arguments in a property group, ignoring a failure to, and calls SDL_CreateTextureWithProperties (src/render/SDL_render.c:1680-1691), as Renderer.createTexture does with every option and each failure checked" } },
         },
         .{
             .name = "SDL_CreateTextureFromSurface",
@@ -1353,7 +1353,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.video.createWindow", .text = "it puts its four arguments in a property group, ignoring a failure to, and calls SDL_CreateWindowWithProperties (src/video/SDL_video.c:2616-2629), as video.createWindow does with every option and each failure checked" } },
         },
         .{
             .name = "SDL_CreateWindowAndRenderer",
@@ -1362,7 +1362,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.render.createWindowAndRenderer", .text = "it creates a hidden window, its renderer, and shows the window (src/render/SDL_render.c:955-987), with no way to give the renderer's options; render.createWindowAndRenderer takes the same steps with both sets of options, and keeps the message of the step that failed" } },
         },
         .{
             .name = "SDL_CreateWindowWithProperties",

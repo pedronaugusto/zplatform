@@ -43,7 +43,7 @@ pub const CreateInfo = struct {
 
     /// SDL's struct, pointing at this one's lists. Fails with
     /// `error.TooLong` for a list longer than SDL's `Sint32` counts.
-    pub fn toRaw(self: *const CreateInfo) Error!c.render.SDL_GPURenderStateCreateInfo {
+    pub fn toRaw(self: *const CreateInfo) err.TooLong!c.render.SDL_GPURenderStateCreateInfo {
         return .{
             .fragment_shader = self.fragment_shader.toRaw(),
             .num_sampler_bindings = aegis.int.cast(i32, self.sampler_bindings.len) catch return error.TooLong,
@@ -74,7 +74,7 @@ pub const GpuRenderState = struct {
     /// bytes. Each call reallocates SDL's copy (`SDL_render.c:6166`), so it
     /// allocates every time, every frame if called every frame. Fails with
     /// `error.TooLong` for more bytes than SDL's `Uint32` counts.
-    pub fn setFragmentUniforms(self: GpuRenderState, slot_index: u32, data: []const u8) Error!void {
+    pub fn setFragmentUniforms(self: GpuRenderState, slot_index: u32, data: []const u8) (Error || err.TooLong)!void {
         self.owner.check();
         const length = aegis.int.cast(u32, data.len) catch return error.TooLong;
         return err.ok(c.render.SDL_SetGPURenderStateFragmentUniforms(self.handle, slot_index, data.ptr, length));

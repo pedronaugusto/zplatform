@@ -1,5 +1,5 @@
-//! Properties: options for a "create with properties" call, an object's
-//! own details, and the app's own values. The build runs it on SDL's dummy
+//! Properties: creation options that have no field, an object's own
+//! details, and the app's own values. The build runs it on SDL's dummy
 //! video driver.
 const zplatform = @import("zplatform");
 
@@ -12,11 +12,16 @@ pub fn main() !void {
     // word, so a misspelt name or a wrong value does not compile.
     const props = try zplatform.Properties.create();
     defer props.destroy();
-    try props.set(.SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Properties");
-    try props.set(.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 800);
-    try props.set(.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 600);
-    try props.set(.SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
-    const window = try zplatform.video.createWindowWithProperties(props);
+    // An option the window's fields do not have: on Wayland, a surface for
+    // EGL without SDL's OpenGL. Other systems ignore it.
+    try props.set(.SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN, true);
+    const window = try zplatform.video.createWindow(.{
+        .title = "Properties",
+        .width = 800,
+        .height = 600,
+        .flags = .{ .resizable = true },
+        .props = props,
+    });
     defer window.destroy();
 
     // An object's details are read the same way: here how far above SDR

@@ -6,7 +6,7 @@
 //! own GPU device (`createGpuRenderer`). It is a `*Renderer`, and its
 //! textures are `*Texture`s, the pointers SDL hands out:
 //!
-//!     const renderer = try render.createRenderer(window, null);
+//!     const renderer = try render.createRenderer(window, .{});
 //!     defer renderer.destroy();
 //!     try renderer.setDrawColor(.{ .r = 0, .g = 0, .b = 0, .a = 255 });
 //!     try renderer.clear();
@@ -60,19 +60,18 @@
 
 const c = @import("c.zig");
 const err = @import("error.zig");
-const gpu = @import("gpu.zig");
-const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
-const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const surface = @import("surface.zig");
 const thread_class = @import("thread/class.zig");
 const video = @import("video.zig");
+const video_creation = @import("video/options.zig");
 const bounds = @import("render/bounds.zig");
+const creation = @import("render/options.zig");
 const gpu_state = @import("render/gpu_state.zig");
 const renderer = @import("render/renderer.zig");
 
 const Error = err.Error;
-const Properties = properties.Properties;
 const Surface = surface.Surface;
 const Window = video.Window;
 
@@ -82,6 +81,14 @@ pub const Renderer = renderer.Renderer;
 pub const Texture = renderer.Texture;
 /// What `createWindowAndRenderer` makes.
 pub const WindowAndRenderer = renderer.WindowAndRenderer;
+/// What `createRenderer` makes.
+pub const RendererOptions = creation.RendererOptions;
+/// What `createGpuRenderer` makes.
+pub const GpuRendererOptions = creation.GpuRendererOptions;
+/// What `Renderer.createTexture` makes.
+pub const TextureOptions = creation.TextureOptions;
+/// How `Renderer.renderTexture9Grid` cuts a texture.
+pub const NineGrid = renderer.NineGrid;
 /// A vertex of `Renderer.renderGeometry`: SDL's `SDL_Vertex`.
 pub const Vertex = renderer.Vertex;
 /// One attribute of `Renderer.renderGeometryRaw`'s vertices.
@@ -93,7 +100,7 @@ pub const Colors = renderer.Colors;
 /// The indices of `Renderer.renderGeometryRaw`.
 pub const Indices = renderer.Indices;
 /// How a texture is written.
-pub const TextureAccess = renderer.TextureAccess;
+pub const TextureAccess = creation.TextureAccess;
 /// How geometry reads texture coordinates outside 0 to 1.
 pub const TextureAddressMode = renderer.TextureAddressMode;
 /// The address mode on each axis.
@@ -103,7 +110,7 @@ pub const LogicalPresentation = renderer.LogicalPresentation;
 /// A logical size and its fit.
 pub const Logical = renderer.Logical;
 /// How `present` waits for the display.
-pub const VSync = renderer.VSync;
+pub const VSync = creation.VSync;
 /// A size in floats.
 pub const FSize = renderer.FSize;
 /// A color with no alpha, in floats.
@@ -117,9 +124,9 @@ pub const GpuRenderState = gpu_state.GpuRenderState;
 /// What a GPU render state holds.
 pub const GpuRenderStateCreateInfo = gpu_state.CreateInfo;
 
-/// The software renderer's name, for `createRenderer`.
+/// The software renderer's name, for `RendererOptions.name`.
 pub const software_renderer: [:0]const u8 = c.render.SDL_SOFTWARE_RENDERER;
-/// The GPU renderer's name, for `createRenderer`.
+/// The GPU renderer's name, for `RendererOptions.name`.
 pub const gpu_renderer: [:0]const u8 = c.render.SDL_GPU_RENDERER;
 /// The width and height in pixels of a glyph of the debug font.
 pub const debug_text_font_character_size: c_int = c.render.SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
@@ -129,8 +136,8 @@ pub const debug_text_font_character_size: c_int = c.render.SDL_DEBUG_TEXT_FONT_C
 pub const updateLen = bounds.updateLen;
 
 /// The number of render drivers this build of SDL has. Safe on any thread.
-pub fn getNumDrivers() c_int {
-    return c.render.SDL_GetNumRenderDrivers();
+pub fn getNumDrivers() usize {
+    return ownership.fromCount(c.render.SDL_GetNumRenderDrivers());
 }
 
 /// The name of render driver `index`, from 0 to `getNumDrivers() - 1`, in
@@ -138,28 +145,25 @@ pub fn getNumDrivers() c_int {
 /// "software", ...), or null past the end. Safe on any thread.
 ///
 /// The string is SDL's, and lives as long as the program.
-pub fn getDriver(index: c_int) ?[:0]const u8 {
-    return ownership.borrowed(c.render.SDL_GetRenderDriver(index));
+pub fn getDriver(index: usize) ?[:0]const u8 {
+    return ownership.borrowed(c.render.SDL_GetRenderDriver(ownership.toIndex(index)));
 }
 
-/// A renderer for `window`, of the driver `name` names, or of the first
-/// that works for null (`SDL_HINT_RENDER_DRIVER` can name a list). A
-/// window has one renderer, and no surface beside it: a second fails.
+/// A renderer for `window`:
+///
+///     const renderer = try render.createRenderer(window, .{ .vsync = @fromBackingInt(1) });
+///
+/// A window has one renderer, and no surface beside it: a second fails.
 /// Destroy it with `Renderer.destroy`, or let the window's end destroy it.
-/// Fails for a driver that does not exist or cannot draw to the window; a
-/// driver may recreate the window for its graphics API.
-pub fn createRenderer(window: *Window, name: ?[:0]const u8) Error!*Renderer {
+/// SDL reads `options` during the call only. Fails for a driver that does
+/// not exist or cannot draw to the window; a driver may recreate the window
+/// for its graphics API.
+pub fn createRenderer(window: *Window, options: RendererOptions) Error!*Renderer {
     thread_class.main();
-    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateRenderer(window.toRaw(), ownership.cString(name))));
-}
-
-/// A renderer from the `SDL_PROP_RENDERER_CREATE_*` properties of `props`,
-/// set by name and typed at compile time: the window or surface, the
-/// driver's name, the output colorspace, VSync, and an existing GPU or
-/// Vulkan device to draw with. SDL reads `props` during the call only.
-pub fn createRendererWithProperties(props: Properties) Error!*Renderer {
-    thread_class.main();
-    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateRendererWithProperties(@backingInt(props))));
+    const group: PropertyGroup = try .init(options.props);
+    defer group.deinit();
+    try creation.writeRenderer(group.props, window, options);
+    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateRendererWithProperties(@backingInt(group.props))));
 }
 
 /// A software renderer that draws into `target`, which stays the caller's
@@ -171,31 +175,74 @@ pub fn createSoftwareRenderer(target: *Surface) Error!*Renderer {
     return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateSoftwareRenderer(target.toRaw())));
 }
 
-/// A renderer over the GPU API: on `device`, or a device of SDL's own for
-/// null; drawing
-/// to `window`, or only to textures for null. With a device, call it on
-/// the device's thread; with a window, on the main thread, which a window
-/// belongs to (checked in safe builds). Destroy it with
-/// `Renderer.destroy`; it does not destroy `device`. Fails where no GPU
+/// A renderer over the GPU API, on the caller's device or one SDL makes, for
+/// a window or for textures alone:
+///
+///     const renderer = try render.createGpuRenderer(.{ .device = device, .window = window });
+///
+/// Call it on the main thread, with a device created there. SDL demands that
+/// for a window alone, and only that is checked, in safe builds. But the
+/// renderer acquires a command buffer as it is made, which belongs to the
+/// thread that made it, and every call that draws with the renderer or
+/// destroys it belongs on the main thread. A call on another thread must not
+/// overlap the creation or the end of any renderer or device.
+///
+/// Destroy it with `Renderer.destroy`, which leaves the caller's device
+/// alone. SDL reads `options` during the call only. Fails where no GPU
 /// backend works.
-pub fn createGpuRenderer(device: ?*gpu.Device, window: ?*Window) Error!*Renderer {
-    if (window != null) thread_class.main();
-    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateGPURenderer(mirror.cast(?*c.gpu.SDL_GPUDevice, device), if (window) |w| w.toRaw() else null)));
+pub fn createGpuRenderer(options: GpuRendererOptions) Error!*Renderer {
+    const group: PropertyGroup = try .init(options.props);
+    defer group.deinit();
+    try creation.writeGpuRenderer(group.props, options);
+    // SDL tags the properties call for the main thread, and its own
+    // SDL_CreateGPURenderer, which makes the same call, only with a window.
+    if (group.props.has(c.render.SDL_PROP_RENDERER_CREATE_WINDOW_POINTER)) thread_class.main();
+    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateRendererWithProperties(@backingInt(group.props))));
 }
 
-/// A window of `w` by `h` with `title` and `flags`, as `video.createWindow`
-/// makes one, and its renderer, of the first driver that works. The window
-/// is shown once its renderer exists, unless `flags` has `hidden`. Destroy
-/// the renderer, then the window. On failure neither is left.
-pub fn createWindowAndRenderer(title: [:0]const u8, w: c_int, h: c_int, flags: video.WindowFlags) Error!WindowAndRenderer {
+/// A window, as `video.createWindow` makes one, and its renderer, as
+/// `createRenderer` does:
+///
+///     const made = try render.createWindowAndRenderer(.{ .title = "Game", .width = 1280, .height = 720 }, .{});
+///     defer made.window.destroy();
+///     defer made.renderer.destroy();
+///
+/// The window is hidden until its renderer exists, so that a driver that
+/// recreates it does not make it flash, and then shown unless
+/// `window_options` asked for a hidden one. That shows a native window that
+/// `props` wraps too, which `video.createWindow` leaves as it was. Destroy the renderer, then the
+/// window. On failure neither is left, and `lastError` has the message of
+/// the call that failed.
+pub fn createWindowAndRenderer(window_options: video.WindowOptions, renderer_options: RendererOptions) Error!WindowAndRenderer {
     thread_class.main();
-    var window: ?*c.video.SDL_Window = null;
-    var created: ?*c.render.SDL_Renderer = null;
-    try err.ok(c.render.SDL_CreateWindowAndRenderer(title, w, h, @backingInt(flags), &window, &created));
-    return .{
-        .window = Window.fromRaw(try err.nonNull(window)),
-        .renderer = Renderer.fromRaw(try err.nonNull(created)),
+    // Hidden by its property, which SDL adds to the flags, so that the flags
+    // the caller gave, in the field or in `props`, stay as they are.
+    const group: PropertyGroup = try .init(window_options.props);
+    defer group.deinit();
+    try group.props.set(.SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+    var hidden_options = window_options;
+    hidden_options.props = group.props;
+
+    const window = try video.createWindow(hidden_options);
+    const made = createRenderer(window, renderer_options) catch |failure| {
+        abandon(window, null);
+        return failure;
     };
+    if (!video_creation.opensHidden(window_options)) window.show() catch |failure| {
+        abandon(window, made);
+        return failure;
+    };
+    return .{ .window = window, .renderer = made };
+}
+
+/// Destroys what `createWindowAndRenderer` made before it failed. SDL may
+/// set its message on the way, so the failed call's is put back.
+fn abandon(window: *Window, made: ?*Renderer) void {
+    var buffer: [err.max_error_len]u8 = undefined;
+    const message = err.copyLastError(&buffer);
+    if (made) |existing| existing.destroy();
+    window.destroy();
+    err.setError("{s}", .{message});
 }
 
 /// The renderer of `window`, or null when it has none. Safe on any thread.

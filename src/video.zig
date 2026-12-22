@@ -25,13 +25,13 @@ const c = @import("c.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
-const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const thread_class = @import("thread/class.zig");
+const creation = @import("video/options.zig");
 const window = @import("video/window.zig");
 const display = @import("video/display.zig");
 
 const Error = err.Error;
-const Properties = properties.Properties;
 const Point = c.rect.SDL_Point;
 const Rect = c.rect.SDL_Rect;
 
@@ -62,10 +62,12 @@ pub const HitTestResult = window.HitTestResult;
 pub const HitTest = window.HitTest;
 /// How a window surface's updates wait for the display.
 pub const SurfaceVSync = window.SurfaceVSync;
-/// A window position SDL chooses.
-pub const position_undefined = window.position_undefined;
-/// A window position centered on the primary display.
-pub const position_centered = window.position_centered;
+/// Where a window opens or moves to.
+pub const WindowPosition = window.WindowPosition;
+/// What `createWindow` makes.
+pub const WindowOptions = creation.WindowOptions;
+/// What `createPopupWindow` makes.
+pub const PopupOptions = creation.PopupOptions;
 
 /// A display's ID.
 pub const DisplayId = display.DisplayId;
@@ -90,9 +92,9 @@ pub const SystemTheme = enum(c.video.SDL_SystemTheme) {
 };
 
 /// The number of video drivers this build of SDL has.
-pub fn getNumDrivers() c_int {
+pub fn getNumDrivers() usize {
     thread_class.main();
-    return c.video.SDL_GetNumVideoDrivers();
+    return ownership.fromCount(c.video.SDL_GetNumVideoDrivers());
 }
 
 /// The name of video driver `index`, from 0 to `getNumDrivers() - 1`, in
@@ -100,9 +102,9 @@ pub fn getNumDrivers() c_int {
 /// word ("cocoa", "x11", "offscreen") that `SDL_HINT_VIDEO_DRIVER` takes.
 ///
 /// The string is SDL's, and lives as long as the program.
-pub fn getDriver(index: c_int) ?[:0]const u8 {
+pub fn getDriver(index: usize) ?[:0]const u8 {
     thread_class.main();
-    return ownership.borrowed(c.video.SDL_GetVideoDriver(index));
+    return ownership.borrowed(c.video.SDL_GetVideoDriver(ownership.toIndex(index)));
 }
 
 /// The name of the video driver in use, or null when video is not
@@ -171,58 +173,43 @@ pub fn getDisplayForRect(rect: Rect) Error!DisplayId {
     return @fromBackingInt(try err.nonZero(c.video.SDL_GetDisplayForRect(&rect)));
 }
 
-/// Creates a window of `w` by `h` window coordinates with `title`, which
-/// SDL copies, centered on the primary display. `flags` takes the options
-/// among them; a window is shown unless `hidden`. Destroy it with
-/// `Window.destroy`.
+/// Creates a window:
 ///
-/// `opengl`, `vulkan` and `metal` prepare the window for that API, and
-/// fail where SDL cannot load it. With none of them, SDL picks one on
-/// macOS and iOS (OpenGL where the driver has it, else Metal): the
-/// offscreen driver's OpenGL is EGL, which macOS lacks, so there it
-/// fails; `SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN`
-/// (through `createWindowWithProperties`, which takes every creation
-/// property) keeps SDL from picking.
+///     const window = try video.createWindow(.{ .title = "Game", .width = 1280, .height = 720 });
+///
+/// Destroy it with `Window.destroy`. SDL reads `options` during the call
+/// only.
+///
+/// `flags.opengl`, `vulkan` and `metal` prepare the window for that API, and
+/// fail where SDL cannot load it. With none of them, SDL picks one on macOS
+/// and iOS (OpenGL where the driver has it, else Metal): the offscreen
+/// driver's OpenGL is EGL, which macOS lacks, so there it fails.
+/// `external_graphics_context` keeps SDL from picking.
 ///
 /// When video is not started, this starts it, and that start, like any
 /// other, needs its own `zplatform.quitSubSystem(.{ .video = true })` or
 /// `zplatform.quit`.
-pub fn createWindow(title: [:0]const u8, w: c_int, h: c_int, flags: WindowFlags) Error!*Window {
+pub fn createWindow(options: WindowOptions) Error!*Window {
     thread_class.main();
-    return Window.fromRaw(try err.nonNull(c.video.SDL_CreateWindow(title, w, h, @backingInt(flags))));
+    const group: PropertyGroup = try .init(options.props);
+    defer group.deinit();
+    try creation.writeWindow(group.props, options);
+    return Window.fromRaw(try err.nonNull(c.video.SDL_CreateWindowWithProperties(@backingInt(group.props))));
 }
 
-/// Creates a popup of `w` by `h` window coordinates at `offset_x`,
-/// `offset_y` of `parent`'s client area: `flags` has `tooltip` (it never
-/// takes the focus) or `popup_menu` (it does). It is destroyed with its
-/// parent, and hidden with it. The window system may move it to keep it
-/// on screen (`SDL_PROP_WINDOW_CREATE_CONSTRAIN_POPUP_BOOLEAN`). Fails
-/// where the driver has no popups, as the offscreen driver has none.
-pub fn createPopupWindow(parent: *Window, offset_x: c_int, offset_y: c_int, w: c_int, h: c_int, flags: WindowFlags) Error!*Window {
-    thread_class.main();
-    return Window.fromRaw(try err.nonNull(c.video.SDL_CreatePopupWindow(parent.toRaw(), offset_x, offset_y, w, h, @backingInt(flags))));
-}
-
-/// Creates a window from the `SDL_PROP_WINDOW_CREATE_*` properties of
-/// `props`, set by name and typed at compile time:
+/// Creates a tooltip or a menu over `parent`, which may be a popup itself:
 ///
-///     const props = try Properties.create();
-///     defer props.destroy();
-///     try props.set(.SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Game");
-///     try props.set(.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 1280);
-///     try props.set(.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 720);
-///     try props.set(.SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
-///     const window = try video.createWindowWithProperties(props);
+///     const menu = try video.createPopupWindow(window, .{ .kind = .menu, .x = 10, .y = 30, .width = 200, .height = 120 });
 ///
-/// Among them are the ones `createWindow` has no argument for: the
-/// position, a parent, an existing native window to wrap
-/// (`SDL_PROP_WINDOW_CREATE_COCOA_WINDOW_POINTER`,
-/// `SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER`, ...). SDL reads `props`
-/// during the call only. Like `createWindow`, it starts video when video
-/// is not started.
-pub fn createWindowWithProperties(props: Properties) Error!*Window {
+/// It is hidden and destroyed with `parent`; `Window.destroy` ends it
+/// before. SDL reads `options` during the call only. Fails where the driver
+/// has no popups, as the offscreen driver has none.
+pub fn createPopupWindow(parent: *Window, options: PopupOptions) Error!*Window {
     thread_class.main();
-    return Window.fromRaw(try err.nonNull(c.video.SDL_CreateWindowWithProperties(@backingInt(props))));
+    const group: PropertyGroup = try .init(options.props);
+    defer group.deinit();
+    try creation.writePopup(group.props, parent, options);
+    return Window.fromRaw(try err.nonNull(c.video.SDL_CreateWindowWithProperties(@backingInt(group.props))));
 }
 
 /// The windows that exist now, popups included. Fails when video is not

@@ -21,12 +21,14 @@ const mirror = @import("../mirror.zig");
 const ownership = @import("../ownership.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
+const PropertyGroup = @import("../property_group.zig").PropertyGroup;
 const rect = @import("../rect.zig");
 const surface = @import("../surface.zig");
 const thread_class = @import("../thread/class.zig");
 const video = @import("../video.zig");
 const blend_mode = @import("../blend_mode.zig");
 const bounds = @import("bounds.zig");
+const creation = @import("options.zig");
 const gpu_state = @import("gpu_state.zig");
 
 const Error = err.Error;
@@ -46,27 +48,13 @@ const BlendMode = blend_mode.BlendMode;
 const Window = video.Window;
 const Size = video.Size;
 const GpuRenderState = gpu_state.GpuRenderState;
+const TextureOptions = creation.TextureOptions;
+const VSync = creation.VSync;
 
 /// A vertex of `Renderer.renderGeometry`: SDL's `SDL_Vertex`, its position
 /// in render coordinates, its color, and its texture coordinate from 0 to
 /// 1 across the texture.
 pub const Vertex = c.render.SDL_Vertex;
-
-/// How a texture is written, as `SDL_TextureAccess`.
-pub const TextureAccess = enum(c.render.SDL_TextureAccess) {
-    /// Rarely: by `Texture.update`.
-    static = c.render.SDL_TEXTUREACCESS_STATIC,
-    /// Often: by `Texture.lock` as well, which SDL keeps a copy in memory
-    /// for.
-    streaming = c.render.SDL_TEXTUREACCESS_STREAMING,
-    /// By drawing into it, as a render target (`Renderer.setTarget`).
-    target = c.render.SDL_TEXTUREACCESS_TARGET,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.render.SDL_TextureAccess;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_TEXTUREACCESS_";
-};
 
 /// How `renderGeometry` reads a texture coordinate outside 0 to 1, as
 /// `SDL_TextureAddressMode`.
@@ -109,22 +97,6 @@ pub const LogicalPresentation = enum(c.render.SDL_RendererLogicalPresentation) {
     pub const raw_prefix = "SDL_LOGICAL_PRESENTATION_";
 };
 
-/// How `present` waits for the display: `disabled`, `adaptive`, or every
-/// Nth refresh for a positive N (`@fromBackingInt(n)`; 1 is every refresh).
-pub const VSync = enum(c_int) {
-    /// Present at once.
-    disabled = c.render.SDL_RENDERER_VSYNC_DISABLED,
-    /// Wait for a refresh unless late for it.
-    adaptive = c.render.SDL_RENDERER_VSYNC_ADAPTIVE,
-    _,
-
-    /// SDL's type, which this one mirrors: the `int` SDL takes, whose named
-    /// values are `SDL_RENDERER_VSYNC_*`.
-    pub const Raw = c_int;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_RENDERER_VSYNC_";
-};
-
 /// A size in floats: a texture's, in pixels.
 pub const FSize = struct {
     /// The width.
@@ -160,6 +132,24 @@ pub const Logical = struct {
     h: c_int,
     /// How it is fitted.
     mode: LogicalPresentation,
+};
+
+/// How `Renderer.renderTexture9Grid` cuts a texture: four corners, the edges
+/// between them and the middle.
+pub const NineGrid = struct {
+    /// The width of the left corners, in texture pixels.
+    left: f32,
+    /// The width of the right corners, in texture pixels.
+    right: f32,
+    /// The height of the top corners, in texture pixels.
+    top: f32,
+    /// The height of the bottom corners, in texture pixels.
+    bottom: f32,
+    /// The scale the corners are drawn at. 0 draws them unscaled, as 1 does.
+    scale: f32 = 0,
+    /// Null stretches the edges and the middle. A value repeats them
+    /// instead, each tile drawn at that scale, 1 for unscaled.
+    tile_scale: ?f32 = null,
 };
 
 /// How `renderGeometry` reads texture coordinates outside 0 to 1, on each
@@ -333,15 +323,21 @@ pub const Renderer = opaque {
     // Textures
     //=========================================================================
 
-    /// A texture of `w` by `h` pixels in `format`, written as `access`
-    /// says, its pixels undefined until written. Destroy it with
-    /// `Texture.destroy`, or let the renderer's end destroy it. Fails for a
-    /// size of 0 or past the renderer's largest
+    /// A texture, its pixels undefined until written:
+    ///
+    ///     const texture = try renderer.createTexture(.{ .format = .argb8888, .access = .streaming, .width = 64, .height = 64 });
+    ///
+    /// Destroy it with `Texture.destroy`, or let the renderer's end destroy
+    /// it. SDL reads `options` during the call only. Fails for a size below
+    /// 1 or past the renderer's largest
     /// (`SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER`), and for a format the
     /// renderer cannot convert from.
-    pub fn createTexture(self: *Renderer, texture_format: PixelFormat, access: TextureAccess, w: c_int, h: c_int) Error!*Texture {
+    pub fn createTexture(self: *Renderer, options: TextureOptions) Error!*Texture {
         thread_class.main();
-        return Texture.fromRaw(try err.nonNull(c.render.SDL_CreateTexture(self.toRaw(), @backingInt(texture_format), @backingInt(access), w, h)));
+        const group: PropertyGroup = try .init(options.props);
+        defer group.deinit();
+        try creation.writeTexture(group.props, options);
+        return Texture.fromRaw(try err.nonNull(c.render.SDL_CreateTextureWithProperties(self.toRaw(), @backingInt(group.props))));
     }
 
     /// A static texture with a copy of `source`'s pixels, in the renderer's
@@ -351,16 +347,6 @@ pub const Renderer = opaque {
     pub fn createTextureFromSurface(self: *Renderer, source: *Surface) Error!*Texture {
         thread_class.main();
         return Texture.fromRaw(try err.nonNull(c.render.SDL_CreateTextureFromSurface(self.toRaw(), source.toRaw())));
-    }
-
-    /// A texture from the `SDL_PROP_TEXTURE_CREATE_*` properties of
-    /// `props`, set by name and typed at compile time: the format, access
-    /// and size, a colorspace and HDR levels, a palette, and a texture a
-    /// backend already holds (a Metal pixel buffer, a D3D, OpenGL, Vulkan
-    /// or GPU texture) to wrap. SDL reads `props` during the call only.
-    pub fn createTextureWithProperties(self: *Renderer, props: Properties) Error!*Texture {
-        thread_class.main();
-        return Texture.fromRaw(try err.nonNull(c.render.SDL_CreateTextureWithProperties(self.toRaw(), @backingInt(props))));
     }
 
     /// Draws into `target`, a texture created with `.target` access, or into
@@ -644,7 +630,7 @@ pub const Renderer = opaque {
 
     /// Draws `points` in the draw color. Fails with `error.TooLong` for
     /// more points than SDL's `int` counts.
-    pub fn renderPoints(self: *Renderer, points: []const FPoint) Error!void {
+    pub fn renderPoints(self: *Renderer, points: []const FPoint) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, points.len) catch return error.TooLong;
         return err.ok(c.render.SDL_RenderPoints(self.toRaw(), points.ptr, count));
@@ -659,7 +645,7 @@ pub const Renderer = opaque {
 
     /// Draws connected lines through `points`, in the draw color. Fails
     /// with `error.TooLong` for more points than SDL's `int` counts.
-    pub fn renderLines(self: *Renderer, points: []const FPoint) Error!void {
+    pub fn renderLines(self: *Renderer, points: []const FPoint) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, points.len) catch return error.TooLong;
         return err.ok(c.render.SDL_RenderLines(self.toRaw(), points.ptr, count));
@@ -674,7 +660,7 @@ pub const Renderer = opaque {
 
     /// Draws the outlines of `areas` in the draw color. Fails with
     /// `error.TooLong` for more rectangles than SDL's `int` counts.
-    pub fn renderRects(self: *Renderer, areas: []const FRect) Error!void {
+    pub fn renderRects(self: *Renderer, areas: []const FRect) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, areas.len) catch return error.TooLong;
         return err.ok(c.render.SDL_RenderRects(self.toRaw(), areas.ptr, count));
@@ -698,7 +684,7 @@ pub const Renderer = opaque {
     /// triangles' vertices and indices (`SDL_render.c:654`). Many
     /// rectangles a frame are cheaper as one `renderGeometry` call. Fails
     /// with `error.TooLong` for more rectangles than SDL's `int` counts.
-    pub fn renderFillRects(self: *Renderer, areas: []const FRect) Error!void {
+    pub fn renderFillRects(self: *Renderer, areas: []const FRect) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, areas.len) catch return error.TooLong;
         return err.ok(c.render.SDL_RenderFillRects(self.toRaw(), areas.ptr, count));
@@ -753,41 +739,16 @@ pub const Renderer = opaque {
     }
 
     /// Draws `src` of `texture` (all of it for null) into `dst` (the whole
-    /// target for null) as a nine-grid: the corners, of the given widths
-    /// and heights in texture pixels, scaled by `scale` (0 for unscaled),
-    /// the edges stretched along their length, the middle both ways.
-    pub fn renderTexture9Grid(
-        self: *Renderer,
-        texture: *Texture,
-        src: ?FRect,
-        left_width: f32,
-        right_width: f32,
-        top_height: f32,
-        bottom_height: f32,
-        scale: f32,
-        dst: ?FRect,
-    ) Error!void {
+    /// target for null) as the nine-grid `grid` cuts it: the corners keep
+    /// their shape, the edges fill their length and the middle both ways.
+    /// Fails for a `tile_scale` of 0 or less.
+    pub fn renderTexture9Grid(self: *Renderer, texture: *Texture, src: ?FRect, dst: ?FRect, grid: NineGrid) Error!void {
         thread_class.main();
-        return err.ok(c.render.SDL_RenderTexture9Grid(self.toRaw(), texture.toRaw(), if (src) |*s| s else null, left_width, right_width, top_height, bottom_height, scale, if (dst) |*d| d else null));
-    }
-
-    /// Draws a nine-grid as `renderTexture9Grid` does, with the edges and
-    /// the middle repeated rather than stretched, each tile scaled by
-    /// `tile_scale` (1 for unscaled).
-    pub fn renderTexture9GridTiled(
-        self: *Renderer,
-        texture: *Texture,
-        src: ?FRect,
-        left_width: f32,
-        right_width: f32,
-        top_height: f32,
-        bottom_height: f32,
-        scale: f32,
-        dst: ?FRect,
-        tile_scale: f32,
-    ) Error!void {
-        thread_class.main();
-        return err.ok(c.render.SDL_RenderTexture9GridTiled(self.toRaw(), texture.toRaw(), if (src) |*s| s else null, left_width, right_width, top_height, bottom_height, scale, if (dst) |*d| d else null, tile_scale));
+        const from: ?*const FRect = if (src) |*s| s else null;
+        const to: ?*const FRect = if (dst) |*d| d else null;
+        const tile_scale = grid.tile_scale orelse
+            return err.ok(c.render.SDL_RenderTexture9Grid(self.toRaw(), texture.toRaw(), from, grid.left, grid.right, grid.top, grid.bottom, grid.scale, to));
+        return err.ok(c.render.SDL_RenderTexture9GridTiled(self.toRaw(), texture.toRaw(), from, grid.left, grid.right, grid.top, grid.bottom, grid.scale, to, tile_scale));
     }
 
     /// Draws triangles: `vertices` three at a time, or the three vertices
@@ -797,7 +758,7 @@ pub const Renderer = opaque {
     /// Fails for a vertex or index count that is not a multiple of 3 and
     /// for an index past the vertices, which SDL checks before reading
     /// them, and with `error.TooLong` for more than SDL's `int` counts.
-    pub fn renderGeometry(self: *Renderer, texture: ?*Texture, vertices: []const Vertex, indices: ?[]const c_int) Error!void {
+    pub fn renderGeometry(self: *Renderer, texture: ?*Texture, vertices: []const Vertex, indices: ?[]const c_int) (Error || err.TooLong)!void {
         thread_class.main();
         const vertex_count = aegis.int.cast(c_int, vertices.len) catch return error.TooLong;
         const list = indices orelse &.{};
@@ -822,7 +783,7 @@ pub const Renderer = opaque {
     /// constructor records, and `uv` is required with a texture, or the
     /// program stops, in every build (SDL would read past them). Fails as
     /// `renderGeometry` does.
-    pub fn renderGeometryRaw(self: *Renderer, texture: ?*Texture, xy: Points, color: Colors, uv: ?Points, vertex_count: usize, indices: Indices) Error!void {
+    pub fn renderGeometryRaw(self: *Renderer, texture: ?*Texture, xy: Points, color: Colors, uv: ?Points, vertex_count: usize, indices: Indices) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, vertex_count) catch return error.TooLong;
         expectAttribute(xy.stride, xy.len, vertex_count);
@@ -939,7 +900,7 @@ pub const Renderer = opaque {
     /// for a renderer not made over the GPU API, and with `error.TooLong`
     /// for a list longer than SDL counts. Call it on the thread that
     /// created the renderer: the state records it (`gpu_state.zig`).
-    pub fn createGpuRenderState(self: *Renderer, info: gpu_state.CreateInfo) Error!GpuRenderState {
+    pub fn createGpuRenderState(self: *Renderer, info: gpu_state.CreateInfo) (Error || err.TooLong)!GpuRenderState {
         const raw_info = try info.toRaw();
         const handle = try err.nonNull(c.render.SDL_CreateGPURenderState(self.toRaw(), &raw_info));
         return .{ .handle = handle, .owner = .current() };

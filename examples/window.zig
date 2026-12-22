@@ -11,7 +11,12 @@ pub fn main() !void {
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 
-    const made = try render.createWindowAndRenderer("zplatform", 640, 480, .{ .resizable = true });
+    const made = try render.createWindowAndRenderer(.{
+        .title = "zplatform",
+        .width = 640,
+        .height = 480,
+        .flags = .{ .resizable = true },
+    }, .{});
     defer made.window.destroy();
     defer made.renderer.destroy();
     const renderer = made.renderer;

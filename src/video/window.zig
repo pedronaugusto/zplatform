@@ -2,9 +2,8 @@
 //! and setter SDL has for one.
 //!
 //! A window is a `*Window`, the same pointer SDL hands out: creation is in
-//! `video` (`createWindow`, `createPopupWindow`,
-//! `createWindowWithProperties`), and `destroy` ends it. Every method
-//! belongs on the main thread and checks that in safe builds.
+//! `video` (`createWindow`, `createPopupWindow`), and `destroy` ends it.
+//! Every method belongs on the main thread and checks that in safe builds.
 //!
 //! Many changes are requests to the window system, which may apply them
 //! later or not at all (a tiling window manager, a fullscreen window). SDL
@@ -116,17 +115,48 @@ pub const WindowFlags = packed struct(c.video.SDL_WindowFlags) {
     pub const raw_prefix = "SDL_WINDOW_";
 };
 
-/// A window position SDL chooses, for x or y at creation and in
-/// `setPosition`. On a display other than the primary, use the raw layer's
-/// `SDL_WINDOWPOS_UNDEFINED_DISPLAY`.
-// safe: SDL_WINDOWPOS_UNDEFINED is 0x1FFF0000, which fits SDL's int.
-pub const position_undefined: c_int = @intCast(c.video.SDL_WINDOWPOS_UNDEFINED);
+/// Where a window opens (`video.WindowOptions.position`), or where
+/// `Window.setPosition` moves it.
+///
+/// SDL holds a display's ID here in 16 bits. With an ID past 65535, which SDL
+/// gives out only after making that many windows, timers, devices and
+/// displays, `any_on` is `any` and `centered_on` is `centered`.
+pub const WindowPosition = union(enum) {
+    /// At creation, a place on the primary display that SDL or the window
+    /// system chooses. `setPosition` leaves the window where it is.
+    any,
+    /// Centered: at creation on the primary display, in `setPosition` on the
+    /// display the window is on.
+    centered,
+    /// As `any`, on this display: the primary one if it is gone.
+    /// `setPosition` leaves the window where it is.
+    any_on: DisplayId,
+    /// Centered on this display: the primary one if it is gone.
+    centered_on: DisplayId,
+    /// The top left corner of the client area here, in desktop coordinates.
+    at: Point,
+};
 
-/// A window position centered on the primary display, for x or y at
-/// creation and in `setPosition`. On another display, use the raw layer's
-/// `SDL_WINDOWPOS_CENTERED_DISPLAY`.
-// safe: SDL_WINDOWPOS_CENTERED is 0x2FFF0000, which fits SDL's int.
-pub const position_centered: c_int = @intCast(c.video.SDL_WINDOWPOS_CENTERED);
+/// `position` as the two numbers SDL takes for x and y: a point's own, or
+/// one of SDL's marks for a place it works out, with the display's ID in the
+/// low 16 bits.
+pub fn coordinates(position: WindowPosition) Point {
+    const mark = switch (position) {
+        .any => c.video.SDL_WINDOWPOS_UNDEFINED,
+        .centered => c.video.SDL_WINDOWPOS_CENTERED,
+        .any_on => |id| c.video.SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayBits(id)),
+        .centered_on => |id| c.video.SDL_WINDOWPOS_CENTERED_DISPLAY(displayBits(id)),
+        .at => |point| return point,
+    };
+    const number = aegis.int.cast(c_int, mark) catch aegis.assert.never("SDL's position marks fit an int");
+    return .{ .x = number, .y = number };
+}
+
+/// A display's ID as a position mark holds it. One that does not fit would
+/// change the mark, so it is 0, no display, for which SDL uses its default.
+fn displayBits(id: DisplayId) c_uint {
+    return aegis.int.cast(u16, @backingInt(id)) catch 0;
+}
 
 /// A window's size, in SDL's window coordinates or in pixels, as the
 /// function that returns it says.
@@ -359,13 +389,14 @@ pub const Window = opaque {
         return err.ok(c.video.SDL_SetWindowIcon(self.toRaw(), icon.toRaw()));
     }
 
-    /// Asks to move the window's top left corner, frame excluded, to `x`,
-    /// `y` in desktop coordinates, or to `position_centered` and the rest.
-    /// A fullscreen window moves when it leaves fullscreen. The move
-    /// arrives as `SDL_EVENT_WINDOW_MOVED`, perhaps later.
-    pub fn setPosition(self: *Window, x: c_int, y: c_int) Error!void {
+    /// Asks to move the window's top left corner, frame excluded, to
+    /// `position`. A fullscreen window moves when it leaves fullscreen. The
+    /// move arrives as `SDL_EVENT_WINDOW_MOVED`, perhaps later. Fails where
+    /// the window system does not let a program move its windows.
+    pub fn setPosition(self: *Window, position: WindowPosition) Error!void {
         thread_class.main();
-        return err.ok(c.video.SDL_SetWindowPosition(self.toRaw(), x, y));
+        const point = coordinates(position);
+        return err.ok(c.video.SDL_SetWindowPosition(self.toRaw(), point.x, point.y));
     }
 
     /// The window's top left corner, frame excluded, in desktop
@@ -625,7 +656,7 @@ pub const Window = opaque {
     /// Shows the parts `rects` of the window surface on screen, in pixels.
     /// Fails as `updateSurface` does, and with `error.TooLong` for more
     /// rects than SDL's `int` counts.
-    pub fn updateSurfaceRects(self: *Window, rects: []const Rect) Error!void {
+    pub fn updateSurfaceRects(self: *Window, rects: []const Rect) (Error || err.TooLong)!void {
         thread_class.main();
         const count = aegis.int.cast(c_int, rects.len) catch return error.TooLong;
         return err.ok(c.video.SDL_UpdateWindowSurfaceRects(self.toRaw(), rects.ptr, count));

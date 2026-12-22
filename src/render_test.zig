@@ -1,15 +1,19 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const c = @import("c.zig");
 const err = @import("error.zig");
+const events = @import("events.zig");
 const gpu = @import("gpu.zig");
+const hints = @import("hints.zig");
 const init = @import("init.zig");
 const pixels = @import("pixels.zig");
 const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const render = @import("render.zig");
+const creation = @import("render/options.zig");
 const surface = @import("surface.zig");
 const video = @import("video.zig");
 const allocation = @import("testing/allocation.zig");
+const creation_properties = @import("testing/creation_properties.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
 
@@ -111,14 +115,13 @@ test "the drivers list the software renderer, and past the end is null" {
     const count = render.getNumDrivers();
     try expect(count > 0);
     var software = false;
-    var i: c_int = 0;
-    while (i < count) : (i += 1) {
+    for (0..count) |i| {
         const name = render.getDriver(i) orelse return error.TestUnexpectedNull;
         software = software or std.mem.eql(u8, name, render.software_renderer);
     }
     try expect(software);
     try expectEqual(@as(?[:0]const u8, null), render.getDriver(count));
-    try expectEqual(@as(?[:0]const u8, null), render.getDriver(-1));
+    try expectEqual(@as(?[:0]const u8, null), render.getDriver(std.math.maxInt(usize)));
 }
 
 test "a software renderer draws into its surface: a clear, a fill, a line and a textured quad read back" {
@@ -155,7 +158,7 @@ test "a window renderer on the offscreen driver draws and reads back, and is the
     defer window.destroy();
     try expectEqual(@as(?*Renderer, null), render.getRenderer(window));
 
-    const renderer = try render.createRenderer(window, render.software_renderer);
+    const renderer = try render.createRenderer(window, .{ .name = render.software_renderer });
     defer renderer.destroy();
     try expectEqual(@as(?*Renderer, renderer), render.getRenderer(window));
     try expectEqual(@as(?*video.Window, window), renderer.getWindow());
@@ -177,57 +180,255 @@ test "creating a renderer fails for a driver that does not exist and for a windo
     defer init.quitSubSystem(stop);
     const window = try windows.create("zplatform render test", 16, 16, .{});
     defer window.destroy();
-    try expectError(error.SdlFailed, render.createRenderer(window, "no-such-driver"));
+    try expectError(error.SdlFailed, render.createRenderer(window, .{ .name = "no-such-driver" }));
     try expectMessage("no-such-driver");
-    const renderer = try render.createRenderer(window, render.software_renderer);
+    const renderer = try render.createRenderer(window, .{ .name = render.software_renderer });
     defer renderer.destroy();
-    try expectError(error.SdlFailed, render.createRenderer(window, render.software_renderer));
+    try expectError(error.SdlFailed, render.createRenderer(window, .{ .name = render.software_renderer }));
     try expectMessage("already associated");
 }
 
-test "a renderer from properties takes its surface and driver by SDL's names" {
+test "a set field wins over props, an unset one leaves it" {
     try headless.setUp();
-    const target = try Surface.create(8, 8, .argb8888);
-    defer target.destroy();
+    try init.init(.{ .video = true });
+    defer init.quitSubSystem(stop);
+    const window = try windows.create("zplatform render test", 16, 16, .{});
+    defer window.destroy();
     const props = try properties.Properties.create();
     defer props.destroy();
-    try props.set(.SDL_PROP_RENDERER_CREATE_SURFACE_POINTER, target.toRaw());
     try props.set(.SDL_PROP_RENDERER_CREATE_NAME_STRING, render.software_renderer);
-    const renderer = try render.createRendererWithProperties(props);
-    defer renderer.destroy();
-    try expectEqualStrings(render.software_renderer, try renderer.getName());
-    try expectEqual(video.Size{ .w = 8, .h = 8 }, try renderer.getOutputSize());
+    {
+        const renderer = try render.createRenderer(window, .{ .props = props });
+        defer renderer.destroy();
+        try expectEqualStrings(render.software_renderer, try renderer.getName());
+    }
+    try expectError(error.SdlFailed, render.createRenderer(window, .{ .name = "no-such-driver", .props = props }));
+    try expectMessage("no-such-driver");
 
-    // With neither a window nor a surface, the software driver has nothing
-    // to draw to.
-    const empty = try properties.Properties.create();
-    defer empty.destroy();
-    try empty.set(.SDL_PROP_RENDERER_CREATE_NAME_STRING, render.software_renderer);
-    try expectError(error.SdlFailed, render.createRendererWithProperties(empty));
+    // The software renderer draws in sRGB alone, so its refusal shows that
+    // the colorspace in props reached it.
+    try props.set(.SDL_PROP_RENDERER_CREATE_OUTPUT_COLORSPACE_NUMBER, c.pixels.SDL_COLORSPACE_SRGB_LINEAR);
+    try expectError(error.SdlFailed, render.createRenderer(window, .{ .props = props }));
+    try expectMessage("colorspace");
+}
+
+test "creating a renderer leaves the caller's group as it was" {
+    try headless.setUp();
+    try init.init(.{ .video = true });
+    defer init.quitSubSystem(stop);
+    const window = try windows.create("zplatform render test", 16, 16, .{});
+    defer window.destroy();
+    // With the hint set, SDL writes its value into the group it is given.
+    try hints.set(c.hints.SDL_HINT_RENDER_VSYNC, "1", .{ .priority = .override });
+    defer hints.reset(c.hints.SDL_HINT_RENDER_VSYNC) catch {};
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try props.set(.SDL_PROP_RENDERER_CREATE_NAME_STRING, render.software_renderer);
+    const renderer = try render.createRenderer(window, .{ .props = props });
+    defer renderer.destroy();
+    try creation_properties.expectOnly(props, &.{c.render.SDL_PROP_RENDERER_CREATE_NAME_STRING});
+}
+
+/// A window to stand in for one whose address alone is stored.
+fn fakeWindow() *video.Window {
+    // safe: the pointer is stored in a group of properties and never read through; no window lives there.
+    return @ptrFromInt(@alignOf(usize));
+}
+
+/// A palette to stand in for one whose address alone is stored.
+fn fakePalette() *pixels.Palette {
+    // safe: the pointer is stored in a group of properties and never read through; no palette lives there.
+    return @ptrFromInt(@alignOf(usize));
+}
+
+test "options cover SDL's creation properties" {
+    try headless.setUp();
+    const group: PropertyGroup = try .init(null);
+    defer group.deinit();
+    try creation.writeRenderer(group.props, fakeWindow(), .{ .name = "name", .vsync = .adaptive, .output_colorspace = .srgb_linear });
+    try creation.writeGpuRenderer(group.props, .{
+        .device = fakeGpu(gpu.Device),
+        .window = fakeWindow(),
+        .shader_formats = .{ .spirv = true, .dxil = true, .msl = true },
+        .vsync = .adaptive,
+        .output_colorspace = .srgb_linear,
+    });
+    try creation_properties.expectCovered("SDL_PROP_RENDERER_CREATE_", group.props, &.{
+        // createSoftwareRenderer's own parameter.
+        "SDL_PROP_RENDERER_CREATE_SURFACE_POINTER",
+        // The Vulkan objects to share, left to props.
+        "SDL_PROP_RENDERER_CREATE_VULKAN_INSTANCE_POINTER",
+        "SDL_PROP_RENDERER_CREATE_VULKAN_SURFACE_NUMBER",
+        "SDL_PROP_RENDERER_CREATE_VULKAN_PHYSICAL_DEVICE_POINTER",
+        "SDL_PROP_RENDERER_CREATE_VULKAN_DEVICE_POINTER",
+        "SDL_PROP_RENDERER_CREATE_VULKAN_GRAPHICS_QUEUE_FAMILY_INDEX_NUMBER",
+        "SDL_PROP_RENDERER_CREATE_VULKAN_PRESENT_QUEUE_FAMILY_INDEX_NUMBER",
+    });
+
+    try creation.writeTexture(group.props, .{
+        .format = .argb8888,
+        .access = .target,
+        .width = 1,
+        .height = 1,
+        .colorspace = .srgb,
+        .palette = fakePalette(),
+        .sdr_white_point = 1,
+        .hdr_headroom = 1,
+    });
+    try creation_properties.expectCovered("SDL_PROP_TEXTURE_CREATE_", group.props, &.{
+        // A backend's own texture to wrap, left to props.
+        "SDL_PROP_TEXTURE_CREATE_D3D11_TEXTURE_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_D3D11_TEXTURE_U_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_D3D11_TEXTURE_V_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_D3D12_TEXTURE_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_D3D12_TEXTURE_U_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_D3D12_TEXTURE_V_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_METAL_PIXELBUFFER_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGL_TEXTURE_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGL_TEXTURE_UV_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGL_TEXTURE_U_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGL_TEXTURE_V_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGLES2_TEXTURE_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGLES2_TEXTURE_UV_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGLES2_TEXTURE_U_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_OPENGLES2_TEXTURE_V_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_VULKAN_TEXTURE_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_VULKAN_LAYOUT_NUMBER",
+        "SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_UV_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_U_POINTER",
+        "SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_V_POINTER",
+    });
+}
+
+test "a renderer's options are SDL's properties" {
+    try headless.setUp();
+    const window_group: PropertyGroup = try .init(null);
+    defer window_group.deinit();
+    // A field that is set wins over what the group has.
+    try window_group.props.set(.SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, 2);
+    try window_group.props.set(.SDL_PROP_RENDERER_CREATE_OUTPUT_COLORSPACE_NUMBER, c.pixels.SDL_COLORSPACE_HDR10);
+    try creation.writeRenderer(window_group.props, fakeWindow(), .{ .name = "name", .vsync = .adaptive, .output_colorspace = .srgb_linear });
+    try expectEqual(@as(?*anyopaque, fakeWindow()), window_group.props.get(.SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, null));
+    try expectEqualStrings("name", window_group.props.get(.SDL_PROP_RENDERER_CREATE_NAME_STRING, null).?);
+    try expectEqual(@as(i64, c.render.SDL_RENDERER_VSYNC_ADAPTIVE), window_group.props.get(.SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, 0));
+    try expectEqual(@as(i64, c.pixels.SDL_COLORSPACE_SRGB_LINEAR), window_group.props.get(.SDL_PROP_RENDERER_CREATE_OUTPUT_COLORSPACE_NUMBER, 0));
+
+    // One shader format at a time, so that two cannot trade places.
+    inline for (.{
+        .{ gpu.ShaderFormat{ .spirv = true }, c.render.SDL_PROP_RENDERER_CREATE_GPU_SHADERS_SPIRV_BOOLEAN },
+        .{ gpu.ShaderFormat{ .dxil = true }, c.render.SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN },
+        .{ gpu.ShaderFormat{ .msl = true }, c.render.SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN },
+    }) |case| {
+        const group: PropertyGroup = try .init(null);
+        defer group.deinit();
+        // A surface would have SDL make a software renderer.
+        try group.props.set(.SDL_PROP_RENDERER_CREATE_SURFACE_POINTER, fakeWindow());
+        try creation.writeGpuRenderer(group.props, .{ .device = fakeGpu(gpu.Device), .shader_formats = case[0], .vsync = @fromBackingInt(1) });
+        try creation_properties.expectOnly(group.props, &.{
+            c.render.SDL_PROP_RENDERER_CREATE_NAME_STRING,
+            c.render.SDL_PROP_RENDERER_CREATE_GPU_DEVICE_POINTER,
+            c.render.SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER,
+            case[1],
+        });
+        try expect(group.props.getBoolean(case[1], false));
+        try expectEqualStrings("gpu", group.props.get(.SDL_PROP_RENDERER_CREATE_NAME_STRING, null).?);
+        try expectEqual(@as(?*anyopaque, fakeGpu(gpu.Device)), group.props.get(.SDL_PROP_RENDERER_CREATE_GPU_DEVICE_POINTER, null));
+        try expectEqual(@as(i64, 1), group.props.get(.SDL_PROP_RENDERER_CREATE_PRESENT_VSYNC_NUMBER, 0));
+    }
+}
+
+test "defaults write no property" {
+    try headless.setUp();
+    const window_group: PropertyGroup = try .init(null);
+    defer window_group.deinit();
+    try creation.writeRenderer(window_group.props, fakeWindow(), .{});
+    try creation_properties.expectOnly(window_group.props, &.{c.render.SDL_PROP_RENDERER_CREATE_WINDOW_POINTER});
+
+    const gpu_group: PropertyGroup = try .init(null);
+    defer gpu_group.deinit();
+    try creation.writeGpuRenderer(gpu_group.props, .{});
+    try creation_properties.expectOnly(gpu_group.props, &.{c.render.SDL_PROP_RENDERER_CREATE_NAME_STRING});
+
+    const texture_group: PropertyGroup = try .init(null);
+    defer texture_group.deinit();
+    try creation.writeTexture(texture_group.props, .{ .width = 1, .height = 1 });
+    try creation_properties.expectOnly(texture_group.props, &.{
+        c.render.SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER,
+        c.render.SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER,
+    });
+}
+
+/// How many windows there are.
+fn windowCount() !usize {
+    const list = try video.getWindows();
+    defer list.deinit();
+    return list.items.len;
 }
 
 test "a window and its renderer in one call, or neither" {
     try headless.setUp();
     try init.init(.{ .video = true });
     defer init.quitSubSystem(stop);
-    const windows_before = try video.getWindows();
-    const before = windows_before.items.len;
-    windows_before.deinit();
-    if (builtin.target.os.tag == .macos) {
-        // On macOS SDL gives a window with no graphics API OpenGL, which
-        // the offscreen driver has only through EGL, which macOS lacks:
-        // the window fails, and nothing is left.
-        try expectError(error.SdlFailed, render.createWindowAndRenderer("zplatform render test", 16, 16, .{ .hidden = true }));
-    } else {
-        const pair = try render.createWindowAndRenderer("zplatform render test", 16, 16, .{ .hidden = true });
+    const before = try windowCount();
+    // Without its context said to be external, macOS would force OpenGL on
+    // the window (see testing/windows.zig).
+    var options: video.WindowOptions = .{ .title = "zplatform render test", .width = 16, .height = 16, .flags = .{ .resizable = true }, .external_graphics_context = true };
+    {
+        const pair = try render.createWindowAndRenderer(options, .{ .name = render.software_renderer });
         defer pair.window.destroy();
         defer pair.renderer.destroy();
         try expectEqual(@as(?*Renderer, pair.renderer), render.getRenderer(pair.window));
+        try expectEqualStrings("zplatform render test", pair.window.getTitle());
+        try expect(pair.window.getFlags().resizable and !pair.window.getFlags().hidden);
+    }
+
+    // The window is there when its renderer fails, and gone after. The
+    // message is the renderer's, and the window was never shown.
+    events.flush(.all);
+    try expectError(error.SdlFailed, render.createWindowAndRenderer(options, .{ .name = "no-such-driver" }));
+    try expectMessage("no-such-driver");
+    try expect(!events.has(.only(.window_shown)));
+    try expectEqual(before, try windowCount());
+
+    // The caller's own properties reach the window and are not written.
+    {
+        const props = try properties.Properties.create();
+        defer props.destroy();
+        try props.set(.SDL_PROP_WINDOW_CREATE_TITLE_STRING, "from props");
+        const names = [_][:0]const u8{ c.video.SDL_PROP_WINDOW_CREATE_TITLE_STRING, c.video.SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN };
+        var given = options;
+        given.title = "";
+        given.props = props;
+        const shown = try render.createWindowAndRenderer(given, .{ .name = render.software_renderer });
+        defer shown.window.destroy();
+        defer shown.renderer.destroy();
+        try expectEqualStrings("from props", shown.window.getTitle());
+        try expect(!shown.window.getFlags().hidden);
+        try creation_properties.expectOnly(props, names[0..1]);
+
+        try props.set(.SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+        const hidden = try render.createWindowAndRenderer(given, .{ .name = render.software_renderer });
+        defer hidden.window.destroy();
+        defer hidden.renderer.destroy();
+        try expect(hidden.window.getFlags().hidden);
+        try creation_properties.expectOnly(props, &names);
+    }
+
+    // One asked for hidden stays hidden.
+    options.flags.hidden = true;
+    {
+        const pair = try render.createWindowAndRenderer(options, .{ .name = render.software_renderer });
+        defer pair.window.destroy();
+        defer pair.renderer.destroy();
         try expect(pair.window.getFlags().hidden);
     }
-    const windows_after = try video.getWindows();
-    defer windows_after.deinit();
-    if (builtin.target.os.tag == .macos) try expectEqual(before, windows_after.items.len);
+
+    // A window that cannot be made leaves nothing either.
+    options.flags.modal = true;
+    try expectError(error.SdlFailed, render.createWindowAndRenderer(options, .{ .name = render.software_renderer }));
+    try expectMessage("parent");
+    try expectEqual(before, try windowCount());
 }
 
 test "the backends' own objects are null or refused on the software renderer" {
@@ -243,9 +444,10 @@ test "the backends' own objects are null or refused on the software renderer" {
     try renderer.flush();
 }
 
-/// A pointer to stand for a GPU object SDL refuses before reading.
+/// A pointer to stand for a GPU object that SDL is not given, or refuses
+/// before reading.
 fn fakeGpu(comptime T: type) *T {
-    // safe: SDL checks the renderer's GPU device and fails before it reads through this pointer.
+    // safe: stored only, or SDL checks the renderer's GPU device and fails before it reads through this pointer.
     return @ptrFromInt(@alignOf(usize));
 }
 
@@ -286,7 +488,7 @@ test "a window renderer's present allocates twice and frees twice on a video dri
     defer init.quitSubSystem(stop);
     const window = try windows.create("zplatform render test", 32, 32, .{});
     defer window.destroy();
-    const renderer = try render.createRenderer(window, render.software_renderer);
+    const renderer = try render.createRenderer(window, .{ .name = render.software_renderer });
     defer renderer.destroy();
     const texture = try quadTexture(renderer);
     defer texture.destroy();

@@ -9,7 +9,7 @@
 //!     try gl.setAttribute(.context_major_version, 3);
 //!     try gl.setAttribute(.context_minor_version, 3);
 //!     try gl.setAttribute(.context_profile_mask, c.video.SDL_GL_CONTEXT_PROFILE_CORE);
-//!     const window = try video.createWindow("Game", 1280, 720, .{ .opengl = true });
+//!     const window = try video.createWindow(.{ .title = "Game", .width = 1280, .height = 720, .flags = .{ .opengl = true } });
 //!     const context = try gl.createContext(window);
 //!     defer context.destroy() catch {};
 //!     const glClear = gl.getProcAddress("glClear");

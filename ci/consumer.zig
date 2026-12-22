@@ -26,7 +26,7 @@ pub fn main() !void {
 
     // A window and its renderer, and a frame: cleared, a rectangle filled,
     // read back before `present`, then presented.
-    const made = try render.createWindowAndRenderer("consumer", 64, 48, .{});
+    const made = try render.createWindowAndRenderer(.{ .title = "consumer", .width = 64, .height = 48 }, .{});
     defer made.window.destroy();
     defer made.renderer.destroy();
     const renderer = made.renderer;

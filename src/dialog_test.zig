@@ -213,7 +213,7 @@ fn openWindows() ![3]*video.Window {
     const above = try windows.create("above", 64, 64, .{});
     errdefer above.destroy();
     // An ordinary window with a parent. The offscreen driver has no popups.
-    const parent = try windows.popup(above, 0, 0, 32, 32, .{});
+    const parent = try windows.child(above, 32, 32);
     try expectEqual(@as(?*video.Window, above), parent.getParent());
     return .{ above, parent, try windows.create("other", 64, 64, .{}) };
 }

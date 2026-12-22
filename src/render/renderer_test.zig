@@ -112,7 +112,7 @@ test "the draw state reads back what was set" {
     try expectEqual(surface.ScaleMode.linear, try r.getDefaultTextureScaleMode());
     try r.setDefaultTextureScaleMode(.pixelart);
     try expectEqual(surface.ScaleMode.pixelart, try r.getDefaultTextureScaleMode());
-    const texture = try r.createTexture(.argb8888, .static, 2, 2);
+    const texture = try r.createTexture(.{ .format = .argb8888, .width = 2, .height = 2 });
     defer texture.destroy();
     try expectEqual(surface.ScaleMode.pixelart, try texture.getScaleMode());
 }
@@ -249,16 +249,19 @@ test "a texture copy rotates, flips, maps affinely, tiles and draws as a nine-gr
     // A 3x3 grid: the corners keep their texel, the rest stretch or tile.
     const grid = try textureOf(r, 3, 3, &.{ red, white, green, white, white, white, blue, white, red });
     defer grid.destroy();
-    try r.renderTexture9Grid(grid, null, 1, 1, 1, 1, 0, .{ .x = 8, .y = 8, .w = 6, .h = 6 });
+    try r.renderTexture9Grid(grid, null, .{ .x = 8, .y = 8, .w = 6, .h = 6 }, .{ .left = 1, .right = 1, .top = 1, .bottom = 1 });
     try expectEqual(red, try f.at(8, 8));
     try expectEqual(green, try f.at(13, 8));
     try expectEqual(blue, try f.at(8, 13));
     try expectEqual(red, try f.at(13, 13));
     try expectEqual(white, try f.at(10, 10));
-    try r.renderTexture9GridTiled(grid, null, 1, 1, 1, 1, 0, .{ .x = 0, .y = 10, .w = 5, .h = 5 }, 1);
+    try r.renderTexture9Grid(grid, null, .{ .x = 0, .y = 10, .w = 5, .h = 5 }, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .tile_scale = 1 });
     try expectEqual(red, try f.at(0, 10));
     try expectEqual(green, try f.at(4, 10));
     try expectEqual(white, try f.at(2, 12));
+    // Only a tiled grid has a tile's scale, which SDL refuses at 0.
+    try expectError(error.SdlFailed, r.renderTexture9Grid(grid, null, null, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .tile_scale = 0 }));
+    try expectMessage("scale");
 }
 
 test "geometry draws triangles from vertices, with indices and a texture" {
@@ -389,7 +392,7 @@ test "a target texture takes drawing, reads back, and copies to the output" {
     defer f.finish();
     const r = f.renderer;
     try expectEqual(@as(?*Texture, null), r.getTarget());
-    const target = try r.createTexture(.argb8888, .target, 4, 4);
+    const target = try r.createTexture(.{ .format = .argb8888, .access = .target, .width = 4, .height = 4 });
     defer target.destroy();
     try r.setTarget(target);
     try expectEqual(@as(?*Texture, target), r.getTarget());
@@ -408,7 +411,7 @@ test "a target texture takes drawing, reads back, and copies to the output" {
     try expectEqual(green, try f.at(2, 2));
     try expectEqual(black, try f.at(4, 4));
 
-    const static = try r.createTexture(.argb8888, .static, 4, 4);
+    const static = try r.createTexture(.{ .format = .argb8888, .width = 4, .height = 4 });
     defer static.destroy();
     try expectError(error.SdlFailed, r.setTarget(static));
 }
@@ -417,7 +420,7 @@ test "a texture's format, size, access and modulation read back" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.argb8888, .streaming, 5, 3);
+    const texture = try f.renderer.createTexture(.{ .format = .argb8888, .access = .streaming, .width = 5, .height = 3 });
     defer texture.destroy();
     try expectEqual(pixels.Format.argb8888, texture.getFormat());
     try expectEqual(@as(c_int, 5), texture.getWidth());
@@ -457,36 +460,72 @@ test "a texture's color modulation multiplies what it draws" {
     try expectEqual(red, try f.at(0, 0));
 }
 
-test "creating a texture fails for no size, too large a size and no format, and from properties takes SDL's names" {
+test "creating a texture fails for no size and for too large a size" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
     const r = f.renderer;
-    try expectError(error.SdlFailed, r.createTexture(.argb8888, .static, 0, 4));
+    try expectError(error.SdlFailed, r.createTexture(.{ .format = .argb8888, .width = 0, .height = 4 }));
     try expectMessage("dimensions");
     const props = try r.getProperties();
     const max: c_int = @intCast(props.get(.SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0)); // safe: SDL's largest texture side is an int.
-    if (max > 0) try expectError(error.SdlFailed, r.createTexture(.argb8888, .static, max + 1, 1));
+    if (max > 0) try expectError(error.SdlFailed, r.createTexture(.{ .format = .argb8888, .width = max + 1, .height = 1 }));
+}
 
-    const create = try properties.Properties.create();
-    defer create.destroy();
-    try create.set(.SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, c.pixels.SDL_PIXELFORMAT_ABGR8888);
-    try create.set(.SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, c.render.SDL_TEXTUREACCESS_TARGET);
-    try create.set(.SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, 6);
-    try create.set(.SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, 2);
-    const texture = try r.createTextureWithProperties(create);
-    defer texture.destroy();
-    try expectEqual(pixels.Format.abgr8888, texture.getFormat());
-    try expectEqual(@as(c_int, 6), texture.getWidth());
-    try r.setTarget(texture);
+test "a set field wins over props, an unset one leaves it" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const r = f.renderer;
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try props.set(.SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, c.pixels.SDL_PIXELFORMAT_ABGR8888);
+    try props.set(.SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, c.render.SDL_TEXTUREACCESS_TARGET);
+    try props.set(.SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, 60);
+
+    const left = try r.createTexture(.{ .width = 6, .height = 2, .props = props });
+    defer left.destroy();
+    try expectEqual(pixels.Format.abgr8888, left.getFormat());
+    try expectEqual(@as(c_int, 6), left.getWidth());
+    try expectEqual(@as(c_int, 2), left.getHeight());
+    // Only a texture with target access can be one.
+    try r.setTarget(left);
     try r.setTarget(null);
+
+    const set = try r.createTexture(.{ .format = .argb8888, .access = .streaming, .width = 6, .height = 2, .props = props });
+    defer set.destroy();
+    try expectEqual(pixels.Format.argb8888, set.getFormat());
+    const details = try set.getProperties();
+    try expectEqual(@as(i64, c.render.SDL_TEXTUREACCESS_STREAMING), details.get(.SDL_PROP_TEXTURE_ACCESS_NUMBER, -1));
+
+    // The caller's group is as it was.
+    try expectEqual(@as(i64, 60), props.get(.SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, 0));
+    try expect(!props.has(c.render.SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER));
+}
+
+test "a texture's options reach it: the palette, the colorspace and the HDR levels" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const palette = try pixels.Palette.create(2);
+    defer palette.destroy();
+    const indexed = try f.renderer.createTexture(.{ .format = .index8, .width = 2, .height = 1, .palette = palette });
+    defer indexed.destroy();
+    try expectEqual(@as(?*pixels.Palette, palette), indexed.getPalette());
+
+    const linear = try f.renderer.createTexture(.{ .format = .argb8888, .width = 2, .height = 1, .colorspace = .srgb_linear, .sdr_white_point = 2, .hdr_headroom = 4 });
+    defer linear.destroy();
+    const details = try linear.getProperties();
+    try expectEqual(@as(i64, c.pixels.SDL_COLORSPACE_SRGB_LINEAR), details.get(.SDL_PROP_TEXTURE_COLORSPACE_NUMBER, 0));
+    try expectEqual(@as(f32, 2), details.get(.SDL_PROP_TEXTURE_SDR_WHITE_POINT_FLOAT, 0));
+    try expectEqual(@as(f32, 4), details.get(.SDL_PROP_TEXTURE_HDR_HEADROOM_FLOAT, 0));
 }
 
 test "a palette sets on an indexed texture and colors what it draws, and is refused elsewhere" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.index8, .static, 2, 1);
+    const texture = try f.renderer.createTexture(.{ .format = .index8, .width = 2, .height = 1 });
     defer texture.destroy();
     try expectEqual(@as(?*pixels.Palette, null), texture.getPalette());
     const palette = try pixels.Palette.create(2);
@@ -501,7 +540,7 @@ test "a palette sets on an indexed texture and colors what it draws, and is refu
     try texture.setPalette(null);
     try expectEqual(@as(?*pixels.Palette, null), texture.getPalette());
 
-    const rgba = try f.renderer.createTexture(.argb8888, .static, 2, 1);
+    const rgba = try f.renderer.createTexture(.{ .format = .argb8888, .width = 2, .height = 1 });
     defer rgba.destroy();
     try expectError(error.SdlFailed, rgba.setPalette(palette));
     try expectMessage("palettized");
@@ -511,7 +550,7 @@ test "update writes an area from the caller's bytes, and a sub-image of a larger
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.argb8888, .static, 4, 4);
+    const texture = try f.renderer.createTexture(.{ .format = .argb8888, .width = 4, .height = 4 });
     defer texture.destroy();
     try texture.setScaleMode(.nearest);
     // ARGB8888 is a 32-bit word: in memory, little-endian, B, G, R, A.
@@ -543,7 +582,7 @@ test "YUV planes update a planar texture and an NV texture, and another format r
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const iyuv = try f.renderer.createTexture(.iyuv, .static, 4, 4);
+    const iyuv = try f.renderer.createTexture(.{ .format = .iyuv, .width = 4, .height = 4 });
     defer iyuv.destroy();
     // Mid gray: Y 128, chroma neutral.
     const y_plane: [16]u8 = @splat(128);
@@ -554,7 +593,7 @@ test "YUV planes update a planar texture and an NV texture, and another format r
     const gray = try f.at(1, 1);
     try expect(gray.r > 100 and gray.r < 160 and gray.r == gray.g and gray.g == gray.b);
 
-    const nv12 = try f.renderer.createTexture(.nv12, .static, 4, 4);
+    const nv12 = try f.renderer.createTexture(.{ .format = .nv12, .width = 4, .height = 4 });
     defer nv12.destroy();
     const uv: [8]u8 = @splat(128);
     try nv12.updateNv(null, .{ .bytes = &y_plane, .pitch = 4 }, .{ .bytes = &uv, .pitch = 4 });
@@ -565,7 +604,7 @@ test "YUV planes update a planar texture and an NV texture, and another format r
     var block: [16 + 4 + 4]u8 = @splat(128);
     try iyuv.update(null, &block, 4);
 
-    const rgba = try f.renderer.createTexture(.argb8888, .static, 4, 4);
+    const rgba = try f.renderer.createTexture(.{ .format = .argb8888, .width = 4, .height = 4 });
     defer rgba.destroy();
     try expectError(error.SdlFailed, rgba.updateYuv(null, .{ .bytes = &y_plane, .pitch = 4 }, .{ .bytes = &chroma, .pitch = 2 }, .{ .bytes = &chroma, .pitch = 2 }));
     try expectMessage("YV12 or IYUV");
@@ -577,7 +616,7 @@ test "a lock hands out the area's pixels, and unlock uploads them" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.argb8888, .streaming, 4, 4);
+    const texture = try f.renderer.createTexture(.{ .format = .argb8888, .access = .streaming, .width = 4, .height = 4 });
     defer texture.destroy();
     try texture.setScaleMode(.nearest);
     const whole = try texture.lock(null);
@@ -615,7 +654,7 @@ test "a lock is refused on a texture that is not streaming" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.argb8888, .static, 4, 4);
+    const texture = try f.renderer.createTexture(.{ .format = .argb8888, .width = 4, .height = 4 });
     defer texture.destroy();
     try expectError(error.SdlFailed, texture.lock(null));
     try expectMessage("streaming");
@@ -626,7 +665,7 @@ test "a planar YUV texture locks whole, its chroma planes after the Y plane" {
     try headless.setUp();
     const f = try Fixture.start();
     defer f.finish();
-    const texture = try f.renderer.createTexture(.yv12, .streaming, 4, 4);
+    const texture = try f.renderer.createTexture(.{ .format = .yv12, .access = .streaming, .width = 4, .height = 4 });
     defer texture.destroy();
     const locked = try texture.lock(null);
     // safe: the pitch SDL gives is small and positive.
@@ -642,7 +681,7 @@ test "a window renderer converts a mouse event to render coordinates" {
     defer init.quitSubSystem(.{ .video = true });
     const window = try windows.create("zplatform render test", 16, 16, .{});
     defer window.destroy();
-    const renderer = try render.createRenderer(window, render.software_renderer);
+    const renderer = try render.createRenderer(window, .{ .name = render.software_renderer });
     defer renderer.destroy();
     try renderer.setLogicalPresentation(8, 8, .stretch);
     var event: c.events.SDL_Event = .{ .motion = .{

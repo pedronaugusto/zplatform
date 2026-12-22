@@ -831,13 +831,7 @@ const DialogWindows = struct {
     /// An ordinary window, a child of `parent` if there is one. Its graphics
     /// are said to be external, or macOS would ask the driver for OpenGL.
     fn create(parent: ?*zplatform.video.Window) !*zplatform.video.Window {
-        const props = try zplatform.Properties.create();
-        defer props.destroy();
-        try props.set(.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 64);
-        try props.set(.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 64);
-        try props.set(.SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
-        if (parent) |window| try props.set(.SDL_PROP_WINDOW_CREATE_PARENT_POINTER, window.toRaw());
-        return zplatform.video.createWindowWithProperties(props);
+        return zplatform.video.createWindow(.{ .width = 64, .height = 64, .parent = parent, .external_graphics_context = true });
     }
 };
 
@@ -1057,7 +1051,7 @@ const Fixture = struct {
         errdefer target.destroy();
         const renderer = try render.createSoftwareRenderer(target);
         errdefer renderer.destroy();
-        return .{ .target = target, .renderer = renderer, .texture = try renderer.createTexture(format, access, side, side) };
+        return .{ .target = target, .renderer = renderer, .texture = try renderer.createTexture(.{ .format = format, .access = access, .width = side, .height = side }) };
     }
 
     fn destroy(self: Fixture) void {

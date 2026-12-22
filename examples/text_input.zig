@@ -55,7 +55,7 @@ pub fn main() !void {
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 
-    const window = try zplatform.video.createWindow("Text", 640, 480, .{});
+    const window = try zplatform.video.createWindow(.{ .title = "Text", .width = 640, .height = 480 });
     defer window.destroy();
 
     try keyboard.startTextInput(window, .{ .input_type = .text, .multiline = false });
