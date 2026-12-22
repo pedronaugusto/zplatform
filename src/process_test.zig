@@ -10,10 +10,12 @@ const builtin = @import("builtin");
 const c = @import("c.zig");
 const environment = @import("environment.zig");
 const err = @import("error.zig");
+const creation_properties = @import("testing/creation_properties.zig");
 const headless = @import("testing/headless.zig");
 const iostream = @import("iostream.zig");
 const ownership = @import("ownership.zig");
 const process = @import("process.zig");
+const process_options = @import("process/options.zig");
 const properties = @import("properties.zig");
 const thread_class = @import("thread/class.zig");
 
@@ -38,6 +40,11 @@ fn shell(comptime posix: [:0]const u8, comptime cmd: [:0]const u8) Args {
 /// code 5.
 const waits_for_input = shell("read line; exit 5", "set /p line=& exit 5");
 
+/// A process whose input and output are pipes to the test.
+fn piped(args: Args) process.Options {
+    return .{ .args = args, .stdin = .app, .stdout = .app };
+}
+
 /// `text` without the end of line the shells write, `\r\n` on Windows.
 fn trimmed(text: []const u8) []const u8 {
     return std.mem.trim(u8, text, " \r\n");
@@ -59,7 +66,7 @@ fn expectExit(expected: Exit, actual: Exit) !void {
 
 test "a process's output is read, and its code comes with it" {
     try headless.setUp();
-    const child = try process.create(shell("printf 'zplatform\\n'; exit 7", "echo zplatform& exit 7"), true);
+    const child = try process.create(piped(shell("printf 'zplatform\\n'; exit 7", "echo zplatform& exit 7")));
     defer child.destroy();
     const output = try child.read();
     defer output.data.deinit();
@@ -75,7 +82,7 @@ test "a process's output is read, and its code comes with it" {
 
 test "a process without pipes has no streams, and is waited for" {
     try headless.setUp();
-    const child = try process.create(shell("exit 3", "exit 3"), false);
+    const child = try process.create(.{ .args = shell("exit 3", "exit 3") });
     defer child.destroy();
     try expectError(error.SdlFailed, child.getInput());
     try expectError(error.SdlFailed, child.getOutput());
@@ -92,7 +99,7 @@ test "what is written to a process's input comes back once the input ends" {
         &.{"sort.exe"}
     else
         &.{ "/bin/sh", "-c", "while read -r line; do printf '%s\\n' \"$line\"; done" };
-    const child = try process.create(echo, true);
+    const child = try process.create(piped(echo));
     defer child.destroy();
     const text = "through the pipe\n";
     const input = try child.getInput();
@@ -110,7 +117,7 @@ test "a running process polls as null, not as a failure" {
     try headless.setUp();
     // SDL clears an older message itself here. The background test, on Linux
     // and macOS, is the one that needs poll to clear it.
-    const child = try process.create(waits_for_input, true);
+    const child = try process.create(piped(waits_for_input));
     defer child.destroy();
     err.setError("left by an earlier call", .{});
     try expectEqual(@as(?Exit, null), try child.poll());
@@ -122,7 +129,7 @@ test "a running process polls as null, not as a failure" {
 test "a killed process says how it was stopped" {
     try headless.setUp();
     {
-        const child = try process.create(waits_for_input, true);
+        const child = try process.create(piped(waits_for_input));
         defer child.destroy();
         try child.kill(true);
         try expectExit(if (windows) .{ .code = 1 } else .{ .signal = 9 }, try child.wait());
@@ -130,7 +137,7 @@ test "a killed process says how it was stopped" {
     // Asking a console program on Windows may send Ctrl+Break to the console
     // the tests share, so it is tried where asking is a signal to the child.
     if (windows) return;
-    const child = try process.create(waits_for_input, true);
+    const child = try process.create(piped(waits_for_input));
     defer child.destroy();
     try child.kill(false);
     try expectExit(.{ .signal = 15 }, try child.wait());
@@ -141,7 +148,7 @@ const both_outputs = shell("echo out; echo err >&2", "echo out& echo err>&2");
 test "the error output has a pipe of its own, or joins the output" {
     try headless.setUp();
     {
-        const child = try process.createWithOptions(.{ .args = both_outputs, .stdout = .app, .stderr = .app });
+        const child = try process.create(.{ .args = both_outputs, .stdout = .app, .stderr = .app });
         defer child.destroy();
         const output = try child.read();
         defer output.data.deinit();
@@ -152,7 +159,7 @@ test "the error output has a pipe of its own, or joins the output" {
         defer c.stdinc.SDL_free(errors);
         try expectEqualStrings("err", trimmed(ownership.bytes(errors, size)));
     }
-    const child = try process.createWithOptions(.{ .args = both_outputs, .stdout = .app, .stderr = .stdout });
+    const child = try process.create(.{ .args = both_outputs, .stdout = .app, .stderr = .stdout });
     defer child.destroy();
     try expectEqual(@as(?*IoStream, null), try child.getErrorOutput());
     const output = try child.read();
@@ -171,7 +178,7 @@ test "a process's output goes to a file the program opened" {
     {
         const raw = c.iostream.SDL_IOFromFile(path, "w") orelse return error.SdlFailed;
         defer _ = c.iostream.SDL_CloseIO(raw);
-        const child = try process.createWithOptions(.{ .args = both_outputs, .stdout = .{ .redirect = .fromRaw(raw) }, .stderr = .none });
+        const child = try process.create(.{ .args = both_outputs, .stdout = .{ .redirect = .fromRaw(raw) }, .stderr = .none });
         defer child.destroy();
         try expectError(error.SdlFailed, child.getOutput());
         try expectExit(.{ .code = 0 }, try child.wait());
@@ -186,7 +193,7 @@ test "a stream over memory cannot be a process's output" {
     try headless.setUp();
     const raw = c.iostream.SDL_IOFromDynamicMem() orelse return error.SdlFailed;
     defer _ = c.iostream.SDL_CloseIO(raw);
-    try expectError(error.SdlFailed, process.createWithOptions(.{ .args = both_outputs, .stdout = .{ .redirect = .fromRaw(raw) } }));
+    try expectError(error.SdlFailed, process.create(.{ .args = both_outputs, .stdout = .{ .redirect = .fromRaw(raw) } }));
     try expectMessage("available");
 }
 
@@ -209,7 +216,7 @@ test "a process starts with the environment and in the directory it is given" {
     defer c.stdinc.SDL_DestroyEnvironment(variables);
     if (!c.stdinc.SDL_SetEnvironmentVariable(variables, "ZPLATFORM_TEST", "forty-two", true)) return error.SdlFailed;
 
-    const child = try process.createWithOptions(.{
+    const child = try process.create(.{
         .args = shell("read line < here; echo \"$line, $ZPLATFORM_TEST\"", "type here& echo %ZPLATFORM_TEST%"),
         .stdout = .app,
         .working_directory = directory,
@@ -224,31 +231,74 @@ test "a process starts with the environment and in the directory it is given" {
 
 test "a command line replaces the arguments on Windows, and does nothing elsewhere" {
     try headless.setUp();
-    const child = try process.createWithOptions(.{ .args = shell("exit 4", "exit 4"), .cmdline = "cmd.exe /c exit 6" });
+    const child = try process.create(.{ .args = shell("exit 4", "exit 4"), .cmdline = "cmd.exe /c exit 6" });
     defer child.destroy();
     try expectExit(.{ .code = if (windows) 6 else 4 }, try child.wait());
 
     // An empty line is none.
-    const plain = try process.createWithOptions(.{ .args = shell("exit 4", "exit 4"), .cmdline = "" });
+    const plain = try process.create(.{ .args = shell("exit 4", "exit 4"), .cmdline = "" });
     defer plain.destroy();
     try expectExit(.{ .code = 4 }, try plain.wait());
 }
 
-test "a process starts from properties, and lists its own" {
+test "a process lists its own properties" {
     try headless.setUp();
-    const props = try properties.Properties.create();
-    defer props.destroy();
-    // With no program named, SDL refuses.
-    try expectError(error.SdlFailed, process.createWithProperties(props));
-    try props.set(.SDL_PROP_PROCESS_CREATE_ARGS_POINTER, ownership.listPointer(waits_for_input));
-    try props.set(.SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, @backingInt(process.ProcessIo.app));
-    const child = try process.createWithProperties(props);
+    const child = try process.create(.{ .args = waits_for_input, .stdin = .app });
     defer child.destroy();
     const own = try child.getProperties();
     try expect(own.get(.SDL_PROP_PROCESS_PID_NUMBER, 0) > 0);
     try expect(!own.get(.SDL_PROP_PROCESS_BACKGROUND_BOOLEAN, true));
     try endInput(child);
     try expectExit(.{ .code = 5 }, try child.wait());
+}
+
+test "options cover SDL's creation properties" {
+    try headless.setUp();
+    const variables = c.stdinc.SDL_CreateEnvironment(false) orelse return error.SdlFailed;
+    defer c.stdinc.SDL_DestroyEnvironment(variables);
+    // A stream each, so that two cannot trade places.
+    var streams: [3]*c.iostream.SDL_IOStream = undefined;
+    var opened: usize = 0;
+    defer for (streams[0..opened]) |stream| {
+        _ = c.iostream.SDL_CloseIO(stream);
+    };
+    for (&streams) |*stream| {
+        stream.* = c.iostream.SDL_IOFromDynamicMem() orelse return error.SdlFailed;
+        opened += 1;
+    }
+
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try process_options.write(.{
+        .args = waits_for_input,
+        .environment = environment.Environment.fromRaw(variables),
+        .working_directory = "/",
+        .stdin = .{ .redirect = .fromRaw(streams[0]) },
+        .stdout = .{ .redirect = .fromRaw(streams[1]) },
+        .stderr = .{ .redirect = .fromRaw(streams[2]) },
+        .background = true,
+        .cmdline = "a line",
+    }, props);
+    inline for (.{
+        .{ .SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, .SDL_PROP_PROCESS_CREATE_STDIN_POINTER },
+        .{ .SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, .SDL_PROP_PROCESS_CREATE_STDOUT_POINTER },
+        .{ .SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, .SDL_PROP_PROCESS_CREATE_STDERR_POINTER },
+    }, streams) |names, stream| {
+        try expectEqual(@as(i64, c.process.SDL_PROCESS_STDIO_REDIRECT), props.get(names[0], 0));
+        try expectEqual(@as(?*anyopaque, stream), props.get(names[1], null));
+    }
+    // The error output goes to one place, so the last property takes a
+    // second set of options.
+    try process_options.write(.{ .args = waits_for_input, .stderr = .stdout }, props);
+    try creation_properties.expectCovered("SDL_PROP_PROCESS_CREATE_", props, &.{});
+}
+
+test "defaults write no property" {
+    try headless.setUp();
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try process_options.write(.{ .args = waits_for_input }, props);
+    try creation_properties.expectOnly(props, &.{c.process.SDL_PROP_PROCESS_CREATE_ARGS_POINTER});
 }
 
 test "a background process ends, and its code is not known" {
@@ -262,7 +312,7 @@ test "a background process ends, and its code is not known" {
     defer if (linux) {
         _ = std.posix.prctl(.SET_CHILD_SUBREAPER, .{@as(usize, 0)}) catch |failure| std.debug.panic("prctl: {t}", .{failure});
     };
-    const child = try process.createWithOptions(.{ .args = waits_for_input, .stdin = .app, .background = true });
+    const child = try process.create(.{ .args = waits_for_input, .stdin = .app, .background = true });
     defer child.destroy();
     // SDL leaves this message in place for a background process.
     err.setError("left by an earlier call", .{});
@@ -320,7 +370,7 @@ test "signals during the wait do not lose what was read" {
     defer std.posix.sigaction(.USR1, &before, null);
 
     // Its output ends at once, and it goes on until its input ends.
-    const child = try process.create(shell("echo out; exec >&-; read line; exit 5", ""), true);
+    const child = try process.create(piped(shell("echo out; exec >&-; read line; exit 5", "")));
     defer child.destroy();
     var interrupter: Interrupter = .{ .target = Interrupter.pthread_self(), .child = child };
     const thread = try std.Thread.spawn(.{}, Interrupter.run, .{&interrupter});
@@ -342,7 +392,7 @@ const Holder = struct {
         var children: [count]Process = undefined;
         var len: usize = 0;
         for (&children) |*child| {
-            child.* = process.create(waits_for_input, true) catch break;
+            child.* = process.create(piped(waits_for_input)) catch break;
             len += 1;
             self.started.store(len, .release);
         }
@@ -367,7 +417,7 @@ test "processes started on two threads do not hold each other's pipes" {
         defer thread.join();
         defer holder.done.store(true, .release);
         for (0..Holder.count) |_| {
-            const child = try process.create(shell("echo out", "echo out"), true);
+            const child = try process.create(piped(shell("echo out", "echo out")));
             defer child.destroy();
             // Waits for every process that inherited the pipe's other end.
             const output = try child.read();
@@ -381,11 +431,11 @@ test "processes started on two threads do not hold each other's pipes" {
 
 test "a program that is not there, or not named, fails" {
     try headless.setUp();
-    try expectError(error.SdlFailed, process.create(&.{"zplatform-no-such-program"}, true));
+    try expectError(error.SdlFailed, process.create(piped(&.{"zplatform-no-such-program"})));
     try expect(err.lastError().len > 0);
-    try expectError(error.SdlFailed, process.create(&.{}, false));
-    try expectMessage("args");
-    try expectError(error.SdlFailed, process.create(&.{""}, false));
+    try expectError(error.SdlFailed, process.create(.{ .args = &.{} }));
+    try expectMessage("SDL_PROP_PROCESS_CREATE_ARGS_POINTER");
+    try expectError(error.SdlFailed, process.create(.{ .args = &.{""} }));
 }
 
 test "a process taken over by another thread is that thread's" {
@@ -396,7 +446,7 @@ test "a process taken over by another thread is that thread's" {
             exit.* = child.wait() catch null;
         }
     };
-    var child = try process.create(shell("exit 9", "exit 9"), false);
+    var child = try process.create(.{ .args = shell("exit 9", "exit 9") });
     var exit: ?Exit = null;
     const thread = try std.Thread.spawn(.{}, Worker.run, .{ &child, &exit });
     thread.join();

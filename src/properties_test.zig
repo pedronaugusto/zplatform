@@ -203,22 +203,22 @@ test "a pointer's cleanup runs once when it is replaced, cleared or destroyed, a
     var cleanup: Cleanup = .{};
 
     const props = try Properties.create();
-    try props.setPointerWithCleanup("p", &first, &cleanup);
+    try props.setOwnedPointer("p", &first, &cleanup);
     try expectEqual(@as(usize, 0), cleanup.calls);
     try props.setPointer("p", &second);
     try expectEqual(@as(usize, 1), cleanup.calls);
     try expectEqual(@as(?*anyopaque, &first), cleanup.last);
 
-    try props.setPointerWithCleanup("p", &second, &cleanup);
+    try props.setOwnedPointer("p", &second, &cleanup);
     try props.clear("p");
     try expectEqual(@as(usize, 2), cleanup.calls);
 
-    try props.setPointerWithCleanup("p", &first, &cleanup);
+    try props.setOwnedPointer("p", &first, &cleanup);
     props.destroy();
     try expectEqual(@as(usize, 3), cleanup.calls);
     try expectEqual(@as(?*anyopaque, &first), cleanup.last);
 
-    try expectError(error.SdlFailed, invalid.setPointerWithCleanup("p", &second, &cleanup));
+    try expectError(error.SdlFailed, invalid.setOwnedPointer("p", &second, &cleanup));
     try expectEqual(@as(usize, 4), cleanup.calls);
     try expectEqual(@as(?*anyopaque, &second), cleanup.last);
 }

@@ -45,46 +45,41 @@ const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
+const dialog_options = @import("dialog/options.zig");
 const dialog_parent = @import("dialog/parent.zig");
 const err = @import("error.zig");
 const main_thread = @import("main_thread.zig");
-const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
-const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const thread_class = @import("thread/class.zig");
 
 const Error = err.Error;
-const Properties = properties.Properties;
+const Filters = dialog_options.Filters;
 const Window = @import("video/window.zig").Window;
 
 /// What a `show` function can fail with. An error means SDL was not asked:
 /// no dialog is shown and `chosen` is never called. What fails later, in
 /// SDL or the system, reaches `chosen` as `.failed`.
-pub const ShowError = FolderError || error{
-    /// A filter's name is null, or its pattern is null or empty, which SDL
-    /// would read out of bounds.
-    EmptyFilter,
-};
+///
+/// `error.EmptyFilter` is a filter whose name is null, or whose pattern is
+/// null or empty, which SDL would read out of bounds. `error.TooLong` is more
+/// filters than an `int` counts.
+pub const ShowError = FolderError || dialog_options.FilterError;
 
 /// What `showOpenFolder`, which takes no filters, can fail with, before SDL
 /// is asked for a dialog: `error.MainNotReady` before SDL knows its main
 /// thread, and `error.SdlFailed` when the system starts no thread to find
-/// that out.
+/// that out, or SDL has no memory for the options.
 pub const FolderError = Error || err.MainNotReady;
 
-/// A kind of file the user can choose, as SDL's `SDL_DialogFileFilter`,
-/// field for field. Both strings are required.
-pub const FileFilter = extern struct {
-    /// What the user reads: "Office document".
-    name: ?[*:0]const u8,
-    /// The file extensions, without their dot, separated by `;`:
-    /// "doc;docx". Letters, digits, `-`, `_` and `.` only; or `*` alone,
-    /// for every file. Any other pattern reaches `chosen` as `.failed`.
-    pattern: ?[*:0]const u8,
-
-    /// SDL's struct, which this one mirrors field for field.
-    pub const Raw = c.dialog.SDL_DialogFileFilter;
-};
+/// A kind of file the user can choose.
+pub const FileFilter = dialog_options.FileFilter;
+/// What `showOpenFile` shows.
+pub const OpenFileOptions = dialog_options.OpenFileOptions;
+/// What `showSaveFile` shows.
+pub const SaveFileOptions = dialog_options.SaveFileOptions;
+/// What `showOpenFolder` shows.
+pub const OpenFolderOptions = dialog_options.OpenFolderOptions;
 
 /// The user's answer, as `chosen` is given it.
 pub const Selection = union(enum) {
@@ -102,7 +97,7 @@ pub const Selection = union(enum) {
         /// The paths, one or more, in UTF-8. SDL frees them when `chosen`
         /// returns: copy what is kept. For an open dialog a path may name
         /// nothing, on platforms that let the user type one.
-        paths: []const [*:0]const u8,
+        paths: ownership.Strings,
         /// The index of the filter that was selected, or null when the
         /// platform does not say. Only Windows does, for files; check it
         /// against the filters given, since Windows may report one where
@@ -114,8 +109,8 @@ pub const Selection = union(enum) {
     /// failure, an empty one for a dialog that was cancelled, and a
     /// negative filter for one that is not known.
     pub fn fromRaw(filelist: ?[*:null]const ?[*:0]const u8, filter: c_int) Selection {
-        const paths = ownership.pointerSlice(filelist orelse return .failed, null);
-        if (paths.len == 0) return .cancelled;
+        const paths: ownership.Strings = .{ .items = std.mem.span(filelist orelse return .failed) };
+        if (paths.len() == 0) return .cancelled;
         return .{ .chosen = .{
             .paths = paths,
             .filter = aegis.int.cast(usize, filter) catch null,
@@ -123,141 +118,54 @@ pub const Selection = union(enum) {
     }
 };
 
-/// Asks the user for a file to open, or for several with `allow_many`.
+/// Asks the user for a file to open, or for several with `options.many`.
 ///
 /// `context` points to a value whose type has
 /// `pub fn chosen(self, selection: Selection) void`, which SDL calls once
 /// with the answer. When and on which thread, and what must stay valid
-/// until then (`context`, `filters` and their strings, `window`), is in
-/// this file's doc.
+/// until then (`context`, `options.filters` and their strings,
+/// `options.window`), is in this file's doc.
 ///
-/// `window` is the parent the dialog is modal for, or null. `filters` are
-/// the kinds of file offered; none offers all. `default_location` is where
-/// the dialog starts: a folder when it ends with a separator, else the
-/// folder before the last one with the rest as the file's name; null leaves
-/// it to the platform. A platform may ignore any of them, and the user any
-/// filter: check what comes back.
-pub fn showOpenFile(context: anytype, window: ?*Window, filters: []const FileFilter, default_location: ?[:0]const u8, allow_many: bool) ShowError!void {
+/// A platform may ignore any option, and the user any filter: check what
+/// comes back.
+pub fn showOpenFile(options: OpenFileOptions, context: anytype) ShowError!void {
     thread_class.main();
     if (!try main_thread.isRecorded()) return error.MainNotReady;
-    const list = try Filters.check(filters);
-    const pending = register(context, window) orelse return;
-    defer pending.shown();
-    c.dialog.SDL_ShowOpenFileDialog(pending.function, pending.userdata, rawWindow(window), list.pointer(), list.count, ownership.cString(default_location), allow_many);
+    const filters: Filters = try .check(options.filters);
+    return show(c.dialog.SDL_FILEDIALOG_OPENFILE, options, filters, context);
 }
 
 /// Asks the user for a file to save to, new or existing. The platform asks
-/// before one that exists is chosen, where it does that. Everything else is
-/// as for `showOpenFile`.
-pub fn showSaveFile(context: anytype, window: ?*Window, filters: []const FileFilter, default_location: ?[:0]const u8) ShowError!void {
+/// before one that exists is chosen, where it does that. `context` and the
+/// rest are as for `showOpenFile`.
+pub fn showSaveFile(options: SaveFileOptions, context: anytype) ShowError!void {
     thread_class.main();
     if (!try main_thread.isRecorded()) return error.MainNotReady;
-    const list = try Filters.check(filters);
-    const pending = register(context, window) orelse return;
-    defer pending.shown();
-    c.dialog.SDL_ShowSaveFileDialog(pending.function, pending.userdata, rawWindow(window), list.pointer(), list.count, ownership.cString(default_location));
+    const filters: Filters = try .check(options.filters);
+    return show(c.dialog.SDL_FILEDIALOG_SAVEFILE, options, filters, context);
 }
 
-/// Asks the user for a folder, or for several with `allow_many`. Everything
-/// else is as for `showOpenFile`.
-pub fn showOpenFolder(context: anytype, window: ?*Window, default_location: ?[:0]const u8, allow_many: bool) FolderError!void {
+/// Asks the user for a folder, or for several with `options.many`.
+/// `context` and the rest are as for `showOpenFile`.
+pub fn showOpenFolder(options: OpenFolderOptions, context: anytype) FolderError!void {
     thread_class.main();
     if (!try main_thread.isRecorded()) return error.MainNotReady;
-    const pending = register(context, window) orelse return;
-    defer pending.shown();
-    c.dialog.SDL_ShowOpenFolderDialog(pending.function, pending.userdata, rawWindow(window), ownership.cString(default_location), allow_many);
+    return show(c.dialog.SDL_FILEDIALOG_OPENFOLDER, options, .none, context);
 }
 
-/// Which dialog `showFileWithProperties` shows, as SDL's
-/// `SDL_FileDialogType`.
-pub const FileDialogType = enum(c.dialog.SDL_FileDialogType) {
-    /// As `showOpenFile`.
-    openfile = c.dialog.SDL_FILEDIALOG_OPENFILE,
-    /// As `showSaveFile`.
-    savefile = c.dialog.SDL_FILEDIALOG_SAVEFILE,
-    /// As `showOpenFolder`.
-    openfolder = c.dialog.SDL_FILEDIALOG_OPENFOLDER,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.dialog.SDL_FileDialogType;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_FILEDIALOG_";
-};
-
-/// The options of `showFileWithProperties`: every `SDL_PROP_FILE_DIALOG_*`
-/// property. SDL copies the strings; `filters` and `window` must outlive
-/// the dialog.
-pub const Options = struct {
-    /// The parent window, or null.
-    window: ?*Window = null,
-    /// The kinds of file offered. Not for a folder.
-    filters: []const FileFilter = &.{},
-    /// Where the dialog starts, as `showOpenFile`'s `default_location`.
-    location: ?[:0]const u8 = null,
-    /// Whether several may be chosen. Not for saving.
-    many: bool = false,
-    /// The dialog's title, or null for the platform's.
-    title: ?[:0]const u8 = null,
-    /// The label of the button that accepts, or null for the platform's.
-    accept: ?[:0]const u8 = null,
-    /// The label of the button that cancels, or null for the platform's.
-    cancel: ?[:0]const u8 = null,
-};
-
-/// Shows the dialog `kind` with `options`: what the other three show, with
-/// a title and button labels of the app's own where the platform takes
-/// them. `context` is as for `showOpenFile`.
-///
-/// SDL takes the options as a group of properties. This makes the group and
-/// destroys it, and sets the filters' count beside them, so it fails also
-/// when SDL cannot allocate the group.
-pub fn showFileWithProperties(kind: FileDialogType, context: anytype, options: Options) ShowError!void {
+/// Shows the dialog `kind` with `options`, which are one of the three
+/// structs, and their `filters`, checked.
+fn show(kind: c.dialog.SDL_FileDialogType, options: anytype, filters: Filters, context: anytype) Error!void {
     thread_class.main();
-    if (!try main_thread.isRecorded()) return error.MainNotReady;
-    const list = try Filters.check(options.filters);
     // SDL's backends copy what they keep of the group before they return.
-    const props = try Properties.create();
-    defer props.destroy();
-    if (list.items.len > 0) {
-        // SDL takes the array as a void * property and only reads it.
-        try props.set(.SDL_PROP_FILE_DIALOG_FILTERS_POINTER, callback.view(anyopaque, &list.items[0]));
-        try props.set(.SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, list.count);
-    }
-    if (options.window) |window| try props.set(.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window.toRaw());
-    if (options.location) |location| try props.set(.SDL_PROP_FILE_DIALOG_LOCATION_STRING, location);
-    try props.set(.SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, options.many);
-    if (options.title) |title| try props.set(.SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
-    if (options.accept) |accept| try props.set(.SDL_PROP_FILE_DIALOG_ACCEPT_STRING, accept);
-    if (options.cancel) |cancel| try props.set(.SDL_PROP_FILE_DIALOG_CANCEL_STRING, cancel);
+    const group: PropertyGroup = try .init(null);
+    defer group.deinit();
+    try dialog_options.write(options, filters, group.props);
 
     const pending = register(context, options.window) orelse return;
     defer pending.shown();
-    c.dialog.SDL_ShowFileDialogWithProperties(@backingInt(kind), pending.function, pending.userdata, @backingInt(props));
+    c.dialog.SDL_ShowFileDialogWithProperties(kind, pending.function, pending.userdata, @backingInt(group.props));
 }
-
-/// The filters as SDL takes them, checked.
-const Filters = struct {
-    items: []const c.dialog.SDL_DialogFileFilter,
-    count: c_int,
-
-    /// Null for no filters, which SDL tells from an empty list.
-    fn pointer(self: Filters) ?[*]const c.dialog.SDL_DialogFileFilter {
-        return if (self.items.len == 0) null else self.items.ptr;
-    }
-
-    /// SDL's check of a pattern reads the byte before an empty one
-    /// (`SDL_dialog_utils.c:261`), and follows a NULL string, so neither
-    /// gets there.
-    fn check(filters: []const FileFilter) ShowError!Filters {
-        const count = aegis.int.cast(c_int, filters.len) catch return error.TooLong;
-        for (filters) |filter| {
-            if (filter.name == null) return error.EmptyFilter;
-            const pattern = filter.pattern orelse return error.EmptyFilter;
-            if (std.mem.span(pattern).len == 0) return error.EmptyFilter;
-        }
-        return .{ .items = mirror.cast([]const c.dialog.SDL_DialogFileFilter, filters), .count = count };
-    }
-};
 
 fn rawWindow(window: ?*Window) ?*c.video.SDL_Window {
     return if (window) |parent| parent.toRaw() else null;

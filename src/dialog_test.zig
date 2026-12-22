@@ -3,11 +3,14 @@ const builtin = @import("builtin");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const dialog = @import("dialog.zig");
+const dialog_options = @import("dialog/options.zig");
 const dialog_parent = @import("dialog/parent.zig");
 const err = @import("error.zig");
 const hints = @import("hints.zig");
 const init = @import("init.zig");
+const properties = @import("properties.zig");
 const video = @import("video.zig");
+const creation_properties = @import("testing/creation_properties.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
 
@@ -86,12 +89,49 @@ test "an answer is a failure, a cancel or the paths, by SDL's three shapes" {
 
     const two = [_:null]?[*:0]const u8{ "/a/one.txt", "/b/two.txt" };
     const unknown = Selection.fromRaw(&two, -1).chosen;
-    try expectEqual(@as(usize, 2), unknown.paths.len);
-    try expectEqualStrings("/a/one.txt", std.mem.span(unknown.paths[0]));
-    try expectEqualStrings("/b/two.txt", std.mem.span(unknown.paths[1]));
+    try expectEqual(@as(usize, 2), unknown.paths.len());
+    try expectEqualStrings("/a/one.txt", unknown.paths.at(0));
+    try expectEqualStrings("/b/two.txt", unknown.paths.at(1));
     try expectEqual(@as(?usize, null), unknown.filter);
     try expectEqual(@as(?usize, 0), Selection.fromRaw(&two, 0).chosen.filter);
     try expectEqual(@as(?usize, 3), Selection.fromRaw(&two, 3).chosen.filter);
+}
+
+test "a dialog's options are SDL's properties" {
+    try headless.setUp();
+    // safe: only the pointer is stored; no window lives there, and nothing reads through it.
+    const window: *video.Window = @ptrFromInt(@alignOf(usize));
+    const filters = [_]dialog.FileFilter{ refused[0], .{ .name = "Images", .pattern = "png" } };
+    const checked: dialog_options.Filters = try .check(&filters);
+
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    const open: dialog.OpenFileOptions = .{
+        .window = window,
+        .filters = &filters,
+        .location = "untitled.png",
+        .many = true,
+        .title = "A title",
+        .accept = "Yes",
+        .cancel = "No",
+    };
+    try dialog_options.write(open, checked, props);
+    try expect(props.get(.SDL_PROP_FILE_DIALOG_FILTERS_POINTER, null) == @as(?*anyopaque, @constCast(&filters)));
+    try expectEqual(@as(i64, 2), props.get(.SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 0));
+    try expect(props.get(.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, null) == @as(?*anyopaque, window.toRaw()));
+    try expectEqualStrings("untitled.png", props.get(.SDL_PROP_FILE_DIALOG_LOCATION_STRING, null).?);
+    try expect(props.get(.SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false));
+    try expectEqualStrings("A title", props.get(.SDL_PROP_FILE_DIALOG_TITLE_STRING, null).?);
+    try expectEqualStrings("Yes", props.get(.SDL_PROP_FILE_DIALOG_ACCEPT_STRING, null).?);
+    try expectEqualStrings("No", props.get(.SDL_PROP_FILE_DIALOG_CANCEL_STRING, null).?);
+
+    // A dialog left as it is asks for nothing.
+    const empty = try properties.Properties.create();
+    defer empty.destroy();
+    try dialog_options.write(dialog.OpenFileOptions{}, .none, empty);
+    try dialog_options.write(dialog.SaveFileOptions{}, .none, empty);
+    try dialog_options.write(dialog.OpenFolderOptions{}, .none, empty);
+    try creation_properties.expectOnly(empty, &.{});
 }
 
 test "a filter SDL refuses is a failure the context gets once" {
@@ -101,29 +141,16 @@ test "a filter SDL refuses is a failure the context gets once" {
     const live = callback.live();
 
     var open: Answers = .{};
-    try dialog.showOpenFile(&open, null, &refused, null, true);
+    try dialog.showOpenFile(.{ .filters = &refused, .many = true }, &open);
     try open.expectFailed("Invalid character in pattern", live);
 
     var save: Answers = .{};
-    try dialog.showSaveFile(&save, null, &refused, "untitled.png");
+    try dialog.showSaveFile(.{ .filters = &refused, .location = "untitled.png" }, &save);
     try save.expectFailed("Invalid character in pattern", live);
-
-    for ([_]dialog.FileDialogType{ .openfile, .savefile, .openfolder }) |kind| {
-        var with: Answers = .{};
-        try dialog.showFileWithProperties(kind, &with, .{
-            .filters = &refused,
-            .location = "untitled.png",
-            .many = true,
-            .title = "A title",
-            .accept = "Yes",
-            .cancel = "No",
-        });
-        try with.expectFailed("Invalid character in pattern", live);
-    }
 
     // An extension left out between two.
     var gap: Answers = .{};
-    try dialog.showOpenFile(&gap, null, &.{.{ .name = "Images", .pattern = "png;;jpg" }}, null, false);
+    try dialog.showOpenFile(.{ .filters = &.{.{ .name = "Images", .pattern = "png;;jpg" }} }, &gap);
     try gap.expectFailed("Empty pattern not allowed", live);
 }
 
@@ -141,9 +168,8 @@ test "a filter with no name or pattern never reaches SDL" {
     for (cases) |case| {
         // After one SDL takes, which must not hide it.
         const filters = [_]dialog.FileFilter{ refused[0], case };
-        try expectError(error.EmptyFilter, dialog.showOpenFile(&answers, null, &filters, null, false));
-        try expectError(error.EmptyFilter, dialog.showSaveFile(&answers, null, &filters, null));
-        try expectError(error.EmptyFilter, dialog.showFileWithProperties(.openfile, &answers, .{ .filters = &filters }));
+        try expectError(error.EmptyFilter, dialog.showOpenFile(.{ .filters = &filters }, &answers));
+        try expectError(error.EmptyFilter, dialog.showSaveFile(.{ .filters = &filters }, &answers));
     }
     try expectEqual(@as(usize, 0), answers.calls);
     try expectEqual(live, callback.live());
@@ -156,13 +182,13 @@ test "a folder dialog that cannot be shown is a failure the context gets once" {
     const live = callback.live();
     // The first pays for what SDL sets up once.
     var first: Answers = .{};
-    try dialog.showOpenFolder(&first, null, null, true);
+    try dialog.showOpenFolder(.{ .many = true }, &first);
     const blocks = headless.counts().live;
 
     var answers: Answers = .{};
-    try dialog.showOpenFolder(&answers, null, null, true);
+    try dialog.showOpenFolder(.{ .many = true, .title = "A title", .accept = "Yes", .cancel = "No" }, &answers);
     try answers.expectFailed("File dialog driver unsupported", live);
-    // The record of the dialog is freed.
+    // The record of the dialog is freed, and so are its options.
     try expectEqual(blocks, headless.counts().live);
 }
 
@@ -247,14 +273,12 @@ test "the parent of a dialog is held inside chosen, and let go after it" {
     const filters = [_]dialog.FileFilter{.{ .name = "Images", .pattern = "png" }};
 
     var open: Holds = .{ .windows = all };
-    try dialog.showOpenFile(&open, all[1], &filters, null, false);
+    try dialog.showOpenFile(.{ .window = all[1], .filters = &filters }, &open);
     var save: Holds = .{ .windows = all };
-    try dialog.showSaveFile(&save, all[1], &filters, null);
+    try dialog.showSaveFile(.{ .window = all[1], .filters = &filters }, &save);
     var folder: Holds = .{ .windows = all };
-    try dialog.showOpenFolder(&folder, all[1], null, false);
-    var with: Holds = .{ .windows = all };
-    try dialog.showFileWithProperties(.openfile, &with, .{ .window = all[1] });
-    for ([_]*const Holds{ &open, &save, &folder, &with }) |holds| {
+    try dialog.showOpenFolder(.{ .window = all[1] }, &folder);
+    for ([_]*const Holds{ &open, &save, &folder }) |holds| {
         try expectEqual(both, holds.held orelse return error.NotAnswered);
         try expectEqual(none, holds.now());
     }

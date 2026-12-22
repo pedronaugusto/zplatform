@@ -58,7 +58,7 @@ pub fn main() !void {
     const window = try zplatform.video.createWindow("Text", 640, 480, .{});
     defer window.destroy();
 
-    try keyboard.startTextInputWithOptions(window, .{ .input_type = .text, .multiline = false });
+    try keyboard.startTextInput(window, .{ .input_type = .text, .multiline = false });
     // The field's place in the window, so the input method's own window
     // sits beside it; the cursor is 0 pixels into it.
     try keyboard.setTextInputArea(window, .{ .x = 40, .y = 200, .w = 560, .h = 32 }, 0);

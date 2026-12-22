@@ -1034,7 +1034,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.gpu.createDevice", .text = "makes a group of properties from its three arguments and calls SDL_CreateGPUDeviceWithProperties (src/gpu/SDL_gpu.c:695-711); gpu.createDevice does so for every property" } },
         },
         .{
             .name = "SDL_CreateGPUDeviceWithProperties",
@@ -1160,7 +1160,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.process.create", .text = "makes a group of properties from its two arguments and calls SDL_CreateProcessWithProperties (src/process/SDL_process.c:26-43); process.create does so for every property" } },
         },
         .{
             .name = "SDL_CreateProcessWithProperties",
@@ -2139,7 +2139,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.gpu.supports", .text = "makes a group of properties from its two arguments and calls SDL_GPUSupportsProperties (src/gpu/SDL_gpu.c:668-683); gpu.supports does so for every property" } },
         },
         .{
             .name = "SDL_GPUTextureFormatTexelBlockSize",
@@ -9375,7 +9375,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.dialog.showOpenFile", .text = "makes a group of properties from its arguments, ignoring a failure to, and calls SDL_ShowFileDialogWithProperties with SDL_FILEDIALOG_OPENFILE (src/dialog/SDL_dialog.c:67-88); dialog.showOpenFile takes a title and button labels too" } },
         },
         .{
             .name = "SDL_ShowOpenFolderDialog",
@@ -9385,7 +9385,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.dialog.showOpenFolder", .text = "makes a group of properties from its arguments, ignoring a failure to, and calls SDL_ShowFileDialogWithProperties with SDL_FILEDIALOG_OPENFOLDER (src/dialog/SDL_dialog.c:112-131); dialog.showOpenFolder takes a title and button labels too" } },
         },
         .{
             .name = "SDL_ShowSaveFileDialog",
@@ -9395,7 +9395,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.dialog.showSaveFile", .text = "makes a group of properties from its arguments, ignoring a failure to, and calls SDL_ShowFileDialogWithProperties with SDL_FILEDIALOG_SAVEFILE (src/dialog/SDL_dialog.c:90-110); dialog.showSaveFile takes a title and button labels too" } },
         },
         .{
             .name = "SDL_ShowSimpleMessageBox",
@@ -9458,7 +9458,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.keyboard.startTextInput", .text = "SDL_StartTextInputWithProperties with no properties (src/video/SDL_video.c:5809-5812), which is what keyboard.startTextInput calls when no option is set" } },
         },
         .{
             .name = "SDL_StartTextInputWithProperties",

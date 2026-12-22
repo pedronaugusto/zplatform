@@ -24,7 +24,7 @@ pub const PropertyGroup = struct {
     props: Properties,
 
     /// A new group with the properties of `given` in it. SDL does not copy
-    /// a pointer that has a cleanup (`Properties.setPointerWithCleanup`), so one in
+    /// a pointer that has a cleanup (`Properties.setOwnedPointer`), so one in
     /// `given` is left out.
     pub fn init(given: ?Properties) Error!PropertyGroup {
         const props = try Properties.create();

@@ -153,10 +153,11 @@ fn useDevice(device: *zplatform.hid.Device, take_over: bool) void {
 /// A process that ends at once, owned by the calling thread. A real one:
 /// SDL keeps no table of its processes, so it reads any pointer it is given.
 fn startedProcess() !zplatform.process.Process {
-    return zplatform.process.create(if (builtin.target.os.tag == .windows)
+    const args: [:null]const ?[*:0]const u8 = if (builtin.target.os.tag == .windows)
         &.{ "cmd.exe", "/c", "exit 0" }
     else
-        &.{ "/bin/sh", "-c", "exit 0" }, false);
+        &.{ "/bin/sh", "-c", "exit 0" };
+    return zplatform.process.create(.{ .args = args });
 }
 
 /// Waits for `process` on this thread, after taking it over when

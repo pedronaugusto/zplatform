@@ -151,7 +151,7 @@ fn openDevice() !?*gpu.Device {
     if (!c.hints.SDL_SetHint(c.hints.SDL_HINT_VIDEO_DRIVER, driver)) return error.SdlFailed;
     if (!c.hints.SDL_SetHint(c.hints.SDL_HINT_MAC_BACKGROUND_APP, "1")) return error.SdlFailed;
     try zplatform.init(.{ .video = true });
-    return gpu.createDevice(.{ .msl = true, .spirv = true, .dxil = true }, false, null) catch {
+    return gpu.createDevice(.{ .shader_formats = .{ .msl = true, .spirv = true, .dxil = true } }) catch {
         std.debug.print("gpu_death: no GPU device on this host ({s}); the case runs through without one\n", .{zplatform.lastError()});
         return null;
     };

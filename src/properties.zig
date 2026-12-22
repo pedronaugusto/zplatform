@@ -204,7 +204,7 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
     /// this call fails SDL calls it at once, before returning. `context`
     /// must stay valid until then. SDL offers no way to remove the cleanup
     /// short of ending the property, so there is no token.
-    pub fn setPointerWithCleanup(self: Properties, name: [:0]const u8, value: ?*anyopaque, context: anytype) Error!void {
+    pub fn setOwnedPointer(self: Properties, name: [:0]const u8, value: ?*anyopaque, context: anytype) Error!void {
         const pair = callback.stored(c.properties.SDL_CleanupPropertyCallback, "cleanup", context);
         return err.ok(c.properties.SDL_SetPointerPropertyWithCleanup(@backingInt(self), name, value, pair.function, pair.userdata));
     }

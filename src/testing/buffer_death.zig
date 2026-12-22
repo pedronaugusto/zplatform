@@ -854,7 +854,7 @@ fn destroyInChosen(parent: *zplatform.video.Window, window: *zplatform.video.Win
         }
     };
     var destroys: Destroys = .{ .window = window };
-    try zplatform.dialog.showOpenFolder(&destroys, parent, null, false);
+    try zplatform.dialog.showOpenFolder(.{ .window = parent }, &destroys);
     if (destroys.failures != 1) return error.NotRefused;
 }
 

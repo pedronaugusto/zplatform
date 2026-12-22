@@ -94,7 +94,7 @@ const quit_property = "zplatform.tray.records";
 pub fn watchQuit() Error!void {
     if (records.watching) return;
     const global = try Properties.global();
-    try global.setPointerWithCleanup(quit_property, &records, &records);
+    try global.setOwnedPointer(quit_property, &records, &records);
     records.watching = true;
 }
 

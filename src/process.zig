@@ -1,7 +1,7 @@
 //! Child processes (`SDL_process.h`): starting a program, writing its input,
 //! reading its output, and learning how it ended.
 //!
-//!     const child = try process.create(&.{ "git", "rev-parse", "HEAD" }, true);
+//!     const child = try process.create(.{ .args = &.{ "git", "rev-parse", "HEAD" }, .stdout = .app });
 //!     defer child.destroy();
 //!     const output = try child.read();
 //!     defer output.data.deinit();
@@ -53,160 +53,25 @@
 const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
-const environment = @import("environment.zig");
 const err = @import("error.zig");
 const iostream = @import("iostream.zig");
 const ownership = @import("ownership.zig");
+const process_options = @import("process/options.zig");
 const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
 
 const Error = err.Error;
-const Environment = environment.Environment;
 const IoStream = iostream.IoStream;
 const Properties = properties.Properties;
 
-/// Where one of a process's standard streams goes, as SDL's
-/// `SDL_ProcessIO`: the value of the `SDL_PROP_PROCESS_CREATE_STD*_NUMBER`
-/// properties. `Options` takes the same choice with its stream.
-pub const ProcessIo = enum(c.process.SDL_ProcessIO) {
-    /// The program's own stream.
-    inherited = c.process.SDL_PROCESS_STDIO_INHERITED,
-    /// The null device.
-    null = c.process.SDL_PROCESS_STDIO_NULL,
-    /// A pipe to the program, read or written through the process's stream.
-    app = c.process.SDL_PROCESS_STDIO_APP,
-    /// A stream the program has open.
-    redirect = c.process.SDL_PROCESS_STDIO_REDIRECT,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.process.SDL_ProcessIO;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_PROCESS_STDIO_";
-};
-
+/// How a process starts.
+pub const Options = process_options.Options;
 /// Where a process's standard input comes from or its output goes.
-pub const Stdio = union(enum) {
-    /// The program's own stream.
-    inherited,
-    /// The null device: an empty input, an output thrown away.
-    none,
-    /// A pipe to the program: `Process.getInput`, `getOutput` or
-    /// `getErrorOutput`.
-    app,
-    /// A stream the program has open: a file, or another process's stream.
-    /// It must be one the system knows (a file descriptor or a handle), not
-    /// a stream over memory. Flush it first, and close it once the process
-    /// has started.
-    ///
-    /// On Linux and macOS, another process's output given here as an input
-    /// is non-blocking for the child too, so one that does not expect that
-    /// (most) fails to read as soon as nothing is there (UPSTREAM.md). Pipe
-    /// through the program, or through a shell, there.
-    redirect: *IoStream,
-
-    /// SDL's value for the choice.
-    fn mode(self: Stdio) ProcessIo {
-        return switch (self) {
-            .inherited => .inherited,
-            .none => .null,
-            .app => .app,
-            .redirect => .redirect,
-        };
-    }
-};
-
-/// Where a process's standard error goes: as `Stdio`, or with the standard
-/// output.
-pub const ErrorOutput = union(enum) {
-    /// The program's own stream.
-    inherited,
-    /// The null device.
-    none,
-    /// A pipe to the program: `Process.getErrorOutput`.
-    app,
-    /// A stream the program has open, as `Stdio.redirect`.
-    redirect: *IoStream,
-    /// Wherever the standard output goes, in the order written.
-    stdout,
-
-    /// The choice as `Stdio`, or null for `.stdout`, which has none.
-    fn stdio(self: ErrorOutput) ?Stdio {
-        return switch (self) {
-            .inherited => .inherited,
-            .none => .none,
-            .app => .app,
-            .redirect => |stream| .{ .redirect = stream },
-            .stdout => null,
-        };
-    }
-};
-
-/// How `createWithOptions` starts a process: SDL's
-/// `SDL_PROP_PROCESS_CREATE_*` properties, typed. The defaults are SDL's.
-pub const Options = struct {
-    /// The program and its arguments, ended by the null of the slice's type.
-    ///
-    /// On Windows SDL joins them into one command line, quoted by the rules
-    /// most programs read it by, with gaps (UPSTREAM.md). An argument with
-    /// two or more backslashes in a row before a `"`, or at the end of one
-    /// with spaces, arrives changed, and may swallow the next. A `.bat` or
-    /// `.cmd` file is read by `cmd.exe`, which still expands `%NAME%`, and
-    /// an argument with a space arrives there with a `^` before each space
-    /// and each of `&|<>^`. Give such a file only plain words, and never one
-    /// from outside the program.
-    args: [:null]const ?[*:0]const u8,
-    /// The child's whole environment, or null for the program's
-    /// (SDL's copy of it). SDL reads it during the call.
-    environment: ?*Environment = null,
-    /// The directory the child starts in, or null for the program's. Give a
-    /// full path: Windows asks for one. Give `args[0]` one too, or no
-    /// directory: a relative one is looked for from this directory on Linux
-    /// and macOS, and from the program's on Windows.
-    working_directory: ?[:0]const u8 = null,
-    /// The child's standard input.
-    stdin: Stdio = .none,
-    /// The child's standard output.
-    stdout: Stdio = .inherited,
-    /// The child's standard error.
-    stderr: ErrorOutput = .inherited,
-    /// Whether the child runs in the background, apart from the program's
-    /// terminal: an `.inherited` stream is then `.none`. SDL cannot tell how
-    /// such a child ended (`Exit.unknown`).
-    ///
-    /// On Linux and macOS it is not a child of the program: SDL asks
-    /// whether its process ID is still in use. Where nothing reaps orphans
-    /// (a container with no init) it seems to run for ever, and once it has
-    /// ended the ID may be another program's, which `kill` would hit. One
-    /// that runs as another user (a setuid program) seems to have ended at
-    /// once, since SDL may not ask about it.
-    background: bool = false,
-    /// The command line, on Windows only, in place of `args`, which may then
-    /// be empty: for a program that reads its command line its own way.
-    /// Elsewhere it does nothing. An empty one is as null.
-    cmdline: ?[:0]const u8 = null,
-
-    /// Sets the properties SDL takes for these options.
-    fn apply(self: Options, props: Properties) Error!void {
-        try props.set(.SDL_PROP_PROCESS_CREATE_ARGS_POINTER, ownership.listPointer(self.args));
-        if (self.environment) |env| try props.set(.SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env.toRaw());
-        if (self.working_directory) |path| try props.set(.SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, path);
-        try props.set(.SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, @backingInt(self.stdin.mode()));
-        if (self.stdin == .redirect) try props.set(.SDL_PROP_PROCESS_CREATE_STDIN_POINTER, self.stdin.redirect.toRaw());
-        try props.set(.SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, @backingInt(self.stdout.mode()));
-        if (self.stdout == .redirect) try props.set(.SDL_PROP_PROCESS_CREATE_STDOUT_POINTER, self.stdout.redirect.toRaw());
-        if (self.stderr.stdio()) |stderr| {
-            try props.set(.SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, @backingInt(stderr.mode()));
-            if (stderr == .redirect) try props.set(.SDL_PROP_PROCESS_CREATE_STDERR_POINTER, stderr.redirect.toRaw());
-        } else {
-            // SDL reads this one only while the number above is unset.
-            try props.set(.SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-        }
-        if (self.background) try props.set(.SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true);
-        // SDL would take an empty line over the arguments, and then fail.
-        if (self.cmdline) |line| if (line.len > 0) try props.set(.SDL_PROP_PROCESS_CREATE_CMDLINE_STRING, line);
-    }
-};
+pub const Stdio = process_options.Stdio;
+/// Where a process's standard error goes.
+pub const ErrorOutput = process_options.ErrorOutput;
 
 /// Held while SDL starts a process: `create` says why.
 var starting: aegis.Atomic(enum(u8) { free, held }) = .init(.free);
@@ -221,11 +86,12 @@ fn unlockStarting() void {
     starting.store(.free, .release);
 }
 
-/// Starts the program `args[0]` with the arguments after it, which the
-/// list's null ends. With `pipe_stdio` its input and output are pipes to the
-/// program (`Process.getInput`, `getOutput`, `read`); without, its input is
-/// empty and its output is the program's own. Its error output is the
-/// program's own either way.
+/// Starts the program `options.args[0]` with the arguments after it. Unless
+/// `options` says otherwise its input is empty, and its output and error
+/// output are the program's own; `.app` makes one a pipe to the program
+/// (`Process.getInput`, `getOutput`, `getErrorOutput`, `read`). SDL reads the
+/// options during the call, with what their pointers point at, and keeps
+/// none.
 ///
 /// The process is the calling thread's (`Process`); free it with
 /// `Process.destroy`. Fails for an empty list or program name, and for a
@@ -234,37 +100,19 @@ fn unlockStarting() void {
 /// **One at a time.** While SDL starts a process, its ends of the pipes can
 /// be inherited by any other process the program starts, which then holds
 /// them open: `read` would wait for that one to end as well, and a child
-/// would not see the end of its input. So the three functions here that
-/// start a process wait for each other. They cannot hold back a process
-/// started another way: by `std.process`, by another library, or by SDL for
-/// itself (a file dialog or a URL opened on Linux). Start none of those on
-/// another thread at the same time. The time it matters is the whole call
-/// on Windows, and a few instructions of it on Linux and macOS.
-pub fn create(args: [:null]const ?[*:0]const u8, pipe_stdio: bool) Error!Process {
+/// would not see the end of its input. So calls of this function wait for
+/// each other. They cannot hold back a process started another way: by
+/// `std.process`, by another library, or by SDL for itself (a file dialog or
+/// a URL opened on Linux). Start none of those on another thread at the same
+/// time. The time it matters is the whole call on Windows, and a few
+/// instructions of it on Linux and macOS.
+pub fn create(options: Options) Error!Process {
+    const group: PropertyGroup = try .init(null);
+    defer group.deinit();
+    try process_options.write(options, group.props);
     lockStarting();
     defer unlockStarting();
-    return .fromRaw(try err.nonNull(c.process.SDL_CreateProcess(args.ptr, pipe_stdio)));
-}
-
-/// Starts a process by the `SDL_PROP_PROCESS_CREATE_*` properties of
-/// `props`, as `create` does. SDL reads them during the call, with what
-/// their pointers point at, and keeps none. `createWithOptions` takes them
-/// typed. Any thread may call it, and one process starts at a time, as
-/// `create` says.
-pub fn createWithProperties(props: Properties) Error!Process {
-    lockStarting();
-    defer unlockStarting();
-    return .fromRaw(try err.nonNull(c.process.SDL_CreateProcessWithProperties(@backingInt(props))));
-}
-
-/// `createWithProperties` with the properties typed: it puts `options` in a
-/// group of its own for the call. Any thread may call it, and one process
-/// starts at a time, as `create` says.
-pub fn createWithOptions(options: Options) Error!Process {
-    const props = try Properties.create();
-    defer props.destroy();
-    try options.apply(props);
-    return createWithProperties(props);
+    return .fromRaw(try err.nonNull(c.process.SDL_CreateProcessWithProperties(@backingInt(group.props))));
 }
 
 /// How a process ended.

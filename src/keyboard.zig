@@ -22,13 +22,13 @@ const c = @import("c.zig");
 const c_enum = @import("c/enum.zig");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
-const properties = @import("properties.zig");
+const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const thread_class = @import("thread/class.zig");
 const video = @import("video.zig");
 const keys = @import("keyboard/keys.zig");
+const text_input = @import("keyboard/text_input.zig");
 
 const Error = err.Error;
-const Properties = properties.Properties;
 const Rect = c.rect.SDL_Rect;
 const Window = video.Window;
 
@@ -144,115 +144,34 @@ pub fn setModState(modstate: Keymod) void {
 }
 
 /// What a text field takes, for the input method and the screen keyboard
-/// to adapt to, as SDL's `SDL_TextInputType`.
-pub const TextInputType = enum(c.keyboard.SDL_TextInputType) {
-    /// Any text.
-    text = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT,
-    /// A person's name.
-    text_name = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_NAME,
-    /// An e-mail address.
-    text_email = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_EMAIL,
-    /// A user name.
-    text_username = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_USERNAME,
-    /// A password, hidden as it is typed.
-    text_password_hidden = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN,
-    /// A password, shown as it is typed.
-    text_password_visible = c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_VISIBLE,
-    /// A number.
-    number = c.keyboard.SDL_TEXTINPUT_TYPE_NUMBER,
-    /// A numeric PIN, hidden as it is typed.
-    number_password_hidden = c.keyboard.SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN,
-    /// A numeric PIN, shown as it is typed.
-    number_password_visible = c.keyboard.SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.keyboard.SDL_TextInputType;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_TEXTINPUT_TYPE_";
-};
-
-/// How a text field capitalizes what is typed, as SDL's
-/// `SDL_Capitalization`.
-pub const Capitalization = enum(c.keyboard.SDL_Capitalization) {
-    /// No capitals.
-    none = c.keyboard.SDL_CAPITALIZE_NONE,
-    /// The first letter of each sentence.
-    sentences = c.keyboard.SDL_CAPITALIZE_SENTENCES,
-    /// The first letter of each word.
-    words = c.keyboard.SDL_CAPITALIZE_WORDS,
-    /// Every letter.
-    letters = c.keyboard.SDL_CAPITALIZE_LETTERS,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.keyboard.SDL_Capitalization;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_CAPITALIZE_";
-};
-
-/// What `startTextInputWithOptions` tells the input method and the screen
-/// keyboard about a text field: SDL's `SDL_PROP_TEXTINPUT_*` properties,
-/// typed. Null leaves SDL's default, which the field says.
-pub const TextInputOptions = struct {
-    /// What the field takes. SDL's default is `text`.
-    input_type: ?TextInputType = null,
-    /// How it capitalizes. SDL's default follows `input_type`: `sentences`
-    /// for text, `words` for a name, `none` for an e-mail address, a user
-    /// name and a password.
-    capitalization: ?Capitalization = null,
-    /// Whether to complete and correct words. SDL's default is true.
-    autocorrect: ?bool = null,
-    /// Whether the field takes more than one line, so Return types a new
-    /// line rather than closing the input method. SDL's default is true
-    /// unless `SDL_HINT_RETURN_KEY_HIDES_IME` is "1".
-    multiline: ?bool = null,
-    /// Android's own `InputType` value, which overrides the rest there and
-    /// is ignored elsewhere.
-    android_input_type: ?i64 = null,
-
-    /// Writes the options that are set into `props`, by SDL's property
-    /// names.
-    pub fn apply(self: TextInputOptions, props: Properties) Error!void {
-        if (self.input_type) |value| try props.set(.SDL_PROP_TEXTINPUT_TYPE_NUMBER, @backingInt(value));
-        if (self.capitalization) |value| try props.set(.SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, @backingInt(value));
-        if (self.autocorrect) |value| try props.set(.SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, value);
-        if (self.multiline) |value| try props.set(.SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, value);
-        if (self.android_input_type) |value| try props.set(.SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, value);
-    }
-};
+/// to adapt to.
+pub const TextInputType = text_input.TextInputType;
+/// How a text field capitalizes what is typed.
+pub const Capitalization = text_input.Capitalization;
+/// What `startTextInput` tells the input method and the screen keyboard
+/// about a text field.
+pub const TextInputOptions = text_input.TextInputOptions;
 
 /// Turns text input on for `window`: SDL then sends what is typed there as
 /// `events.TextInputEvent`, and an input method's composition as
 /// `events.TextEditingEvent` and `events.TextEditingCandidatesEvent`.
 /// Where the platform does so, it also activates the input method and
 /// shows the screen keyboard, which may keep some key presses from
-/// arriving as key events. Text input starts off. Pair each start with
+/// arriving as key events.
+///
+/// `options` tell the input method and the screen keyboard what the field
+/// takes: `.{}` leaves everything to SDL. Calling it again while text input
+/// is on replaces them. Text input starts off. Pair each start with
 /// `stopTextInput`. Call it on the main thread.
-pub fn startTextInput(window: *Window) Error!void {
+pub fn startTextInput(window: *Window, options: TextInputOptions) Error!void {
     thread_class.main();
-    return err.ok(c.keyboard.SDL_StartTextInput(window.toRaw()));
-}
-
-/// `startTextInput`, telling the input method and the screen keyboard what
-/// the field takes, by the `SDL_PROP_TEXTINPUT_*` properties of `props`:
-///
-///     try props.set(.SDL_PROP_TEXTINPUT_TYPE_NUMBER, @backingInt(keyboard.TextInputType.number));
-///
-/// SDL copies `props`. Calling it again while text input is on replaces
-/// the properties. `startTextInputWithOptions` takes them typed. Call it on
-/// the main thread.
-pub fn startTextInputWithProperties(window: *Window, props: Properties) Error!void {
-    thread_class.main();
-    return err.ok(c.keyboard.SDL_StartTextInputWithProperties(window.toRaw(), @backingInt(props)));
-}
-
-/// `startTextInputWithProperties` with the properties typed: it puts
-/// `options` in a group of its own for the call. Call it on the main
-/// thread.
-pub fn startTextInputWithOptions(window: *Window, options: TextInputOptions) Error!void {
-    const props = try Properties.create();
-    defer props.destroy();
-    try options.apply(props);
-    return startTextInputWithProperties(window, props);
+    // What SDL_StartTextInput does (src/video/SDL_video.c:5811).
+    if (text_input.isUnset(options)) return err.ok(c.keyboard.SDL_StartTextInputWithProperties(window.toRaw(), 0));
+    const group: PropertyGroup = try .init(null);
+    defer group.deinit();
+    try text_input.write(options, group.props);
+    // SDL keeps a copy of the group.
+    return err.ok(c.keyboard.SDL_StartTextInputWithProperties(window.toRaw(), @backingInt(group.props)));
 }
 
 /// Whether text input is on for `window`. False also for a window SDL does

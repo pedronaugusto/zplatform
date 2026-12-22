@@ -18,11 +18,13 @@ const builtin = @import("builtin");
 const c = @import("c.zig");
 const err = @import("error.zig");
 const gpu = @import("gpu.zig");
+const device_options = @import("gpu/options.zig");
 const init = @import("init.zig");
 const pixels = @import("pixels.zig");
 const properties = @import("properties.zig");
 const Window = @import("video.zig").Window;
 const allocation = @import("testing/allocation.zig");
+const creation_properties = @import("testing/creation_properties.zig");
 const gpu_video = @import("testing/gpu_video.zig");
 const headless = @import("testing/headless.zig");
 const vulkan_proof = @import("testing/vulkan_proof.zig");
@@ -119,7 +121,7 @@ fn openDevice() !*gpu.Device {
     try gpu_video.start();
     errdefer init.quitSubSystem(video);
     const driver: ?[:0]const u8 = if (vulkan_proof.running()) "vulkan" else null;
-    return gpu.createDevice(.{ .msl = true, .spirv = true }, false, driver) catch |e| return noDevice(e);
+    return gpu.createDevice(.{ .shader_formats = .{ .msl = true, .spirv = true }, .name = driver }) catch |e| return noDevice(e);
 }
 
 /// The error of a test SDL made no device for, `e` being SDL's, with why
@@ -147,7 +149,7 @@ fn openComputeDevice() !*gpu.Device {
     device.destroy();
     errdefer init.quitSubSystem(video);
     var options: gpu.VulkanOptions = .{ .vulkan_api_version = vulkan_1_1 };
-    return gpu.createDeviceWithOptions(.{ .shader_formats = .{ .spirv = true }, .name = "vulkan", .debug_mode = false, .vulkan_options = &options }) catch |e| {
+    return gpu.createDevice(.{ .shader_formats = .{ .spirv = true }, .name = "vulkan", .vulkan_options = &options }) catch |e| {
         std.debug.print("zplatform gpu tests: SDL made no Vulkan 1.1 device: {s}\n", .{err.lastError()});
         return e;
     };
@@ -335,8 +337,8 @@ test "the GPU drivers are listed in the order SDL tries them, the list ends in n
     const order = [_][]const u8{ "metal", "direct3d12", "vulkan" };
     var next: usize = 0;
     var found_metal = false;
-    for (0..@intCast(count)) |index| {
-        const name = gpu.getDriver(@intCast(index)).?;
+    for (0..count) |index| {
+        const name = gpu.getDriver(index).?;
         found_metal = found_metal or std.mem.eql(u8, name, "metal");
         while (next < order.len and !std.mem.eql(u8, order[next], name)) next += 1;
         try expect(next < order.len);
@@ -344,6 +346,8 @@ test "the GPU drivers are listed in the order SDL tries them, the list ends in n
     }
     try expectEqual(builtin.target.os.tag == .macos, found_metal);
     try expectEqual(@as(?[:0]const u8, null), gpu.getDriver(count));
+    // One past int reads as past the end.
+    try expectEqual(@as(?[:0]const u8, null), gpu.getDriver(std.math.maxInt(usize)));
 }
 
 test "the lists a create info points at are refused past SDL's Uint32 counts, before SDL" {
@@ -374,7 +378,7 @@ test "the options name SDL's properties" {
         .d3d12_agility_sdk_version = 615,
         .vulkan_options = &vulkan_options,
     };
-    try options.apply(props);
+    try device_options.write(options, props);
     try expect(props.get(.SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, false));
     try expect(props.get(.SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, false));
     try expect(!props.get(.SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, false));
@@ -387,12 +391,79 @@ test "the options name SDL's properties" {
     try expect(props.get(.SDL_PROP_GPU_DEVICE_CREATE_VERBOSE_BOOLEAN, true));
 }
 
-test "debug mode left unset is written as false, since SDL reads a missing property as true" {
+test "options cover SDL's creation properties" {
     try headless.setUp();
     const props = try properties.Properties.create();
     defer props.destroy();
-    const options: gpu.DeviceOptions = .{ .shader_formats = .{ .msl = true } };
-    try options.apply(props);
+    var vulkan_options: gpu.VulkanOptions = .{};
+    try device_options.write(.{
+        .shader_formats = .{ .private = true, .spirv = true, .dxbc = true, .dxil = true, .msl = true, .metallib = true },
+        .debug_mode = true,
+        .prefer_low_power = true,
+        .verbose = false,
+        .name = "metal",
+        .feature_clip_distance = false,
+        .feature_depth_clamping = false,
+        .feature_indirect_draw_first_instance = false,
+        .feature_anisotropy = false,
+        .d3d12_allow_fewer_resource_slots = true,
+        .d3d12_semantic_name = "ATTRIBUTE",
+        .d3d12_agility_sdk_version = 615,
+        .d3d12_agility_sdk_path = "D3D12",
+        .vulkan_require_hardware_acceleration = true,
+        .vulkan_options = &vulkan_options,
+        .metal_allow_macfamily1 = true,
+    }, props);
+    try creation_properties.expectCovered("SDL_PROP_GPU_DEVICE_CREATE_", props, &.{});
+}
+
+test "each option is written as its own property" {
+    try headless.setUp();
+    const msl_and_debug = [_][:0]const u8{
+        c.gpu.SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN,
+        c.gpu.SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN,
+    };
+    // One option at a time, so that two of one type cannot trade places.
+    inline for (.{
+        .{ "prefer_low_power", true, .SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN },
+        .{ "verbose", false, .SDL_PROP_GPU_DEVICE_CREATE_VERBOSE_BOOLEAN },
+        .{ "name", "metal", .SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING },
+        .{ "feature_clip_distance", false, .SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN },
+        .{ "feature_depth_clamping", false, .SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN },
+        .{ "feature_indirect_draw_first_instance", false, .SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN },
+        .{ "feature_anisotropy", false, .SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN },
+        .{ "d3d12_allow_fewer_resource_slots", true, .SDL_PROP_GPU_DEVICE_CREATE_D3D12_ALLOW_FEWER_RESOURCE_SLOTS_BOOLEAN },
+        .{ "d3d12_semantic_name", "ATTRIBUTE", .SDL_PROP_GPU_DEVICE_CREATE_D3D12_SEMANTIC_NAME_STRING },
+        .{ "d3d12_agility_sdk_version", 615, .SDL_PROP_GPU_DEVICE_CREATE_D3D12_AGILITY_SDK_VERSION_NUMBER },
+        .{ "d3d12_agility_sdk_path", "D3D12", .SDL_PROP_GPU_DEVICE_CREATE_D3D12_AGILITY_SDK_PATH_STRING },
+        .{ "vulkan_require_hardware_acceleration", true, .SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN },
+        .{ "metal_allow_macfamily1", true, .SDL_PROP_GPU_DEVICE_CREATE_METAL_ALLOW_MACFAMILY1_BOOLEAN },
+    }) |case| {
+        const field, const value, const property = case;
+        const props = try properties.Properties.create();
+        defer props.destroy();
+        var options: gpu.DeviceOptions = .{ .shader_formats = .{ .msl = true } };
+        @field(options, field) = value;
+        try device_options.write(options, props);
+        try creation_properties.expectOnly(props, &(msl_and_debug ++ .{@field(c.gpu, @tagName(property))}));
+        switch (@TypeOf(value)) {
+            bool => try expectEqual(value, props.get(property, !value)),
+            comptime_int => try expectEqual(@as(i64, value), props.get(property, 0)),
+            else => try expectEqualStrings(value, props.get(property, null) orelse return error.PropertyMissing),
+        }
+    }
+}
+
+test "defaults write no property" {
+    try headless.setUp();
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try device_options.write(.{ .shader_formats = .{ .msl = true } }, props);
+    try creation_properties.expectOnly(props, &.{
+        c.gpu.SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN,
+        c.gpu.SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN,
+    });
+    // SDL reads a missing debug mode as true, so it is written as false.
     try expect(!props.get(.SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, true));
 }
 
@@ -415,11 +486,11 @@ test "a device reports its driver, its shader formats and its properties" {
     try expect(props.get(.SDL_PROP_GPU_DEVICE_NAME_STRING, null) != null);
     try expect(device.textureSupportsFormat(rgba8, .@"2d", .{ .sampler = true, .color_target = true }));
     try expect(device.textureSupportsSampleCount(rgba8, .@"1"));
-    try expect(gpu.supportsShaderFormats(.{ .msl = true, .spirv = true }, null));
-    try expect(!gpu.supportsShaderFormats(.{ .msl = true }, "no-such-driver"));
+    try expect(try gpu.supports(.{ .shader_formats = .{ .msl = true, .spirv = true } }));
+    try expect(!try gpu.supports(.{ .shader_formats = .{ .msl = true }, .name = "no-such-driver" }));
 }
 
-test "a device made from typed options is the one the properties ask for" {
+test "a device is the one its options ask for" {
     try headless.setUp();
     const vulkan = vulkan_proof.running();
     if (builtin.target.os.tag != .macos and !vulkan) return error.SkipZigTest;
@@ -429,11 +500,8 @@ test "a device made from typed options is the one the properties ask for" {
         .{ .shader_formats = .{ .spirv = true }, .name = "vulkan", .verbose = false }
     else
         .{ .shader_formats = .{ .msl = true }, .name = "metal", .verbose = false };
-    const props = try properties.Properties.create();
-    defer props.destroy();
-    try options.apply(props);
-    try expect(gpu.supportsProperties(props));
-    const device = gpu.createDeviceWithOptions(options) catch |e| return noDevice(e);
+    try expect(try gpu.supports(options));
+    const device = gpu.createDevice(options) catch |e| return noDevice(e);
     defer device.destroy();
     try expectEqualStrings(options.name.?, try device.getDriver());
 }
@@ -606,7 +674,7 @@ test "SDL's refusals reach the caller as errors" {
     try headless.setUp();
     try gpu_video.start();
     defer init.quitSubSystem(video);
-    try expectError(error.SdlFailed, gpu.createDevice(.{ .msl = true, .spirv = true }, false, "no-such-driver"));
+    try expectError(error.SdlFailed, gpu.createDevice(.{ .shader_formats = .{ .msl = true, .spirv = true }, .name = "no-such-driver" }));
 
     const device = try openDevice();
     defer closeDevice(device);
@@ -832,7 +900,7 @@ test "a Vulkan device, where the host has a Vulkan driver, clears a texture and 
     try headless.setUp();
     try gpu_video.start();
     defer init.quitSubSystem(video);
-    const device = gpu.createDevice(.{ .spirv = true }, false, "vulkan") catch
+    const device = gpu.createDevice(.{ .shader_formats = .{ .spirv = true }, .name = "vulkan" }) catch
         return vulkan_proof.skip("no Vulkan device on this host ({s}); the Vulkan backend is not exercised here", .{err.lastError()});
     defer device.destroy();
     try expectEqualStrings("vulkan", try device.getDriver());

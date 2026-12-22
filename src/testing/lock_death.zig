@@ -189,10 +189,9 @@ const Cases = struct {
         try expectNotReady(zplatform.timer.add(.fromSeconds(60), &never));
         try expectNotReady(zplatform.asyncio.Queue.create());
         try expectNotReady(zplatform.hid.init());
-        try expectNotReady(zplatform.dialog.showOpenFolder(&never, null, null, false));
-        try expectNotReady(zplatform.dialog.showOpenFile(&never, null, &.{}, null, false));
-        try expectNotReady(zplatform.dialog.showSaveFile(&never, null, &.{}, null));
-        try expectNotReady(zplatform.dialog.showFileWithProperties(.openfile, &never, .{}));
+        try expectNotReady(zplatform.dialog.showOpenFolder(.{}, &never));
+        try expectNotReady(zplatform.dialog.showOpenFile(.{}, &never));
+        try expectNotReady(zplatform.dialog.showSaveFile(.{}, &never));
         if (never.answers != 0) return error.Answered;
         zplatform.app.setMainReady();
         _ = (try zplatform.timer.add(.fromSeconds(60), &never)).remove();

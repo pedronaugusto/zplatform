@@ -59,19 +59,17 @@ fn openDevice() *gpu.Device {
         .debug_mode = false,
         .verbose = true,
     };
-    const props = zplatform.Properties.create() catch fail("Properties.create");
-    defer props.destroy();
-    options.apply(props) catch fail("DeviceOptions.apply");
 
-    // gpu.supportsProperties runs the backend's preparation alone
+    // gpu.supports runs the backend's preparation alone
     // (D3D12_PrepareDriver: the DLLs, adapter 0, a feature level 11_0
     // device, resource binding tier 2, shader model 6.0 for DXIL), so a
     // refusal is told apart from a failure to create the device after it.
-    if (!gpu.supportsProperties(props)) {
+    const supported = gpu.supports(options) catch fail("gpu.supports");
+    if (!supported) {
         std.debug.print("gpu-warp: SDL refuses the direct3d12 driver: {s}\n", .{zplatform.lastError()});
         std.process.exit(exit_refused);
     }
-    return gpu.createDeviceWithProperties(props) catch fail("gpu.createDeviceWithProperties(direct3d12)");
+    return gpu.createDevice(options) catch fail("gpu.createDevice(direct3d12)");
 }
 
 /// Prints the driver, the adapter and its driver version as SDL reports

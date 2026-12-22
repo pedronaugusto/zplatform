@@ -6,6 +6,9 @@ const keyboard = @import("keyboard.zig");
 const properties = @import("properties.zig");
 const video = @import("video.zig");
 const err = @import("error.zig");
+const text_input = @import("keyboard/text_input.zig");
+const allocation = @import("testing/allocation.zig");
+const creation_properties = @import("testing/creation_properties.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
 
@@ -143,12 +146,12 @@ test "text input starts and stops per window, with its options, and keeps its ar
     const window = try start();
     defer finish(window);
     try expect(!keyboard.textInputActive(window));
-    try keyboard.startTextInput(window);
+    try keyboard.startTextInput(window, .{});
     try expect(keyboard.textInputActive(window));
     try keyboard.stopTextInput(window);
     try expect(!keyboard.textInputActive(window));
 
-    try keyboard.startTextInputWithOptions(window, .{
+    try keyboard.startTextInput(window, .{
         .input_type = .number,
         .capitalization = .none,
         .autocorrect = false,
@@ -157,12 +160,6 @@ test "text input starts and stops per window, with its options, and keeps its ar
     });
     try expect(keyboard.textInputActive(window));
     try keyboard.clearComposition(window);
-    try keyboard.stopTextInput(window);
-
-    const props = try properties.Properties.create();
-    defer props.destroy();
-    try props.set(.SDL_PROP_TEXTINPUT_TYPE_NUMBER, @as(i64, @backingInt(keyboard.TextInputType.text_email)));
-    try keyboard.startTextInputWithProperties(window, props);
     try keyboard.stopTextInput(window);
 
     try keyboard.setTextInputArea(window, .{ .x = 10, .y = 20, .w = 100, .h = 16 }, 7);
@@ -179,13 +176,57 @@ test "text input starts and stops per window, with its options, and keeps its ar
     try expect(!keyboard.screenKeyboardShown(window));
 }
 
+test "text input options are SDL's properties, each written only when it is set" {
+    try headless.setUp();
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try expect(text_input.isUnset(.{}));
+    try text_input.write(.{}, props);
+    try creation_properties.expectOnly(props, &.{});
+
+    const all: keyboard.TextInputOptions = .{
+        .input_type = .text_email,
+        .capitalization = .letters,
+        .autocorrect = false,
+        .multiline = false,
+        .android_input_type = 2,
+    };
+    try expect(!text_input.isUnset(all));
+    try text_input.write(all, props);
+    try expectEqual(@as(i64, c.keyboard.SDL_TEXTINPUT_TYPE_TEXT_EMAIL), props.get(.SDL_PROP_TEXTINPUT_TYPE_NUMBER, -1));
+    try expectEqual(@as(i64, c.keyboard.SDL_CAPITALIZE_LETTERS), props.get(.SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, -1));
+    try expect(!props.get(.SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, true));
+    try expect(!props.get(.SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, true));
+    try expectEqual(@as(i64, 2), props.get(.SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, 0));
+
+    // One set to what SDL does anyway is still set.
+    try expect(!text_input.isUnset(.{ .input_type = .text }));
+}
+
+/// Starts and stops text input with no options.
+const PlainTextInput = struct {
+    window: *Window,
+
+    pub fn run(self: PlainTextInput) !void {
+        try keyboard.startTextInput(self.window, .{});
+        try keyboard.stopTextInput(self.window);
+    }
+};
+
+test "text input without options makes no group of properties" {
+    try headless.requireSeam();
+    const window = try start();
+    defer finish(window);
+    try allocation.expectNone(PlainTextInput{ .window = window });
+}
+
 test "the text input calls fail on a window SDL does not know" {
     try headless.setUp();
     const window = try start();
     defer finish(window);
     const bad = invalidWindow();
-    try expectError(error.SdlFailed, keyboard.startTextInput(bad));
-    try expectError(error.SdlFailed, keyboard.startTextInputWithOptions(bad, .{}));
+    try expectError(error.SdlFailed, keyboard.startTextInput(bad, .{}));
+    try expectError(error.SdlFailed, keyboard.startTextInput(bad, .{ .autocorrect = false }));
     try expectError(error.SdlFailed, keyboard.stopTextInput(bad));
     try expectError(error.SdlFailed, keyboard.clearComposition(bad));
     try expectError(error.SdlFailed, keyboard.setTextInputArea(bad, null, 0));
