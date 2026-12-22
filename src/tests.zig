@@ -48,6 +48,7 @@ test {
     _ = @import("app/main_thread_test.zig");
     _ = @import("app/metadata_test.zig");
     _ = @import("testing/allocation_test.zig");
+    _ = @import("testing/creation_properties.zig");
     _ = @import("testing/abi_lists.zig");
     _ = @import("iostream_test.zig");
     _ = @import("asyncio_test.zig");
