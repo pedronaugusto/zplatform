@@ -7,11 +7,16 @@ const headless = @import("testing/headless.zig");
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
-const expectError = std.testing.expectError;
+const io = std.testing.io;
 
 /// The most waits a test makes for one that ends by its timeout: any wait
 /// may end early with nothing signalled.
 const wait_limit = 10_000;
+
+/// A timeout of `ms` milliseconds.
+fn within(ms: i64) std.Io.Timeout {
+    return .{ .duration = .{ .raw = .fromMilliseconds(ms), .clock = .awake } };
+}
 
 /// Runs `context.run()` on a thread of its own and returns its result.
 fn elsewhere(context: anytype) !c_int {
@@ -170,10 +175,10 @@ test "a writer waits for a reader and for a writer, and a reader waits for a wri
                 // The follower cannot get in while the lock is held here,
                 // however long this waits. The time is only for one that
                 // does not wait to show itself.
-                const early = inside.waitTimeout(.fromRaw(50));
+                const early = inside.waitTimeout(io, within(50));
                 held.unlock();
                 _ = worker.wait();
-                try expect(!try early);
+                try expect(!early);
                 // It got in once the lock was open.
                 try expect(inside.tryWait());
             }
@@ -192,34 +197,19 @@ test "a semaphore counts signals down to 0, and a timed wait on 0 ends false" {
             try expect(semaphore.tryWait());
             try expect(!semaphore.tryWait());
             try expectEqual(@as(u32, 0), semaphore.getValue());
-            try expect(!try semaphore.waitTimeout(.fromRaw(0)));
-            try expect(!try semaphore.waitTimeout(.fromRaw(1)));
+            try expect(!semaphore.waitTimeout(io, within(0)));
+            try expect(!semaphore.waitTimeout(io, within(1)));
             semaphore.signal();
             semaphore.signal();
-            try expectEqual(@as(u32, 2), semaphore.getValue());
+            semaphore.signal();
+            try expectEqual(@as(u32, 3), semaphore.getValue());
             // Nothing competes for it, so it is taken at once, however long the
             // timeout is.
-            try expect(try semaphore.waitTimeout(.fromRaw(std.math.maxInt(i32))));
+            try expect(semaphore.waitTimeout(io, .{ .duration = .{ .raw = .max, .clock = .awake } }));
+            try expect(semaphore.waitTimeout(io, .none));
             try expectEqual(@as(u32, 1), semaphore.getValue());
         }
     }.body);
-}
-
-test "a timeout past SDL's int milliseconds is refused and takes nothing" {
-    try headless.setUp();
-    const past = std.math.maxInt(i32) + 1;
-    const semaphore = try mutex.createSemaphore(1);
-    defer semaphore.destroy();
-    try expectError(error.TooLong, semaphore.waitTimeout(.fromRaw(past)));
-    try expectEqual(@as(u32, 1), semaphore.getValue());
-
-    const lock = try mutex.create();
-    defer lock.destroy();
-    const condition = try mutex.createCondition();
-    defer condition.destroy();
-    const held = lock.lock();
-    defer held.unlock();
-    try expectError(error.TooLong, condition.waitTimeout(held, .fromRaw(past)));
 }
 
 /// Sends numbers through a one-place box, one semaphore for full and one
@@ -366,7 +356,7 @@ test "a timed wait nobody signals ends false, with the mutex held again" {
             const held = lock.lock();
             var waits: u32 = 0;
             while (waits < wait_limit) : (waits += 1) {
-                if (!try condition.waitTimeout(held, .fromRaw(1))) break;
+                if (!condition.waitTimeout(io, held, within(1))) break;
             }
             var other: TryMutex = .{ .lock = lock };
             const while_held = elsewhere(&other);
@@ -457,7 +447,7 @@ const Uncontended = struct {
 
     pub fn run(self: *Uncontended) !void {
         const held = self.lock.lock();
-        _ = try self.condition.waitTimeout(held, .fromRaw(0));
+        _ = self.condition.waitTimeout(io, held, within(0));
         held.unlock();
         self.condition.signal();
         self.condition.broadcast();

@@ -103,10 +103,10 @@ test "each lifecycle call sends its event to the watches, at once and unqueued" 
     for (calls) |call| {
         call[0]();
         try lifecycle.expectSeen(&.{call[1]});
-        try expect(!events.hasEvent(call[1]));
+        try expect(!events.has(.only(call[1])));
 
-        events.setEventEnabled(call[1], false);
-        defer events.setEventEnabled(call[1], true);
+        events.setEnabled(call[1], false);
+        defer events.setEnabled(call[1], true);
         call[0]();
         try lifecycle.expectSeen(&.{});
     }

@@ -6,7 +6,7 @@ const c = @import("../c.zig");
 const c_enum = @import("../c/enum.zig");
 
 /// An event's type, as SDL's `SDL_EventType`. The fields are the types
-/// SDL 3.4.22 names. The app's own types, from `events.registerEvents`,
+/// SDL 3.4.22 names. The app's own types, from `events.register`,
 /// are values from `user` to `last` that no field names, and a newer SDL
 /// may send types this one does not name, so the enum is open.
 ///
@@ -262,7 +262,7 @@ pub const EventType = enum(c.events.SDL_EventType) {
     /// and created again. Recoverable.
     render_device_lost = c.events.SDL_EVENT_RENDER_DEVICE_LOST,
     /// The first of the app's own event types. `Kind.user` covers every type
-    /// from it to `last`, the ranges `events.registerEvents` hands out.
+    /// from it to `last`, the ranges `events.register` hands out.
     user = c.events.SDL_EVENT_USER,
     _,
 
@@ -330,7 +330,7 @@ pub const Range = struct {
     }
 
     /// The type `index` places after `first`, which must be in the range:
-    /// a type of a block `events.registerEvents` handed out.
+    /// a type of a block `events.register` handed out.
     pub fn at(self: Range, index: u32) EventType {
         const raw = std.math.add(u32, self.first.toRaw(), index) catch std.math.maxInt(u32);
         aegis.assert.invariant(raw <= self.last.toRaw(), "zplatform.events: an event type past the end of its range");

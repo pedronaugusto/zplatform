@@ -68,7 +68,7 @@ const err = @import("error.zig");
 const main_thread = @import("main_thread.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
-const timer = @import("timer.zig");
+const span = @import("span.zig");
 
 const Error = err.Error;
 
@@ -321,20 +321,23 @@ pub const Queue = opaque {
     }
 
     /// The outcome of a task that has ended, waiting up to `timeout` for
-    /// one, or with null for as long as it takes.
+    /// one. With `.none` it waits without a limit, and with zero or less it
+    /// does not wait.
     ///
     /// Null means none this time, whatever `timeout` was: the time passed,
     /// `signal` woke the thread, another thread took the outcome, or SDL
     /// closed a loaded file. So count the tasks started, and wait again
-    /// until as many outcomes have come. With no task under way and a null
-    /// `timeout`, only `signal` ends the wait. A timeout past SDL's `Sint32`
-    /// milliseconds fails with `error.TooLong`, the one error.
-    pub fn waitResult(self: *Queue, timeout: ?timer.Milliseconds) Error!?Outcome {
-        var ms: i32 = -1;
-        if (timeout) |span| ms = aegis.int.cast(i32, span.raw()) catch return error.TooLong;
+    /// until as many outcomes have come. With no task under way and `.none`,
+    /// only `signal` ends the wait.
+    ///
+    /// `io` is read for a deadline only. The wait is not a cancellation
+    /// point: cancelling the task does not end it. A wait longer than 24.8
+    /// days, the most SDL's `Sint32` of milliseconds holds, returns early, as
+    /// a timeout.
+    pub fn waitResult(self: *Queue, io: std.Io, timeout: std.Io.Timeout) ?Outcome {
         var raw: c.asyncio.SDL_AsyncIOOutcome = undefined;
-        if (!c.asyncio.SDL_WaitAsyncIOResult(self.toRaw(), &raw, ms)) return null;
-        return Outcome.fromRaw(raw);
+        if (!c.asyncio.SDL_WaitAsyncIOResult(self.toRaw(), &raw, span.waitMs(io, timeout))) return null;
+        return .fromRaw(raw);
     }
 
     /// Wakes every thread waiting in `waitResult`, which returns null there.

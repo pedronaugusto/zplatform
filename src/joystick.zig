@@ -9,7 +9,7 @@
 //!
 //! Each frame, update and read:
 //!
-//!     joystick.update(); // or events.pumpEvents(), which updates
+//!     joystick.update(); // or events.pump(), which updates
 //!     const x = stick.getAxis(0);
 //!     const fire = stick.getButton(0);
 //!

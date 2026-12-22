@@ -1,6 +1,7 @@
 //! The death tests of the contracts on what SDL is given: a buffer,
 //! rectangle or vertex attribute that does not hold what SDL would read or
-//! write, a negative joystick index SDL would read before its array with, a
+//! write, a negative joystick index SDL would read before its array with, an
+//! event buffer that holds no event, a
 //! HIDAPI reference the program does not hold, a count from an app's stream
 //! that its buffer cannot hold, an async file or an iconv converter used
 //! after its close, a tray, menu or entry used after its end, a window
@@ -60,6 +61,7 @@ const short_rows = "a pixel buffer is shorter than the rows SDL reads from it (r
 const outside_lock = "Texture.lock was given an area outside the texture";
 const short_attribute = "a vertex attribute holds fewer values than the vertices drawn";
 const negative_index = "a negative index; SDL would read before its array";
+const empty_events = "zplatform.events: drain was given a buffer that holds no event";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
 const partial_sample = "the values are no whole number of samples";
 const no_hid_reference = "call hid.init first";
@@ -115,6 +117,8 @@ const cases = [_]Case{
     .{ .name = "joystick-axis-negative", .message = negative_index },
     .{ .name = "joystick-button-negative", .message = negative_index },
     .{ .name = "joystick-axis-first", .message = null },
+    .{ .name = "events-drain-empty-buffer", .message = empty_events },
+    .{ .name = "events-drain-buffer-of-one", .message = null },
     .{ .name = "hid-string-empty", .message = empty_string_buffer },
     .{ .name = "hid-string-terminator-only", .message = null },
     .{ .name = "haptic-custom-partial-sample", .message = partial_sample },
@@ -498,6 +502,31 @@ const Cases = struct {
         _ = try file.getSize();
     }
 
+    pub fn @"events-drain-empty-buffer"() !void {
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
+        _ = try zplatform.events.drain(&.{});
+    }
+
+    pub fn @"events-drain-buffer-of-one"() !void {
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
+        zplatform.events.flush(.all);
+        const own = zplatform.events.register(1) orelse return error.NoEventType;
+        for (0..3) |_| {
+            var pushed: zplatform.events.Event = .zero;
+            pushed.user.type = own.first.toRaw();
+            try zplatform.events.push(&pushed);
+        }
+        var buffer: [1]zplatform.events.Event = undefined;
+        var batch = try zplatform.events.drain(&buffer);
+        var ours: usize = 0;
+        while (batch.next()) |event| {
+            if (event.getType() == own.first) ours += 1;
+        }
+        if (ours != 3) return error.WrongCount;
+    }
+
     pub fn @"asyncio-close-twice"() !void {
         var file = try closedFile();
         try file.close(false, null);
@@ -511,7 +540,7 @@ const Cases = struct {
         var buffer: [4]u8 = undefined;
         if (try file.getSize() < buffer.len) return error.ShortFile;
         try file.read(&buffer, 0, null);
-        const outcome = try queue.waitResult(null) orelse return error.NoOutcome;
+        const outcome = queue.waitResult(std.Io.Threaded.global_single_threaded.io(), .none) orelse return error.NoOutcome;
         if (outcome.result != .complete or outcome.task.read.data().len != buffer.len) return error.WrongRead;
         try file.close(false, null);
     }

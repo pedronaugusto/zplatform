@@ -59,7 +59,7 @@ pub const AnimationCallback = struct {
 ///
 /// The callback runs on the main thread, from the system's run loop, never
 /// before this returns. The run loop runs once the program's main has
-/// returned, and while `events.pumpEvents` runs it for a moment. So the shape
+/// returned, and while `events.pump` runs it for a moment. So the shape
 /// this is for sets the callback and returns from main, which on these
 /// systems does not end the app: `context` is then static or allocated,
 /// never a local of main's. SDL turns its event pump off when main returns,
@@ -81,7 +81,7 @@ pub inline fn setAnimationCallback(window: *video.Window, interval: u31, context
     return .{ .window = window, .token = pending.commit() };
 }
 
-/// Turns SDL's event pump on or off. While it is off, `events.pumpEvents`,
+/// Turns SDL's event pump on or off. While it is off, `events.pump`,
 /// and what pumps for it, takes nothing from the system and runs no run
 /// loop.
 ///

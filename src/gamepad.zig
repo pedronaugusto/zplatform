@@ -11,7 +11,7 @@
 //!
 //! Each frame, update and read:
 //!
-//!     gamepad.update(); // or events.pumpEvents(), which updates
+//!     gamepad.update(); // or events.pump(), which updates
 //!     const x = pad.getAxis(.leftx);
 //!     const jump = pad.getButton(.south);
 //!

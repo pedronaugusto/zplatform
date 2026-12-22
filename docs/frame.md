@@ -19,17 +19,30 @@ counts are the same):
 
 | Call | Queue | Locks taken |
 |---|---|---|
-| `events.pollEvent` | empty | 3: the callbacks lock, and the queue lock twice (pump with SDL's poll sentinel, then the take) |
-| `events.pollEvent`, until it returns null | 16 events | 19 in all: the callbacks lock once, the queue lock 18 times |
+| `events.poll` | empty | 3: the callbacks lock, and the queue lock twice (pump with SDL's poll sentinel, then the take) |
+| `events.poll`, until it returns null | 16 events | 19 in all: the callbacks lock once, the queue lock 18 times |
 | `events.pollEvents(buffer)` | empty | 2: the callbacks lock and the queue lock |
 | `events.pollEvents(buffer)` | 16 events | 2, the same: one pump, then one take of the whole batch |
-| `events.pushEvent` | any | 1 each: the queue lock, plus the watch list's lock when a filter or watch is set |
+| `events.push` | any | 1 each: the queue lock, plus the watch list's lock when a filter or watch is set |
 
-`pollEvent` pumps on its first call and again after each call that found
+`poll` pumps on its first call and again after each call that found
 the queue empty, so a loop that polls until null takes the queue lock
 N + 2 times for N events.
-`pollEvents` takes it once per frame whatever N is, up to `buffer.len`
-events, and is the per-frame path zplatform recommends.
+
+**These numbers were taken with `pollEvents`, not with `drain`.**
+`pollEvents(buffer)` is not in the API: it pumped once, took one batch and
+left what did not fit. `events.drain(buffer)` is the per-frame path
+zplatform recommends, and has not been measured. By reading, it begins with
+the same two SDL calls, and adds:
+
+- when the batch does not fill the buffer, which is the normal frame, one
+  compare, and no lock: 2 locks, as in the table, whatever N is;
+- when the batch fills the buffer, one count of what is still queued, which
+  takes the queue lock once, and then the queue lock once more for each
+  refill. `Drain.next` never pumps, so the callbacks lock is taken once.
+
+The count walks the queue with its lock held. A buffer longer than a busy
+frame's events avoids both: 64 events are 8 KiB.
 
 A filter set with `events.setFilter` and each watch from `events.addWatch`
 run under the watch list's lock (`SDL_event_watchers.lock`), on the thread
@@ -43,22 +56,27 @@ upper bound), 200,000 calls on an empty queue:
 | Call | Time per call |
 |---|---|
 | `SDL_PollEvent` | 137 ns |
-| `SDL_PumpEvents` then `SDL_PeepEvents(GETEVENT)` (what `pollEvents` does) | 68 ns |
+| `SDL_PumpEvents` then `SDL_PeepEvents(GETEVENT)` (what `pollEvents` did, and what `drain` begins with) | 68 ns |
 
 With 16 user events pushed each frame, 20,000 frames, the frame with the
-pushes included took 1.6 µs with a `pollEvent` loop and 1.1 µs with
-`pollEvents`. These are SDL's own costs: the wrappers add a compare on the
-return value and nothing else.
+pushes included took 1.6 µs with a `poll` loop and 1.1 µs with
+`pollEvents`. These are SDL's own costs. The wrappers add, by reading: for
+`poll`, a compare on the return value, and once a cycle, when SDL has no
+event, a call that reads whether events are running (`SDL_WasInit`, no
+lock); for `drain`, what is listed above and a compare or two for each
+event. In Debug and ReleaseSafe each `poll` and each `Drain.next` also checks
+the main thread (`SDL_IsMainThread`, no lock).
 
 ### Allocations
 
 Polling allocates nothing, on an empty queue and on a queue holding pushed
-user events: `events_test.zig` pins `pollEvent` and `pollEvents` at zero
-allocations through the counting allocator, after a warm-up that lets SDL
-fill its free list of queue entries. Events that carry text (text input,
-editing, drops) are different: SDL copies their text into per-thread
-temporary memory, freed by the next poll, so a frame with text input
-allocates once per such event.
+user events: `events_test.zig` pins `poll` and `drain`, with refills and
+without, at zero allocations through the counting allocator, after a warm-up
+that lets SDL fill its free list of queue entries. Events that carry text
+(text input, editing, drops) are different: SDL copies their text into
+per-thread temporary memory, freed by the next pump, so a frame with text
+input allocates at least twice per such event: the text, and SDL's record of
+what to free (`SDL_events.c:332-371`).
 
 The measurement program for the lock counts and times is not kept in the
 repository; it called the C functions directly, with a breakpoint command
@@ -500,12 +518,12 @@ shows changes. Each call finds its handle by walking a list of the entries
 alive.
 
 - While a user has a tray's menu open, macOS and Windows run it in a loop of
-  their own inside the pump: `pumpEvents`, `pollEvent` and the rest do not
+  their own inside the pump: `pump`, `drain`, `poll` and the rest do not
   return until it closes (on Windows `TrackPopupMenu`,
   `src/tray/windows/SDL_tray.c:126`).
 - On Linux each pump also runs one step of SDL's GTK context and one of
   GLib's default context while a tray is alive (`src/core/unix/SDL_gtk.c`,
-  `SDL_UpdateGtk`), and `waitEvent` wakes every 50 ms to do it
+  `SDL_UpdateGtk`), and `events.wait` wakes every 50 ms to do it
   (`src/events/SDL_events.c:63`, `:1582-1584`).
 - `getEntryCount`, `getEntryAt`, `getChecked`, `getEnabled`, `setChecked` and
   `setEnabled` ask SDL's allocator for nothing. Inserting an entry takes a

@@ -198,7 +198,7 @@ test "an input method's composition and candidates, pushed, read back whole" {
     try headless.setUp();
     try init.init(.{ .events = true });
     defer init.quitSubSystem(.{ .events = true });
-    events.flushEvents(.all);
+    events.flush(.all);
 
     var editing: Event = .zero;
     editing.edit = .{
@@ -210,7 +210,7 @@ test "an input method's composition and candidates, pushed, read back whole" {
         .start = 1,
         .length = 1,
     };
-    try events.pushEvent(&editing);
+    try events.push(&editing);
 
     const words = [_]?[*:0]const u8{ "\xe6\xbc\xa2\xe5\xad\x97", "\xe6\x84\x9f\xe3\x81\x98", "\xe5\xb9\xb9\xe4\xba\x8b" };
     var candidates: Event = .zero;
@@ -227,10 +227,11 @@ test "an input method's composition and candidates, pushed, read back whole" {
         .padding2 = 0,
         .padding3 = 0,
     };
-    try events.pushEvent(&candidates);
+    try events.push(&candidates);
 
     var buffer: [4]Event = undefined;
-    const got = events.pollEvents(&buffer);
+    events.pump();
+    const got = try events.take(&buffer, .all);
     try expectEqual(@as(usize, 2), got.len);
     switch (got[0].kind()) {
         .text_editing => |edit| {

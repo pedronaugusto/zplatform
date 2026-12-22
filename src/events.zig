@@ -4,26 +4,27 @@
 //! Each frame, pump the platform once and take what is queued:
 //!
 //!     var buffer: [64]events.Event = undefined;
-//!     for (events.pollEvents(&buffer)) |*event| switch (event.kind()) {
+//!     var batch = try events.drain(&buffer);
+//!     while (batch.next()) |event| switch (event.kind()) {
 //!         .quit => return,
 //!         .key_down => |key| handleKey(key.scancode),
 //!         else => {},
 //!     };
 //!
-//! `pollEvents` pumps once and takes up to `buffer.len` events under one
-//! lock; `pollEvent` takes one per call, one lock each (docs/frame.md has
-//! the measurements). Neither allocates once SDL's queue has warmed up.
-//! Text in events lasts until the next pump on the same thread
-//! (`payload.zig`'s doc comment).
+//! `drain` pumps once and takes up to `buffer.len` events under one lock,
+//! and refills the buffer until every event queued at the pump has come;
+//! `poll` takes one per call, one lock each (docs/frame.md has the
+//! measurements). Neither allocates once SDL's queue has warmed up. Text in
+//! events lasts until the next pump on the same thread (`payload.zig`'s doc
+//! comment).
 //!
 //! Pumping belongs on the main thread, the thread that set video up:
-//! `pumpEvents`, `pollEvent`, `pollEvents`, `waitEvent` and
-//! `waitEventTimeout` check it in safe builds. Pushing, peeking and the
-//! rest are safe on any thread.
+//! `pump`, `drain`, `poll`, `wait` and `waitTimeout` check it in safe
+//! builds. Pushing, peeking and the rest are safe on any thread.
 //!
 //! An event filter and event watches see each event as it is pushed, on the
 //! pushing thread, which is often not the main thread (a device's thread,
-//! the audio thread, any thread that calls `pushEvent`). SDL holds its
+//! the audio thread, any thread that calls `push`). SDL holds its
 //! watch-list lock while they run: a watch that waits on a thread that is
 //! pushing an event deadlocks.
 
@@ -33,12 +34,11 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
+const span = @import("span.zig");
 const thread_class = @import("thread/class.zig");
-const timer = @import("timer.zig");
 const event = @import("events/event.zig");
 const types = @import("events/types.zig");
 const payload = @import("events/payload.zig");
-const device = @import("events/device.zig");
 
 const Error = err.Error;
 
@@ -131,71 +131,143 @@ pub const UserEvent = payload.UserEvent;
 pub const Selection = payload.Selection;
 /// A range of bytes in an event's text.
 pub const TextRange = payload.TextRange;
-/// A list of strings an event carries.
-pub const Strings = payload.Strings;
-
-/// A joystick's ID, which gamepads share.
-pub const JoystickId = device.JoystickId;
-/// An audio device's ID.
-pub const AudioDeviceId = device.AudioDeviceId;
-/// A camera's ID.
-pub const CameraId = device.CameraId;
-/// A sensor's ID.
-pub const SensorId = device.SensorId;
 
 /// Reads the platform's input and the devices' state into the queue: the
 /// window system's messages, joysticks, sensors, audio and camera devices.
 /// It also frees the text of the events this thread took before, and runs
-/// the callbacks other threads queued for the main thread. `pollEvent`,
-/// `pollEvents` and the waits pump on their own. Call it on the main
-/// thread.
-pub fn pumpEvents() void {
+/// the callbacks other threads queued for the main thread. `drain`, `poll`
+/// and the waits pump on their own. Call it on the main thread.
+pub fn pump() void {
     thread_class.main();
     c.events.SDL_PumpEvents();
 }
+
+/// Pumps once, and returns the events then queued, to go through with
+/// `Drain.next`:
+///
+///     var batch = try events.drain(&buffer);
+///     while (batch.next()) |event| switch (event.kind()) { ... };
+///
+/// It takes up to `buffer.len` events into `buffer` under one lock, and the
+/// rest a buffer at a time as `next` asks for them, so a buffer of any
+/// length gives every event. An event pushed while the events are handled
+/// goes behind them and waits for the next `drain`, unless a handler also
+/// takes or flushes events queued before it. A loop that ends early leaves
+/// queued what `buffer` has not held, and drops what it holds.
+///
+/// Do not pump while going through the events: a pump frees the text of
+/// those taken, and so of those still in `buffer`. Beside the functions here
+/// that pump, on macOS `video.Window.sync` does, and a window change that
+/// waits.
+///
+/// `buffer` must hold at least one event: an empty one stops the program, in
+/// every build. It is the drain's until the last `next`. Fails when events
+/// are not running. Call it on the main thread.
+pub fn drain(buffer: []Event) Error!Drain {
+    thread_class.main();
+    aegis.assert.invariant(buffer.len > 0, "zplatform.events: drain was given a buffer that holds no event");
+    c.events.SDL_PumpEvents();
+    const batch = take(buffer, .all) catch |failure| {
+        try requireRunning();
+        return failure;
+    };
+    // A batch short of the buffer emptied the queue. The count comes before
+    // any event is handled, so that what a handler pushes is not in it. It
+    // fails only when events have just stopped, and then nothing is queued.
+    const queued: usize = if (batch.len < buffer.len) 0 else count(.all) catch 0;
+    return .{ .buffer = buffer, .batch = batch, .queued = queued };
+}
+
+/// The events of one `drain`.
+pub const Drain = struct {
+    /// The caller's buffer.
+    buffer: []Event,
+    /// The part of it that holds the events taken last.
+    batch: []Event,
+    /// How many of `batch` `next` has returned.
+    returned: usize = 0,
+    /// How many events are still to come from the queue, at most.
+    queued: usize,
+
+    /// The next event, or null when each event queued at the pump has come.
+    /// The event is in the drain's buffer, valid until the next `next`. Its
+    /// text is valid until the next pump on this thread, as is the text of
+    /// those before it: `next` never pumps, and a handler must not. When `buffer` is used up it takes
+    /// the next batch, under one lock. It ends early when the queue is
+    /// emptied or events stop while the events are handled. Call it on the
+    /// main thread.
+    pub fn next(self: *Drain) ?*Event {
+        thread_class.main();
+        if (self.returned == self.batch.len) {
+            if (self.queued == 0) return null;
+            self.refill();
+            if (self.batch.len == 0) return null;
+        }
+        defer self.returned += 1;
+        return &self.batch[self.returned];
+    }
+
+    /// Takes the next batch from the front of the queue, never past the
+    /// events counted at the pump. An empty one ends the drain, and so does
+    /// a failure, which means that events have stopped.
+    fn refill(self: *Drain) void {
+        const room = self.buffer[0..@min(self.buffer.len, self.queued)];
+        self.batch = take(room, .all) catch self.buffer[0..0];
+        self.returned = 0;
+        self.queued = if (self.batch.len == 0) 0 else self.queued - self.batch.len;
+    }
+};
 
 /// Takes the next event off the queue, or returns null once the queue has
-/// none left this cycle. A cycle's first call pumps (`pumpEvents`); calls
-/// after it take what that pump queued, one per call, each taking SDL's
-/// queue lock, until SDL's end-of-cycle marker comes off and the call
-/// returns null. The next call starts a new cycle. `pollEvents` takes a
-/// cycle's events in one call. Call it on the main thread.
-pub fn pollEvent() ?Event {
+/// none left this cycle. A cycle's first call pumps (`pump`); calls after it
+/// take what that pump queued, one per call, each taking SDL's queue lock,
+/// until SDL's end-of-cycle marker comes off and the call returns null. The
+/// next call starts a new cycle. `drain` takes a cycle's events under fewer
+/// locks. Fails when events are not running. Call it on the main thread.
+pub fn poll() Error!?Event {
     thread_class.main();
-    var next: Event = undefined;
-    if (!c.events.SDL_PollEvent(mirror.cast(*c.events.SDL_Event, &next))) return null;
-    return next;
-}
-
-/// Pumps once, then takes up to `buffer.len` events off the queue into
-/// `buffer` under one lock, and returns the part filled. The events left
-/// over stay queued for the next call. Empty when events are not running.
-/// Call it on the main thread.
-pub fn pollEvents(buffer: []Event) []Event {
-    thread_class.main();
-    c.events.SDL_PumpEvents();
-    return getEvents(buffer, .all) catch buffer[0..0];
+    var taken: Event = undefined;
+    if (c.events.SDL_PollEvent(mirror.cast(*c.events.SDL_Event, &taken))) return taken;
+    try requireRunning();
+    return null;
 }
 
 /// Waits for an event and takes it off the queue, pumping as it waits.
-/// Fails when events are not running. Call it on the main thread.
-pub fn waitEvent() Error!Event {
+/// Fails when events are not running, or the system could not wait. Call it
+/// on the main thread.
+pub fn wait() Error!Event {
     thread_class.main();
-    var next: Event = undefined;
-    try err.ok(c.events.SDL_WaitEvent(mirror.cast(*c.events.SDL_Event, &next)));
-    return next;
+    var taken: Event = undefined;
+    if (c.events.SDL_WaitEvent(mirror.cast(*c.events.SDL_Event, &taken))) return taken;
+    try requireRunning();
+    return error.SdlFailed;
 }
 
 /// Waits up to `timeout` for an event and takes it off the queue, pumping
-/// as it waits; null when none came in time, or events are not running
-/// (SDL reports both alike). A timeout past SDL's `int` milliseconds
-/// fails with `error.TooLong`. Call it on the main thread.
-pub fn waitEventTimeout(timeout: timer.Milliseconds) Error!?Event {
+/// as it waits; null when none came in time. With `.none` it waits without
+/// a limit, and a timeout of zero or less is `poll`. Fails when events are
+/// not running, and with `.none` when the system could not wait. Call it on
+/// the main thread.
+///
+/// `io` is read for a deadline only. The wait is not a cancellation point:
+/// cancelling the task does not end it. A wait longer than 24.8 days, the
+/// most SDL's `int` of milliseconds holds, returns early, as a timeout.
+pub fn waitTimeout(io: std.Io, timeout: std.Io.Timeout) Error!?Event {
     thread_class.main();
-    const ms = aegis.int.cast(i32, timeout.raw()) catch return error.TooLong;
-    var next: Event = undefined;
-    if (!c.events.SDL_WaitEventTimeout(mirror.cast(*c.events.SDL_Event, &next), ms)) return null;
-    return next;
+    var taken: Event = undefined;
+    if (c.events.SDL_WaitEventTimeout(mirror.cast(*c.events.SDL_Event, &taken), span.waitMs(io, timeout))) return taken;
+    try requireRunning();
+    if (timeout == .none) return error.SdlFailed;
+    return null;
+}
+
+/// Fails, with a message, when events are not running. For the calls whose
+/// answer from SDL is the same for that as for an event that did not come:
+/// ask after SDL has given it.
+fn requireRunning() Error!void {
+    if (c.init.SDL_WasInit(c.init.SDL_INIT_EVENTS) != 0) return;
+    err.setError("events are not running", .{});
+    return error.SdlFailed;
 }
 
 /// SDL's count for one of the queue calls: as many events as `len` asks,
@@ -204,30 +276,30 @@ fn countOf(len: usize) c_int {
     return aegis.int.cast(c_int, len) catch std.math.maxInt(c_int);
 }
 
-/// The first `count` events of `buffer`, `count` from SDL.
-fn filled(buffer: []Event, count: c_int) Error![]Event {
-    const n = aegis.int.cast(usize, try err.nonNegative(count)) catch
+/// The first `n` events of `buffer`, `n` from SDL.
+fn filled(buffer: []Event, n: c_int) Error![]Event {
+    const len = aegis.int.cast(usize, try err.nonNegative(n)) catch
         aegis.assert.never("a count nonNegative passed is negative");
-    return buffer[0..n];
+    return buffer[0..len];
 }
 
 /// Adds `list` to the back of the queue, as SDL's `SDL_PeepEvents` with
-/// `SDL_ADDEVENT`: without the filter and the watches, which `pushEvent`
-/// runs. Returns how many were added, fewer than `list.len` when the queue
-/// filled up (SDL then sets `lastError`). Fails when events are not running.
-/// SDL's parameter is not const; it reads the list. Any thread may call it.
-pub fn addEvents(list: []Event) Error!usize {
-    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, list.ptr), countOf(list.len), c.events.SDL_ADDEVENT, 0, 0);
-    return (try filled(list, count)).len;
+/// `SDL_ADDEVENT`: without the filter and the watches, which `push` runs.
+/// Returns how many were added, fewer than `list.len` when the queue filled
+/// up (SDL then sets `lastError`). Fails when events are not running. SDL's
+/// parameter is not const; it reads the list. Any thread may call it.
+pub fn add(list: []Event) Error!usize {
+    const n = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, list.ptr), countOf(list.len), c.events.SDL_ADDEVENT, 0, 0);
+    return (try filled(list, n)).len;
 }
 
 /// Copies the queued events whose types are in `range` into `buffer`, from
 /// the front, leaving them queued, as SDL's `SDL_PeepEvents` with
 /// `SDL_PEEKEVENT`. Returns the part filled. It does not pump. Fails when
 /// events are not running. Any thread may call it.
-pub fn peepEvents(buffer: []Event, range: Range) Error![]Event {
-    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw());
-    return filled(buffer, count);
+pub fn peek(buffer: []Event, range: Range) Error![]Event {
+    const n = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw());
+    return filled(buffer, n);
 }
 
 /// Takes the queued events whose types are in `range` off the queue into
@@ -235,40 +307,31 @@ pub fn peepEvents(buffer: []Event, range: Range) Error![]Event {
 /// `SDL_GETEVENT`. Returns the part filled. It does not pump. Their text is
 /// this thread's from now on (`payload.zig`). Fails when events are not
 /// running. Any thread may call it.
-pub fn getEvents(buffer: []Event, range: Range) Error![]Event {
-    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_GETEVENT, range.first.toRaw(), range.last.toRaw());
-    return filled(buffer, count);
+pub fn take(buffer: []Event, range: Range) Error![]Event {
+    const n = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_GETEVENT, range.first.toRaw(), range.last.toRaw());
+    return filled(buffer, n);
 }
 
 /// How many queued events have types in `range`, as SDL's `SDL_PeepEvents`
 /// with no buffer. It does not pump. Fails when events are not running.
 /// Any thread may call it.
-pub fn countEvents(range: Range) Error!usize {
-    const count = try err.nonNegative(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw()));
-    return aegis.int.cast(usize, count) catch aegis.assert.never("a count nonNegative passed is negative");
+pub fn count(range: Range) Error!usize {
+    const n = try err.nonNegative(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw()));
+    return aegis.int.cast(usize, n) catch aegis.assert.never("a count nonNegative passed is negative");
 }
 
-/// Whether an event of `event_type` is queued. It does not pump. Any thread
-/// may call it.
-pub fn hasEvent(event_type: EventType) bool {
-    return c.events.SDL_HasEvent(event_type.toRaw());
-}
-
-/// Whether an event with a type in `range` is queued. It does not pump.
-/// Any thread may call it.
-pub fn hasEvents(range: Range) bool {
+/// Whether an event with a type in `range` is queued, `.only(event_type)`
+/// for one type. It does not pump. SDL's own end-of-cycle marker (`poll`)
+/// counts for a range that holds its type, as `.all` does; `count` leaves
+/// it out. Any thread may call it.
+pub fn has(range: Range) bool {
     return c.events.SDL_HasEvents(range.first.toRaw(), range.last.toRaw());
 }
 
-/// Drops the queued events of `event_type`. It does not pump: events the
-/// platform has not handed SDL yet arrive later. Any thread may call it.
-pub fn flushEvent(event_type: EventType) void {
-    c.events.SDL_FlushEvent(event_type.toRaw());
-}
-
-/// Drops the queued events whose types are in `range`, as `flushEvent`
-/// does. Any thread may call it.
-pub fn flushEvents(range: Range) void {
+/// Drops the queued events whose types are in `range`, `.only(event_type)`
+/// for one type. It does not pump: events the platform has not handed SDL
+/// yet arrive later. Any thread may call it.
+pub fn flush(range: Range) void {
     c.events.SDL_FlushEvents(range.first.toRaw(), range.last.toRaw());
 }
 
@@ -280,43 +343,39 @@ pub fn flushEvents(range: Range) void {
 /// event, and `error.SdlFailed` when SDL could not queue it (the queue is
 /// full, or events are not running). Text pointers in the event are queued
 /// as they are: they must stay valid until the event is taken and handled.
-pub fn pushEvent(pushed: *Event) PushError!void {
+pub fn push(pushed: *Event) PushError!void {
     if (c.events.SDL_PushEvent(mirror.cast(*c.events.SDL_Event, pushed))) return;
-    // SDL answers false for both. It clears its error for a drop
-    // (SDL_events.c, SDL_PushEvent), sets one when the queue is full, and
-    // sets none when events are not running, so that case is told apart by
-    // asking whether they are.
+    // SDL answers false for both. When events are not running it leaves the
+    // error as it was, so that comes first. Then it has cleared its error for
+    // a drop (SDL_events.c, SDL_PushEvent) and set one for a full queue.
+    try requireRunning();
     if (err.lastError().len != 0) return error.SdlFailed;
-    if (c.init.SDL_WasInit(c.init.SDL_INIT_EVENTS) == 0) {
-        err.setError("events are not running", .{});
-        return error.SdlFailed;
-    }
     return error.Filtered;
 }
 
-/// What `pushEvent` can return.
+/// What `push` can return.
 pub const PushError = Error || error{
     /// The event filter or a watch dropped the event.
     Filtered,
 };
 
 /// Turns events of `event_type` on or off. Turning a type off drops those
-/// queued and stops SDL sending new ones; `pushEvent` still queues it, since
+/// queued and stops SDL sending new ones; `push` still queues it, since
 /// SDL checks the switch in its senders and not in the queue. Turning a
 /// gamepad type on turns its joystick types on too. Turning off a type
 /// takes one small allocation the first time a block of 256 types is
 /// touched. Any thread may call it.
-pub fn setEventEnabled(event_type: EventType, enabled: bool) void {
-    c.events.SDL_SetEventEnabled(event_type.toRaw(), enabled);
+pub fn setEnabled(event_type: EventType, on: bool) void {
+    c.events.SDL_SetEventEnabled(event_type.toRaw(), on);
 }
 
 /// Whether events of `event_type` are on. Any thread may call it.
-pub fn eventEnabled(event_type: EventType) bool {
+pub fn enabled(event_type: EventType) bool {
     return c.events.SDL_EventEnabled(event_type.toRaw());
 }
 
-/// Reserves `count` event types of the app's own, consecutive, and returns
-/// their range; null when `count` is 0 or the types from `EventType.user`
+/// Reserves `n` event types of the app's own, consecutive, and returns
+/// their range; null when `n` is 0 or the types from `EventType.user`
 /// to `EventType.last` are used up. Types are never given back, and a
 /// call that finds too few left still uses them up. Any thread may call
 /// it.
@@ -324,11 +383,11 @@ pub fn eventEnabled(event_type: EventType) bool {
 /// SDL 3.4.22 checks only that the block starts before `EventType.last`,
 /// so it can hand out a block that runs past it, whose types no queue call
 /// reaches (UPSTREAM.md). This wrapper returns null for such a block.
-pub fn registerEvents(count: u16) ?Range {
-    if (count == 0) return null;
-    const base = c.events.SDL_RegisterEvents(count);
+pub fn register(n: u16) ?Range {
+    if (n == 0) return null;
+    const base = c.events.SDL_RegisterEvents(n);
     if (base == 0) return null;
-    const last = std.math.add(u32, base, count - 1) catch return null;
+    const last = std.math.add(u32, base, n - 1) catch return null;
     if (last > c.events.SDL_EVENT_LAST) return null;
     return .{ .first = payload.typeOf(base), .last = payload.typeOf(last) };
 }
@@ -433,10 +492,9 @@ pub fn addWatch(context: anytype) Error!Watch {
 ///
 /// `context` is a pointer to a value, or a value kept for the call, whose
 /// type has `pub fn filter(self, event: *events.Event) bool`. It runs on
-/// the calling thread, before `filterEvents` returns, with SDL's queue
-/// lock held: it must not push, peek or take events. Any thread may call
-/// it.
-pub fn filterEvents(context: anytype) void {
+/// the calling thread, before this returns, with SDL's queue lock held: it
+/// must not push, peek or take events. Any thread may call it.
+pub fn filter(context: anytype) void {
     const Context = @TypeOf(context);
     const by_pointer = switch (@typeInfo(Context)) {
         .pointer => |pointer| pointer.size == .one,

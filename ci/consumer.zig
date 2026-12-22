@@ -43,13 +43,14 @@ pub fn main() !void {
     try renderer.present();
 
     // An event of the app's own, pushed and polled back.
-    const range = events.registerEvents(1) orelse return error.NoEventType;
+    const range = events.register(1) orelse return error.NoEventType;
     var pushed: events.Event = .zero;
     pushed.user.type = @backingInt(range.first);
     pushed.user.code = 42;
-    try events.pushEvent(&pushed);
+    try events.push(&pushed);
     var buffer: [64]events.Event = undefined;
-    const polled = for (events.pollEvents(&buffer)) |*event| switch (event.kind()) {
+    var batch = try events.drain(&buffer);
+    const polled = while (batch.next()) |event| switch (event.kind()) {
         .user => |user| if (user.type == pushed.user.type and user.code == 42) break true,
         else => {},
     } else false;

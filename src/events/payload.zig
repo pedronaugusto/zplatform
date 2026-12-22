@@ -10,12 +10,13 @@
 //! `TextEditingCandidatesEvent`, `TextInputEvent`, `DropEvent`,
 //! `ClipboardEvent`) is SDL's: taking the event off the queue hands its
 //! memory to the calling thread, which frees it at its next event pump
-//! (`events.pumpEvents`, and so `pollEvent`, `pollEvents`, `waitEvent`
-//! and `waitEventTimeout`) or when the thread exits. The accessors' slices
-//! last that long; copy the text to keep it. An event an event watch or
-//! the filter sees has not been taken yet: its text lasts while the call
-//! runs. An event the app pushed carries the app's own pointers, which last
-//! as long as the app keeps them.
+//! (`events.pump`, and so `drain`, `poll`, `wait` and `waitTimeout`, and on
+//! macOS `video.Window.sync` and a window change that waits) or when the
+//! thread exits. The accessors' slices last that long; copy the
+//! text to keep it. An event an event watch or the filter sees has not been
+//! taken yet: its text lasts while the call runs. An event the app pushed
+//! carries the app's own pointers, which last as long as the app keeps
+//! them.
 
 const std = @import("std");
 const aegis = @import("aegis");
@@ -31,12 +32,14 @@ const pen = @import("../pen.zig");
 const joystick = @import("../joystick.zig");
 const gamepad = @import("../gamepad.zig");
 const sensor = @import("../sensor.zig");
-const device = @import("device.zig");
+const audio = @import("../audio.zig");
+const camera = @import("../camera.zig");
 const EventType = @import("types.zig").EventType;
 
 const Ticks = timer.Ticks;
 const WindowId = video.WindowId;
 const DisplayId = video.DisplayId;
+const Strings = ownership.Strings;
 
 /// The fields every event starts with, as SDL's `SDL_CommonEvent`: the
 /// payload of the events that carry nothing more (the app's lifecycle, a
@@ -215,23 +218,6 @@ fn byteOffset(text: []const u8, from: usize, count: usize) usize {
     }
     return at;
 }
-
-/// A list of strings an event carries, read in place.
-pub const Strings = struct {
-    /// SDL's array.
-    items: []const ?[*:0]const u8,
-
-    /// How many strings there are.
-    pub fn len(self: Strings) usize {
-        return self.items.len;
-    }
-
-    /// String `index`, which must be below `len`. An entry SDL left null
-    /// reads as "".
-    pub fn at(self: Strings, index: usize) [:0]const u8 {
-        return ownership.borrowed(self.items[index]) orelse "";
-    }
-};
 
 /// The strings at `array`, `count` of them, as `Strings`.
 fn strings(array: ?[*]const ?[*:0]const u8, count: i32) Strings {
@@ -657,7 +643,7 @@ pub const AudioDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The device.
-    which: device.AudioDeviceId,
+    which: audio.DeviceId,
     /// Whether it records rather than plays.
     recording: bool,
     padding1: u8,
@@ -677,7 +663,7 @@ pub const CameraDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The camera.
-    which: device.CameraId,
+    which: camera.Id,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_CameraDeviceEvent;
@@ -966,7 +952,7 @@ pub const QuitEvent = extern struct {
 /// its fields but the type and the timestamp: the meaning of the rest is
 /// the app's.
 pub const UserEvent = extern struct {
-    /// A type from `events.registerEvents`, as SDL's `Uint32`; `getType`
+    /// A type from `events.register`, as SDL's `Uint32`; `getType`
     /// has it typed.
     type: u32,
     reserved: u32,

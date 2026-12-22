@@ -42,7 +42,7 @@ const Script = struct {
             if (self.ending == .iterate_error) return error.IterateFailed;
             var request: events.Event = .zero;
             request.quit = .{ .type = .quit, .reserved = 0, .timestamp = .fromRaw(0) };
-            events.pushEvent(&request) catch {};
+            events.push(&request) catch {};
         }
         return .@"continue";
     }
@@ -194,7 +194,7 @@ const Urgent = struct {
         for ([_]events.EventType{ .user, .low_memory }) |kind| {
             var sent: events.Event = .zero;
             sent.common = .{ .type = kind.toRaw(), .reserved = 0, .timestamp = .fromRaw(0) };
-            events.pushEvent(&sent) catch {};
+            events.push(&sent) catch {};
         }
     }
 

@@ -9,7 +9,7 @@ const events = zplatform.events;
 const keyboard = zplatform.keyboard;
 
 /// A one-line text field: what was typed, and what the input method is
-/// composing. Event text lasts until the next poll, so the field copies it.
+/// composing. Event text lasts until the next drain, so the field copies it.
 const Field = struct {
     typed: [256]u8 = undefined,
     typed_len: usize = 0,
@@ -66,7 +66,8 @@ pub fn main() !void {
     var field: Field = .{};
     var buffer: [64]events.Event = undefined;
     for (0..60) |_| {
-        for (events.pollEvents(&buffer)) |*event| field.handle(event);
+        var batch = try events.drain(&buffer);
+        while (batch.next()) |event| field.handle(event);
     }
     try keyboard.stopTextInput(window);
 }

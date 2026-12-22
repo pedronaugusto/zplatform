@@ -34,7 +34,6 @@ test "the sensor kinds are SDL's values, and the event's ID is the sensor's" {
     const later: sensor.Type = @fromBackingInt(c.sensor.SDL_SENSOR_COUNT);
     try expect(std.enums.tagName(sensor.Type, later) == null);
     try expectEqual(@as(f32, 9.80665), sensor.standard_gravity);
-    try expect(events.SensorId == SensorId);
     try expect(@FieldType(events.SensorEvent, "which") == SensorId);
 }
 

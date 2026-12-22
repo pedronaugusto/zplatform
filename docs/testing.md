@@ -179,6 +179,8 @@ ended: stopped with the check's message, or exited cleanly.
   until SDL leaves the array, beside a consistent one, which must run
   through. The tray cases call a method on the address of zeros, where no
   tray, menu or entry is alive, and must stop with the handle's message.
+- `events.drain` given a buffer that holds no event must stop, beside a buffer
+  of one, which must give three queued events.
 - A `text` buffer with no room for the terminating 0, or for `text.print`'s
   "...", and a base of 1 or 37 for `text.scanInt` must stop, beside a buffer
   with just that room and base 36, which must run through.

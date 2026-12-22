@@ -50,8 +50,9 @@ const main_thread = @import("main_thread.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
+const span = @import("span.zig");
+const target = @import("target.zig");
 const thread_class = @import("thread/class.zig");
-const timer = @import("timer.zig");
 const usb = @import("usb.zig");
 
 const Error = err.Error;
@@ -360,14 +361,17 @@ pub const Device = struct {
 
     /// Reads an input report into `buffer`, which a device with numbered
     /// reports fills report ID first, and returns the part read. Waits up
-    /// to `timeout`, or with null until a report comes; the part is empty
-    /// when none came in time. A timeout past SDL's `int` milliseconds
-    /// fails with `error.TooLong`.
-    pub fn readTimeout(self: Device, buffer: []u8, timeout: ?timer.Milliseconds) Error![]u8 {
+    /// to `timeout`, or with `.none` until a report comes; the part is empty
+    /// when none came in time. On iOS, tvOS and visionOS SDL does not wait,
+    /// whatever `timeout` is, and the part is empty when no report is there.
+    ///
+    /// `io` is read for a deadline only. The wait is not a cancellation
+    /// point: cancelling the task does not end it. A wait longer than 24.8
+    /// days, the most SDL's `int` of milliseconds holds, returns early, as a
+    /// timeout; on Android one with `.none` does too.
+    pub fn readTimeout(self: Device, io: std.Io, buffer: []u8, timeout: std.Io.Timeout) Error![]u8 {
         self.owner.check();
-        var ms: c_int = -1;
-        if (timeout) |span| ms = aegis.int.cast(c_int, span.raw()) catch return error.TooLong;
-        return buffer[0..try count(c.hidapi.SDL_hid_read_timeout(self.handle, buffer.ptr, buffer.len, ms))];
+        return buffer[0..try count(c.hidapi.SDL_hid_read_timeout(self.handle, buffer.ptr, buffer.len, readMs(io, timeout)))];
     }
 
     /// Reads an input report into `buffer` and returns the part read, as
@@ -461,6 +465,14 @@ pub const Device = struct {
         return buffer[0..try count(c.hidapi.SDL_hid_get_report_descriptor(self.handle, buffer.ptr, buffer.len))];
     }
 };
+
+/// `timeout` as `SDL_hid_read_timeout` takes it. SDL's Android backend waits
+/// only for a number above 0 and takes -1 for no wait
+/// (src/hidapi/android/hid.cpp:1235), so there `.none` is the longest wait.
+fn readMs(io: std.Io, timeout: std.Io.Timeout) c_int {
+    const ms = span.waitMs(io, timeout);
+    return if (target.android and ms < 0) std.math.maxInt(c_int) else ms;
+}
 
 /// The byte count SDL returned, or a failure for its -1.
 fn count(result: c_int) Error!usize {

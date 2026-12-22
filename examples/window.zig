@@ -20,7 +20,8 @@ pub fn main() !void {
     var x: f32 = 0;
     // A real loop runs until `.quit`; this one also stops after 120 frames.
     for (0..120) |_| {
-        for (events.pollEvents(&buffer)) |*event| switch (event.kind()) {
+        var batch = try events.drain(&buffer);
+        while (batch.next()) |event| switch (event.kind()) {
             .quit => return,
             .key_down => |key| if (key.scancode == .escape) return,
             .render_device_lost => return error.RendererLost,

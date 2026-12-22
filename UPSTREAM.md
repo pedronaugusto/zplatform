@@ -491,7 +491,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   block's first type against the last user type, so a request for more
   types than remain returns a base whose block ends past `SDL_EVENT_LAST`
   (`0xFFFF`). The counter also grows on every call, refused or not, and is
-  never reset, even by `SDL_Quit`. `events.registerEvents` returns null for
+  never reset, even by `SDL_Quit`. `events.register` returns null for
   a block that does not fit, and a test pins it.
 - **Asking about an unknown touch device without video crashes.**
   `SDL_GetTouch` (`src/events/SDL_touch.c:129-141`) calls

@@ -170,7 +170,7 @@ pub const WindowsMessageHook = struct {
 /// `context` points to a value whose type has
 /// `pub fn message(self, message: *system.WindowsMessage) bool`.
 /// It must stay valid until the hook is removed; `zplatform.quit` does not remove
-/// it. The hook runs on the main thread, inside `events.pumpEvents` and what
+/// it. The hook runs on the main thread, inside `events.pump` and what
 /// pumps for it. It replaces the hook set before it, which `remove` puts
 /// back and which sees nothing until then; one set through the raw layer is
 /// not known here, and is gone.
@@ -265,7 +265,7 @@ pub const X11EventHook = struct {
 /// `context` points to a value whose type has
 /// `pub fn event(self, event: *system.X11Event) bool`.
 /// It must stay valid until the hook is removed; `zplatform.quit` does not remove
-/// it. The hook runs on the main thread, inside `events.pumpEvents` and also
+/// it. The hook runs on the main thread, inside `events.pump` and also
 /// inside the window, clipboard and OpenGL calls that wait for the X server.
 /// It replaces the hook set before it, which `remove` puts back and which
 /// sees nothing until then; one set through the raw layer is not known here,
@@ -425,7 +425,7 @@ pub fn setLinuxThreadPriorityAndPolicy(id: std.Thread.Id, priority: thread.Prior
 /// (`events.addWatch`) and the filter see it on the calling thread, before
 /// the call returns. Its timestamp is 0, and only its type and timestamp are
 /// set. Nothing is sent while the event is turned off
-/// (`events.setEventEnabled`). Any thread may call it.
+/// (`events.setEnabled`). Any thread may call it.
 pub fn onApplicationWillTerminate() void {
     c.system.SDL_OnApplicationWillTerminate();
 }

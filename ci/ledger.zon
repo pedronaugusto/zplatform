@@ -1921,7 +1921,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.events.flush", .text = "SDL_FlushEvents with the one type at both ends of the range (src/events/SDL_events.c:1253-1256), which is what events.flush calls for Range.only(event_type)" } },
         },
         .{
             .name = "SDL_FlushEvents",
@@ -5813,7 +5813,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.events.has", .text = "SDL_HasEvents with the one type at both ends of the range (src/events/SDL_events.c:1227-1230), which is what events.has calls for Range.only(event_type)" } },
         },
         .{
             .name = "SDL_HasEvents",

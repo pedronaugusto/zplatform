@@ -6,7 +6,7 @@
 //! an `Io`, the mutex is not recursive, and none can be handed to C code
 //! that uses SDL's. Use these where a lock is shared with such code, is
 //! taken again by the thread that holds it, or is used where there is no
-//! `Io`.
+//! `Io`. Only a wait with a timeout takes one here, to read a deadline by.
 //!
 //! Each `create` allocates; no other call does. The objects are SDL's, by
 //! pointer, and may be used from any thread, before `zplatform.init` and after
@@ -18,13 +18,14 @@
 //! same moment can call a function pointer that is not set yet. Create one
 //! of each kind the program uses before starting threads that do.
 
+const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
+const span = @import("span.zig");
 const thread = @import("thread.zig");
 const thread_class = @import("thread/class.zig");
-const timer = @import("timer.zig");
 
 const Error = err.Error;
 
@@ -248,15 +249,20 @@ pub const Semaphore = opaque {
     }
 
     /// `wait` for at most `timeout`: true when it took 1 from the count,
-    /// false when the time ran out first. A timeout past SDL's `int`
-    /// milliseconds (24 days) fails with `error.TooLong`; SDL reads a
-    /// negative one as "for ever", which is `wait`.
+    /// false when the time ran out first. A timeout of zero or less takes
+    /// what is there and does not wait. With `.none` it waits without a
+    /// limit, and false means that the system could not wait.
+    ///
+    /// `io` is read for a deadline only. The wait is not a cancellation
+    /// point: cancelling the task does not end it. A wait longer than 24.8
+    /// days, the most SDL's `int` of milliseconds holds, returns early, as a
+    /// timeout.
     ///
     /// On Linux with musl the time comes from the wall clock, so a clock set
     /// while the wait starts, or as it goes on after a signal handler ran,
     /// changes its length.
-    pub fn waitTimeout(self: *Semaphore, timeout: timer.Milliseconds) Error!bool {
-        return c.mutex.SDL_WaitSemaphoreTimeout(self.toRaw(), try milliseconds(timeout));
+    pub fn waitTimeout(self: *Semaphore, io: std.Io, timeout: std.Io.Timeout) bool {
+        return c.mutex.SDL_WaitSemaphoreTimeout(self.toRaw(), span.waitMs(io, timeout));
     }
 
     /// Adds 1 to the count, waking one waiting thread. Past the most a
@@ -327,20 +333,25 @@ pub const Condition = opaque {
     /// `wait` for at most `timeout`: false when the time ran out, true
     /// otherwise. True does not promise a signal and false does not promise
     /// that none came, so look at the state itself after either. The mutex
-    /// is held again in both cases. A timeout past SDL's `int` milliseconds
-    /// (24 days) fails with `error.TooLong`, with the mutex never released.
+    /// is held again in both cases. With `.none` it waits without a limit.
+    ///
+    /// `io` is read for a deadline only. The wait is not a cancellation
+    /// point: cancelling the task does not end it. A wait longer than 24.8
+    /// days, the most SDL's `int` of milliseconds holds, returns early, as a
+    /// timeout.
     ///
     /// The mutex must be held exactly once, as for `wait`, and here nothing
     /// can check it. A `held` that was unlocked already returns at once,
     /// without the mutex: false on Windows, as if by a timeout, and true
-    /// where the system's pthreads report it, so a loop around the wait
-    /// spins. A mutex held twice returns false at once on Windows.
+    /// where the system's pthreads report it for a wait with a limit, so a
+    /// loop around the wait spins. A mutex held twice returns false at once
+    /// on Windows. With `.none`, false means that the wait could not be made.
     ///
     /// On macOS the time comes from the wall clock, so a clock set as the
     /// wait starts can change its length.
-    pub fn waitTimeout(self: *Condition, held: MutexLock, timeout: timer.Milliseconds) Error!bool {
+    pub fn waitTimeout(self: *Condition, io: std.Io, held: MutexLock, timeout: std.Io.Timeout) bool {
         held.owner.check();
-        return c.mutex.SDL_WaitConditionTimeout(self.toRaw(), held.mutex.toRaw(), try milliseconds(timeout));
+        return c.mutex.SDL_WaitConditionTimeout(self.toRaw(), held.mutex.toRaw(), span.waitMs(io, timeout));
     }
 
     /// Wakes one thread that is waiting, if any is. A signal with nobody
@@ -360,11 +371,6 @@ pub const Condition = opaque {
         c.mutex.SDL_DestroyCondition(self.toRaw());
     }
 };
-
-/// `span` as SDL's `Sint32` of milliseconds.
-fn milliseconds(span: timer.Milliseconds) error{TooLong}!i32 {
-    return aegis.int.cast(i32, span.raw()) catch error.TooLong;
-}
 
 /// Whether something is initialised, for threads that may all be the first
 /// to need it. One thread does the work and the others wait for it:

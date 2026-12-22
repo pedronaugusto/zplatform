@@ -13,6 +13,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
+const io = std.testing.io;
 
 /// A device no SDL call opened; SDL refuses it without reading through it.
 fn invalidDevice() hid.Device {
@@ -125,9 +126,8 @@ test "a device that is not open fails each call" {
     try expectError(error.SdlFailed, device.write(&bytes));
     try expectMessage("Invalid device");
     try expectError(error.SdlFailed, device.read(&bytes));
-    try expectError(error.SdlFailed, device.readTimeout(&bytes, .fromRaw(1)));
-    try expectError(error.SdlFailed, device.readTimeout(&bytes, null));
-    try expectError(error.TooLong, device.readTimeout(&bytes, .fromRaw(std.math.maxInt(u32))));
+    try expectError(error.SdlFailed, device.readTimeout(io, &bytes, .none));
+    try expectError(error.SdlFailed, device.readTimeout(io, &bytes, .{ .duration = .{ .raw = .fromMilliseconds(1), .clock = .awake } }));
     try expectError(error.SdlFailed, device.setNonblocking(true));
     try expectError(error.SdlFailed, device.sendFeatureReport(&bytes));
     try expectError(error.SdlFailed, device.getFeatureReport(&bytes));

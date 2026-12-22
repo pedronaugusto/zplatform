@@ -1,9 +1,11 @@
 const std = @import("std");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
+const clipboard = @import("clipboard.zig");
 const err = @import("error.zig");
 const events = @import("events.zig");
 const init = @import("init.zig");
+const ownership = @import("ownership.zig");
 const timer = @import("timer.zig");
 const video = @import("video.zig");
 const allocation = @import("testing/allocation.zig");
@@ -17,6 +19,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
+const io = std.testing.io;
 
 const stop: init.InitFlags = .{ .events = true };
 
@@ -24,7 +27,7 @@ const stop: init.InitFlags = .{ .events = true };
 fn start() !void {
     try headless.setUp();
     try init.init(stop);
-    events.flushEvents(.all);
+    events.flush(.all);
 }
 
 fn finish() void {
@@ -49,9 +52,14 @@ fn userEvent(offset: u32, code: i32) Event {
     return event;
 }
 
+/// A timeout of `ms` milliseconds.
+fn within(ms: i64) std.Io.Timeout {
+    return .{ .duration = .{ .raw = .fromMilliseconds(ms), .clock = .awake } };
+}
+
 /// Takes the queued events, without pumping.
-fn drain(buffer: []Event) ![]Event {
-    return events.getEvents(buffer, .all);
+fn takeAll(buffer: []Event) ![]Event {
+    return events.take(buffer, .all);
 }
 
 test "an Event is SDL's 128 bytes, and the typed views share its memory" {
@@ -76,9 +84,9 @@ test "kind gives each event type SDL names its own variant, pointing at the payl
     @setEvalBranchQuota(100_000);
     inline for (@typeInfo(EventType).@"enum".field_names) |name| {
         var pushed = eventOf(@field(EventType, name));
-        try events.pushEvent(&pushed);
+        try events.push(&pushed);
         var buffer: [2]Event = undefined;
-        const got = try drain(&buffer);
+        const got = try takeAll(&buffer);
         try expectEqual(@as(usize, 1), got.len);
         const event = &got[0];
         try expectEqual(@field(EventType, name), event.getType());
@@ -104,9 +112,9 @@ test "the app's own types are user, and types SDL does not name are other" {
     for (cases) |case| {
         var pushed: Event = .zero;
         pushed.common.type = case[0];
-        try events.pushEvent(&pushed);
+        try events.push(&pushed);
         var buffer: [1]Event = undefined;
-        const got = try drain(&buffer);
+        const got = try takeAll(&buffer);
         try expectEqual(@as(usize, 1), got.len);
         try expectEqualStrings(case[1], @tagName(got[0].kind()));
         try expectEqual(case[0], got[0].getType().toRaw());
@@ -128,104 +136,206 @@ test "recoverable names the states error.Recoverable lists, and nothing else" {
     try expectEqual(err.Recoverable.window_pixel_size_changed, eventOf(.window_pixel_size_changed).recoverable().?);
 }
 
-test "pollEvent hands back pushed events in order, then null to end the cycle" {
+test "poll hands back pushed events in order, then null to end the cycle" {
     try headless.setUp();
     try start();
     defer finish();
     for (0..3) |i| {
         var pushed = userEvent(0, @intCast(i));
-        try events.pushEvent(&pushed);
+        try events.push(&pushed);
     }
     for (0..3) |i| {
-        const event = events.pollEvent() orelse return error.TestUnexpectedResult;
+        const event = try events.poll() orelse return error.TestUnexpectedResult;
         try expectEqual(@as(i32, @intCast(i)), event.user.code);
     }
-    try expect(events.pollEvent() == null);
+    try expect(try events.poll() == null);
 }
 
-test "pollEvents takes what fits and leaves the rest queued" {
+test "drain takes every event queued at the pump, through a buffer of one" {
     try headless.setUp();
     try start();
     defer finish();
-    for (0..5) |i| {
-        var pushed = userEvent(1, @intCast(i));
-        try events.pushEvent(&pushed);
+    var buffer: [7]Event = undefined;
+    // One event at a time, batches with a rest, the queue's own length, and
+    // a buffer with room to spare.
+    for ([_]usize{ 1, 2, 5, 7 }) |len| {
+        for (0..5) |i| {
+            var pushed = userEvent(1, @intCast(i));
+            try events.push(&pushed);
+        }
+        var batch = try events.drain(buffer[0..len]);
+        for (0..5) |i| {
+            const event = batch.next() orelse return error.TestUnexpectedResult;
+            try expectEqual(@as(i32, @intCast(i)), event.user.code);
+        }
+        try expect(batch.next() == null);
+        try expect(batch.next() == null);
+        try expectEqual(@as(usize, 0), try events.count(.all));
     }
-    var buffer: [3]Event = undefined;
-    const first = events.pollEvents(&buffer);
-    try expectEqual(@as(usize, 3), first.len);
-    try expectEqual(@as(i32, 0), first[0].user.code);
-    try expectEqual(@as(i32, 2), first[2].user.code);
-    const rest = events.pollEvents(&buffer);
-    try expectEqual(@as(usize, 2), rest.len);
-    try expectEqual(@as(i32, 4), rest[1].user.code);
-    try expectEqual(@as(usize, 0), events.pollEvents(&buffer).len);
-    try expectEqual(@as(usize, 0), events.pollEvents(buffer[0..0]).len);
+    var empty = try events.drain(&buffer);
+    try expect(empty.next() == null);
 }
 
-test "pushEvent stamps an event that has no timestamp" {
+test "an event pushed while draining waits for the next drain" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    var buffer: [4]Event = undefined;
+    for (1..buffer.len + 1) |len| {
+        for (0..3) |i| {
+            var pushed = userEvent(1, @intCast(i));
+            try events.push(&pushed);
+        }
+        // Each event handled pushes one more, 10 past it.
+        var seen: i32 = 0;
+        var batch = try events.drain(buffer[0..len]);
+        while (batch.next()) |event| : (seen += 1) {
+            try expectEqual(seen, event.user.code);
+            var answer = userEvent(1, seen + 10);
+            try events.push(&answer);
+        }
+        try expectEqual(@as(i32, 3), seen);
+        try expectEqual(@as(usize, 3), try events.count(.all));
+
+        var later: i32 = 10;
+        batch = try events.drain(buffer[0..len]);
+        while (batch.next()) |event| : (later += 1) try expectEqual(later, event.user.code);
+        try expectEqual(@as(i32, 13), later);
+    }
+}
+
+test "a drain ends when a handler empties the queue, and one left early leaves the rest queued" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    var buffer: [2]Event = undefined;
+    for (0..5) |i| {
+        var pushed = userEvent(1, @intCast(i));
+        try events.push(&pushed);
+    }
+    var left = try events.drain(&buffer);
+    try expect(left.next() != null);
+    try expectEqual(@as(usize, 3), try events.count(.all));
+
+    var emptied = try events.drain(&buffer);
+    try expectEqual(@as(i32, 2), emptied.next().?.user.code);
+    events.flush(.all);
+    // The batch in the buffer is still handed out.
+    try expectEqual(@as(i32, 3), emptied.next().?.user.code);
+    try expect(emptied.next() == null);
+}
+
+test "text stays readable across a refill" {
+    try headless.setUp();
+    try init.init(.{ .video = true });
+    defer init.quitSubSystem(.{ .video = true });
+    events.flush(.all);
+    // Each sends an event whose list of mime types is SDL's own memory,
+    // which the next pump after it is taken frees.
+    for ([_][:0]const u8{ "one", "two", "three" }) |text| try clipboard.setText(text);
+
+    var lists: [3]ownership.Strings = undefined;
+    var seen: usize = 0;
+    var buffer: [1]Event = undefined;
+    var batch = try events.drain(&buffer);
+    while (batch.next()) |event| switch (event.kind()) {
+        .clipboard_update => |update| {
+            if (seen == lists.len) return error.TestUnexpectedResult;
+            lists[seen] = update.getMimeTypes();
+            seen += 1;
+        },
+        else => {},
+    };
+    try expectEqual(lists.len, seen);
+    for (lists) |list| {
+        try expect(list.len() > 0);
+        try expect(std.mem.startsWith(u8, list.at(0), "text/plain"));
+    }
+}
+
+test "push stamps an event that has no timestamp" {
     try headless.setUp();
     try start();
     defer finish();
     var pushed = userEvent(0, 0);
     pushed.common.timestamp = .fromRaw(0);
     const before = timer.getTicks();
-    try events.pushEvent(&pushed);
+    try events.push(&pushed);
     try expect(pushed.common.timestamp.raw() >= before.raw());
-    const event = events.pollEvent() orelse return error.TestUnexpectedResult;
+    const event = try events.poll() orelse return error.TestUnexpectedResult;
     try expectEqual(pushed.common.timestamp, event.common.timestamp);
 }
 
-test "peep, get, count, has and flush see only the range they are given" {
+test "peek, take, count, has and flush see only the range they are given" {
     try headless.setUp();
     try start();
     defer finish();
     var list = [_]Event{ eventOf(.quit), userEvent(2, 1), eventOf(.key_down), userEvent(2, 2) };
-    try expectEqual(@as(usize, 4), try events.addEvents(&list));
-    try expectEqual(@as(usize, 4), try events.countEvents(.all));
-    try expectEqual(@as(usize, 2), try events.countEvents(.user));
-    try expect(events.hasEvent(.quit));
-    try expect(events.hasEvents(.only(.key_down)));
-    try expect(!events.hasEvent(.key_up));
+    try expectEqual(@as(usize, 4), try events.add(&list));
+    try expectEqual(@as(usize, 4), try events.count(.all));
+    try expectEqual(@as(usize, 2), try events.count(.user));
+    try expect(events.has(.only(.quit)));
+    try expect(events.has(.only(.key_down)));
+    try expect(!events.has(.only(.key_up)));
 
     var buffer: [4]Event = undefined;
-    const peeked = try events.peepEvents(&buffer, .user);
+    const peeked = try events.peek(&buffer, .user);
     try expectEqual(@as(usize, 2), peeked.len);
     try expectEqual(@as(i32, 2), peeked[1].user.code);
-    try expectEqual(@as(usize, 4), try events.countEvents(.all));
+    try expectEqual(@as(usize, 4), try events.count(.all));
 
-    const taken = try events.getEvents(buffer[0..1], .user);
+    const taken = try events.take(buffer[0..1], .user);
     try expectEqual(@as(i32, 1), taken[0].user.code);
-    try expectEqual(@as(usize, 3), try events.countEvents(.all));
+    try expectEqual(@as(usize, 3), try events.count(.all));
 
-    events.flushEvent(.quit);
-    try expect(!events.hasEvent(.quit));
-    events.flushEvents(.user);
-    try expect(!events.hasEvents(.user));
-    try expectEqual(@as(usize, 1), try events.countEvents(.all));
-    events.flushEvents(.all);
-    try expectEqual(@as(usize, 0), try events.countEvents(.all));
+    events.flush(.only(.quit));
+    try expect(!events.has(.only(.quit)));
+    events.flush(.user);
+    try expect(!events.has(.user));
+    try expectEqual(@as(usize, 1), try events.count(.all));
+    events.flush(.all);
+    try expectEqual(@as(usize, 0), try events.count(.all));
 }
 
 test "the queue calls fail once events have stopped" {
     try headless.setUp();
     try start();
-    finish();
     var buffer: [1]Event = undefined;
-    try expectError(error.SdlFailed, events.getEvents(&buffer, .all));
+    for (0..2) |i| {
+        var queued = userEvent(0, @intCast(i));
+        try events.push(&queued);
+    }
+    var batch = try events.drain(&buffer);
+    try expect(batch.next() != null);
+    finish();
+    // A refill finds no queue: the drain is over.
+    try expect(batch.next() == null);
+    try expectError(error.SdlFailed, events.take(&buffer, .all));
     try expect(std.mem.find(u8, err.lastError(), "shut down") != null);
-    try expectError(error.SdlFailed, events.peepEvents(&buffer, .all));
-    try expectError(error.SdlFailed, events.countEvents(.all));
-    try expectError(error.SdlFailed, events.addEvents(&buffer));
+    try expectError(error.SdlFailed, events.peek(&buffer, .all));
+    try expectError(error.SdlFailed, events.count(.all));
+    try expectError(error.SdlFailed, events.add(&buffer));
     var pushed = userEvent(0, 0);
     // SDL sets no error for a push while events are not running: the
-    // wrapper must still not call it a filter drop.
-    err.clearError();
-    try expectError(error.SdlFailed, events.pushEvent(&pushed));
+    // wrapper must neither call it a filter drop nor leave an older message.
+    err.setError("left by an earlier call", .{});
+    try expectError(error.SdlFailed, events.push(&pushed));
     try expect(std.mem.find(u8, err.lastError(), "not running") != null);
-    try expectEqual(@as(usize, 0), events.pollEvents(&buffer).len);
-    try expectError(error.SdlFailed, events.waitEvent());
-    try expect(try events.waitEventTimeout(.fromRaw(1)) == null);
+    // Each way to take events says so.
+    err.clearError();
+    try expectError(error.SdlFailed, events.drain(&buffer));
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    err.clearError();
+    try expectError(error.SdlFailed, events.poll());
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    err.clearError();
+    try expectError(error.SdlFailed, events.wait());
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    for ([_]std.Io.Timeout{ .none, within(0), within(1) }) |timeout| {
+        err.clearError();
+        try expectError(error.SdlFailed, events.waitTimeout(io, timeout));
+        try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    }
 }
 
 test "the waits return a queued event, and a short wait on an empty queue times out" {
@@ -233,13 +343,18 @@ test "the waits return a queued event, and a short wait on an empty queue times 
     try start();
     defer finish();
     var pushed = userEvent(3, 9);
-    try events.pushEvent(&pushed);
-    try expectEqual(@as(i32, 9), (try events.waitEvent()).user.code);
-    try events.pushEvent(&pushed);
-    const got = (try events.waitEventTimeout(.fromRaw(1000))) orelse return error.TestUnexpectedResult;
-    try expectEqual(@as(i32, 9), got.user.code);
-    try expect(try events.waitEventTimeout(.fromRaw(1)) == null);
-    try expectError(error.TooLong, events.waitEventTimeout(.fromRaw(std.math.maxInt(u32))));
+    try events.push(&pushed);
+    try expectEqual(@as(i32, 9), (try events.wait()).user.code);
+    try events.push(&pushed);
+    // Queued already, so each returns at once, however long it may wait.
+    for ([_]std.Io.Timeout{ within(1000), .none, .{ .duration = .{ .raw = .max, .clock = .awake } } }) |timeout| {
+        const got = (try events.waitTimeout(io, timeout)) orelse return error.TestUnexpectedResult;
+        try expectEqual(@as(i32, 9), got.user.code);
+        try events.push(&pushed);
+    }
+    events.flush(.all);
+    try expect(try events.waitTimeout(io, within(1)) == null);
+    try expect(try events.waitTimeout(io, within(-1)) == null);
 }
 
 test "an event type turned off is dropped from the queue, and SDL still queues a pushed one" {
@@ -248,37 +363,37 @@ test "an event type turned off is dropped from the queue, and SDL still queues a
     defer finish();
     const own: EventType = @fromBackingInt(c.events.SDL_EVENT_USER + 4);
     var pushed = eventOf(own);
-    try events.pushEvent(&pushed);
-    try expect(events.eventEnabled(own));
-    events.setEventEnabled(own, false);
-    defer events.setEventEnabled(own, true);
-    try expect(!events.eventEnabled(own));
-    try expect(!events.hasEvent(own));
-    try events.pushEvent(&pushed);
-    try expect(events.hasEvent(own));
-    events.setEventEnabled(own, true);
-    try expect(events.eventEnabled(own));
+    try events.push(&pushed);
+    try expect(events.enabled(own));
+    events.setEnabled(own, false);
+    defer events.setEnabled(own, true);
+    try expect(!events.enabled(own));
+    try expect(!events.has(.only(own)));
+    try events.push(&pushed);
+    try expect(events.has(.only(own)));
+    events.setEnabled(own, true);
+    try expect(events.enabled(own));
 }
 
-test "registerEvents hands out consecutive blocks, refuses 0, and never a block past the last type" {
+test "register hands out consecutive blocks, refuses 0, and never a block past the last type" {
     // SDL never gives types back, so this is the only test that registers:
     // once the space is used up it stays used up for the process.
     try headless.setUp();
-    try expectEqual(@as(?events.Range, null), events.registerEvents(0));
-    if (events.registerEvents(3)) |first| {
+    try expectEqual(@as(?events.Range, null), events.register(0));
+    if (events.register(3)) |first| {
         try expect(first.first.isUser());
         try expectEqual(@backingInt(first.first) + 2, @backingInt(first.last));
         try expectEqual(first.last, first.at(2));
         try expect(first.contains(first.at(1)));
         try expect(!first.contains(.quit));
-        const second = events.registerEvents(1) orelse return error.TestUnexpectedResult;
+        const second = events.register(1) orelse return error.TestUnexpectedResult;
         try expectEqual(@backingInt(first.last) + 1, @backingInt(second.first));
         try expectEqual(second.first, second.last);
     }
     // A block of 65535 starts in the space and runs past its end: SDL hands
     // out its first type, and the wrapper refuses it.
-    try expectEqual(@as(?events.Range, null), events.registerEvents(std.math.maxInt(u16)));
-    try expectEqual(@as(?events.Range, null), events.registerEvents(1));
+    try expectEqual(@as(?events.Range, null), events.register(std.math.maxInt(u16)));
+    try expectEqual(@as(?events.Range, null), events.register(1));
 }
 
 const Dropper = struct {
@@ -297,31 +412,31 @@ test "a filter drops what it refuses, queued or pushed, and remove puts back the
     defer finish();
     const baseline = callback.live();
     var early = eventOf(.key_up);
-    try events.pushEvent(&early);
+    try events.push(&early);
 
     var outer: Dropper = .{ .dropped = .key_up };
     const outer_filter = events.setFilter(&outer);
-    try expect(!events.hasEvent(.key_up));
+    try expect(!events.has(.only(.key_up)));
     try expectEqual(@as(usize, 1), outer.seen);
 
     var refused = eventOf(.key_up);
     err.setError("zplatform test: not cleared", .{});
-    try expectError(error.Filtered, events.pushEvent(&refused));
+    try expectError(error.Filtered, events.push(&refused));
     try expectEqualStrings("", err.lastError());
 
     var inner: Dropper = .{ .dropped = .key_down };
     const inner_filter = events.setFilter(&inner);
     var allowed = eventOf(.key_up);
-    try events.pushEvent(&allowed);
+    try events.push(&allowed);
     var blocked = eventOf(.key_down);
-    try expectError(error.Filtered, events.pushEvent(&blocked));
+    try expectError(error.Filtered, events.push(&blocked));
     if (baseline) |count| try expectEqual(count + 2, callback.live().?);
 
     inner_filter.remove();
-    try expect(!events.hasEvent(.key_up));
+    try expect(!events.has(.only(.key_up)));
     outer_filter.remove();
-    try events.pushEvent(&refused);
-    try expect(events.hasEvent(.key_up));
+    try events.push(&refused);
+    try expect(events.has(.only(.key_up)));
     try expectEqual(baseline, callback.live());
 }
 
@@ -345,13 +460,13 @@ test "a watch sees each event pushed after the filter passed it, until it is rem
     var dropper: Dropper = .{ .dropped = .key_up };
     const filter = events.setFilter(&dropper);
     var first = eventOf(.quit);
-    try events.pushEvent(&first);
+    try events.push(&first);
     var dropped = eventOf(.key_up);
-    try expectError(error.Filtered, events.pushEvent(&dropped));
+    try expectError(error.Filtered, events.push(&dropped));
     filter.remove();
     watch.remove();
     var after = eventOf(.quit);
-    try events.pushEvent(&after);
+    try events.push(&after);
     try expectEqual(@as(usize, 1), counter.count);
     try expectEqual(EventType.quit, counter.types[0]);
     try expectEqual(baseline, callback.live());
@@ -372,20 +487,20 @@ const Seen = struct {
     }
 };
 
-test "filterEvents runs over the queue once, by value or by pointer, and drops what it refuses" {
+test "filter runs over the queue once, by value or by pointer, and drops what it refuses" {
     try headless.setUp();
     try start();
     defer finish();
     for (0..4) |i| {
         var pushed = userEvent(5, @intCast(i));
-        try events.pushEvent(&pushed);
+        try events.push(&pushed);
     }
-    events.filterEvents(OddCodes{});
+    events.filter(OddCodes{});
     var seen: Seen = .{};
-    events.filterEvents(&seen);
+    events.filter(&seen);
     try expectEqual(@as(usize, 2), seen.count);
     var buffer: [4]Event = undefined;
-    const kept = try drain(&buffer);
+    const kept = try takeAll(&buffer);
     try expectEqual(@as(usize, 2), kept.len);
     try expectEqual(@as(i32, 0), kept[0].user.code);
     try expectEqual(@as(i32, 2), kept[1].user.code);
@@ -554,8 +669,8 @@ test "a range covers its ends, and only a type names one" {
 }
 
 const EmptyPoll = struct {
-    pub fn run(_: EmptyPoll) void {
-        while (events.pollEvent()) |_| {}
+    pub fn run(_: EmptyPoll) !void {
+        while (try events.poll()) |_| {}
     }
 };
 
@@ -563,23 +678,36 @@ const PushedPoll = struct {
     pub fn run(_: PushedPoll) !void {
         for (0..16) |i| {
             var pushed = userEvent(7, @intCast(i));
-            try events.pushEvent(&pushed);
+            try events.push(&pushed);
         }
         var n: usize = 0;
-        while (events.pollEvent()) |_| n += 1;
+        while (try events.poll()) |_| n += 1;
         if (n != 16) return error.TestUnexpectedResult;
     }
 };
 
-const PushedPollMany = struct {
-    pub fn run(_: PushedPollMany) !void {
+const EmptyDrain = struct {
+    pub fn run(_: EmptyDrain) !void {
+        var buffer: [32]Event = undefined;
+        var batch = try events.drain(&buffer);
+        while (batch.next()) |_| {}
+    }
+};
+
+/// Pushes 16 events and drains them, through a buffer of `len`.
+const PushedDrain = struct {
+    len: usize,
+
+    pub fn run(self: PushedDrain) !void {
         for (0..16) |i| {
             var pushed = userEvent(7, @intCast(i));
-            try events.pushEvent(&pushed);
+            try events.push(&pushed);
         }
         var buffer: [32]Event = undefined;
-        if (events.pollEvents(&buffer).len != 16) return error.TestUnexpectedResult;
-        if (events.pollEvents(&buffer).len != 0) return error.TestUnexpectedResult;
+        var batch = try events.drain(buffer[0..self.len]);
+        var n: usize = 0;
+        while (batch.next()) |_| n += 1;
+        if (n != 16) return error.TestUnexpectedResult;
     }
 };
 
@@ -589,5 +717,8 @@ test "polling allocates nothing, on an empty queue and on one holding pushed eve
     defer finish();
     try allocation.expectNone(EmptyPoll{});
     try allocation.expectNone(PushedPoll{});
-    try allocation.expectNone(PushedPollMany{});
+    try allocation.expectNone(EmptyDrain{});
+    try allocation.expectNone(PushedDrain{ .len = 32 });
+    // Three refills.
+    try allocation.expectNone(PushedDrain{ .len = 5 });
 }

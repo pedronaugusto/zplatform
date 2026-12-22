@@ -4,7 +4,7 @@
 //!
 //! An app runs in one of two shapes, equally supported:
 //!
-//! - its own loop: `zplatform.init`, then `events.pollEvents` and drawing, each
+//! - its own loop: `zplatform.init`, then `events.drain` and drawing, each
 //!   frame, in a loop it owns;
 //! - SDL's main callbacks: `run(App, args)`, where SDL drives the loop and
 //!   calls the app's `init`, `iterate`, `event` and `quit`. On Windows and

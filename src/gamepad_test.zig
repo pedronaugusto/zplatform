@@ -32,7 +32,7 @@ const stop: init.InitFlags = .{ .gamepad = true };
 fn start() !void {
     try headless.setUp();
     try init.init(stop);
-    events.flushEvents(.all);
+    events.flush(.all);
 }
 
 fn finish() void {
@@ -68,7 +68,7 @@ const pad: joystick.VirtualDesc = .{
 
 /// Takes the queued events.
 fn drain(buffer: []Event) ![]Event {
-    return events.getEvents(buffer, .all);
+    return events.take(buffer, .all);
 }
 
 /// The first queued event of `event_type` in `list`, or null.
@@ -643,7 +643,7 @@ test "gamepad events turn off and on" {
     try expect(gamepad.eventsEnabled());
     gamepad.setEventsEnabled(false);
     try expect(!gamepad.eventsEnabled());
-    try expect(!events.eventEnabled(.gamepad_axis_motion));
+    try expect(!events.enabled(.gamepad_axis_motion));
     gamepad.setEventsEnabled(true);
     try expect(gamepad.eventsEnabled());
 }

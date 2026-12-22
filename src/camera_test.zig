@@ -31,7 +31,6 @@ test "the camera mirrors are SDL's values, and the event's ID is the camera's" {
     try expectEqual(c.camera.SDL_CAMERA_POSITION_BACK_FACING, @backingInt(camera.Position.back_facing));
     try expectEqual(c.camera.SDL_CAMERA_PERMISSION_STATE_DENIED, @backingInt(camera.PermissionState.denied));
     try expectEqual(c.camera.SDL_CAMERA_PERMISSION_STATE_APPROVED, @backingInt(camera.PermissionState.approved));
-    try expect(events.CameraId == CameraId);
     try expect(@FieldType(events.CameraDeviceEvent, "which") == CameraId);
     const spec: camera.Spec = .{
         .format = .rgba32,

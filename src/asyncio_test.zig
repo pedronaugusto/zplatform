@@ -13,6 +13,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualSlices = std.testing.expectEqualSlices;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
+const io = std.testing.io;
 
 const Queue = asyncio.Queue;
 const Outcome = asyncio.Outcome;
@@ -20,12 +21,17 @@ const Outcome = asyncio.Outcome;
 /// How long a test waits for an outcome before it fails: far past any disk.
 const patience_ms = 20_000;
 
+/// A timeout of `ms` milliseconds.
+fn within(ms: i64) std.Io.Timeout {
+    return .{ .duration = .{ .raw = .fromMilliseconds(ms), .clock = .awake } };
+}
+
 /// The next outcome of `queue`. A null from `waitResult` is no outcome, so
 /// it waits again, until the test's patience ends.
 fn next(queue: *Queue) !Outcome {
     const start = c.timer.SDL_GetTicks();
     while (c.timer.SDL_GetTicks() - start < patience_ms) {
-        if (try queue.waitResult(.fromRaw(100))) |outcome| return outcome;
+        if (queue.waitResult(io, within(100))) |outcome| return outcome;
     }
     return error.NoOutcome;
 }
@@ -228,7 +234,7 @@ test "a loaded file is the caller's, ended by a 0" {
     // SDL's own close of the file ends the next wait with null, long before
     // its timeout: null is not "nothing left".
     const start = c.timer.SDL_GetTicks();
-    try expectEqual(@as(?Outcome, null), try queue.waitResult(.fromRaw(patience_ms)));
+    try expectEqual(@as(?Outcome, null), queue.waitResult(io, within(patience_ms)));
     try expect(c.timer.SDL_GetTicks() - start < patience_ms);
 }
 
@@ -306,10 +312,7 @@ const Waiter = struct {
     result: std.atomic.Value(u8) = .init(0),
 
     fn run(self: *Waiter) void {
-        const outcome = self.queue.waitResult(.fromRaw(patience_ms)) catch {
-            self.woken.store(true, .release);
-            return;
-        };
+        const outcome = self.queue.waitResult(io, within(patience_ms));
         self.result.store(if (outcome == null) 1 else 2, .monotonic);
         self.woken.store(true, .release);
     }
@@ -332,16 +335,15 @@ test "a signal wakes a waiting thread with no outcome" {
     try expect(c.timer.SDL_GetTicks() - start < patience_ms);
 }
 
-test "a wait ends at its timeout, and refuses one SDL cannot hold" {
+test "a wait ends at its timeout" {
     try headless.setUp();
     const queue = try Queue.create();
     defer queue.destroy();
-    try expectEqual(@as(?Outcome, null), try queue.waitResult(.fromRaw(0)));
+    try expectEqual(@as(?Outcome, null), queue.waitResult(io, within(0)));
     const start = c.timer.SDL_GetTicks();
-    try expectEqual(@as(?Outcome, null), try queue.waitResult(.fromRaw(100)));
+    try expectEqual(@as(?Outcome, null), queue.waitResult(io, within(100)));
     // Half of it, since a system's timer may fire a little early.
     try expect(c.timer.SDL_GetTicks() - start >= 50);
-    try expectError(error.TooLong, queue.waitResult(.fromRaw(std.math.maxInt(u32))));
 }
 
 const Poll = struct {

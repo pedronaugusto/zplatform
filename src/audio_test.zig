@@ -95,7 +95,6 @@ test "a spec's frame size is SDL's, and the device IDs are the event's" {
     try headless.setUp();
     try expectEqual(@as(usize, 8), stereo.frameSize());
     try expectEqual(@as(usize, 2), mono16.frameSize());
-    try expect(events.AudioDeviceId == AudioDeviceId);
     try expect(@FieldType(events.AudioDeviceEvent, "which") == AudioDeviceId);
     try expectEqual(c.audio.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, @backingInt(AudioDeviceId.default_playback));
     try expectEqual(c.audio.SDL_AUDIO_DEVICE_DEFAULT_RECORDING, @backingInt(AudioDeviceId.default_recording));

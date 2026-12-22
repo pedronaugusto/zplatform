@@ -14,9 +14,9 @@ pub fn main() !void {
     defer zplatform.quit();
 
     var buffer: [64]events.Event = undefined;
-    _ = events.pollEvents(&buffer); // the first poll sets SDL's queue up
+    _ = try events.drain(&buffer); // the first drain sets SDL's queue up
     const before = zplatform.memory.counts();
-    for (0..100) |_| _ = events.pollEvents(&buffer);
+    for (0..100) |_| _ = try events.drain(&buffer);
     if (zplatform.memory.counts().allocations != before.allocations) return error.FrameAllocated;
 }
 // --- README:memory ---

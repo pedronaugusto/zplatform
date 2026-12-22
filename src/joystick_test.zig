@@ -27,7 +27,7 @@ const stop: init.InitFlags = .{ .joystick = true };
 fn start() !void {
     try headless.setUp();
     try init.init(stop);
-    events.flushEvents(.all);
+    events.flush(.all);
 }
 
 fn finish() void {
@@ -58,7 +58,7 @@ const stick: joystick.VirtualDesc = .{
 
 /// Takes the queued events, after an update has queued them.
 fn drain(buffer: []Event) ![]Event {
-    return events.getEvents(buffer, .all);
+    return events.take(buffer, .all);
 }
 
 /// The first queued event of `event_type` in `list`, or null.
@@ -455,7 +455,7 @@ test "joystick events turn off and on" {
     try expect(joystick.eventsEnabled());
     joystick.setEventsEnabled(false);
     try expect(!joystick.eventsEnabled());
-    try expect(!events.eventEnabled(.joystick_axis_motion));
+    try expect(!events.enabled(.joystick_axis_motion));
     joystick.setEventsEnabled(true);
     try expect(joystick.eventsEnabled());
 }
