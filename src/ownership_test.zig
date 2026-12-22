@@ -163,3 +163,50 @@ test "an array of pointers reaches SDL at its own address" {
     try expectEqual(@intFromPtr(&items), @intFromPtr(ownership.itemsPointer(*u8, &items)));
     try expectEqual(@intFromPtr(&items), @intFromPtr(ownership.constItemsPointer(*u8, &items)));
 }
+
+test "a list of strings SDL keeps reads as slices, and a null entry as an empty one" {
+    try headless.setUp();
+    const strings: ownership.Strings = .{ .items = &.{ "one", null, "three" } };
+    try expectEqual(@as(usize, 3), strings.len());
+    try expectEqualStrings("one", strings.at(0));
+    try expectEqualStrings("", strings.at(1));
+    try expectEqualStrings("three", strings.at(2));
+}
+
+test "an owned list of strings goes back to SDL's allocator in one free" {
+    try headless.requireSeam();
+    // As SDL makes one: the pointers, a NULL and the text in one block.
+    const size = 3 * @sizeOf(?[*:0]u8);
+    const text = "alpha\x00beta\x00";
+    const block = c.stdinc.SDL_malloc(size + text.len) orelse return error.SdlFailed;
+    const bytes: [*]u8 = @ptrCast(block); // safe: the block holds size + text.len bytes
+    @memcpy(bytes[size..][0..text.len], text);
+    // safe: SDL_malloc's blocks are aligned for any type, and the pointers fill the first size bytes.
+    const array: [*]?[*:0]u8 = @ptrCast(@alignCast(block));
+    array[0] = bytes[size .. size + 5 :0];
+    array[1] = bytes[size + 6 .. size + 10 :0];
+    array[2] = null;
+    const before = headless.counts();
+
+    const counted: ownership.OwnedStrings = .adopt(array[0..2 :null], 2);
+    const scanned: ownership.OwnedStrings = .adopt(array[0..2 :null], null);
+    for ([_]ownership.OwnedStrings{ counted, scanned }) |strings| {
+        try expectEqual(@as(usize, 2), strings.len());
+        try expectEqualStrings("alpha", strings.at(0));
+        try expectEqualStrings("beta", strings.at(1));
+    }
+    counted.deinit();
+
+    try expectEqual(before.frees + 1, headless.counts().frees);
+    try expectEqual(before.live - 1, headless.counts().live);
+}
+
+test "an index past int is the largest int, and a count comes back as it is" {
+    try headless.setUp();
+    const most = std.math.maxInt(c_int);
+    try expectEqual(@as(c_int, 7), ownership.toIndex(7));
+    try expectEqual(@as(c_int, most), ownership.toIndex(most));
+    try expectEqual(@as(c_int, most), ownership.toIndex(most + 1));
+    try expectEqual(@as(c_int, most), ownership.toIndex(std.math.maxInt(usize)));
+    try expectEqual(@as(usize, 3), ownership.fromCount(3));
+}

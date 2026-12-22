@@ -1,5 +1,6 @@
 //! Memory SDL hands back. `Owned` holds what SDL documents as the caller's
-//! to free. `idSlice` and `pointerSlice` view SDL's terminated arrays as
+//! to free, `OwnedStrings` a list of strings that is, and `Strings` one that
+//! SDL keeps. `idSlice` and `pointerSlice` view SDL's terminated arrays as
 //! slices, whether the caller owns the array or SDL keeps it, and `bytes`
 //! a buffer SDL sized. `handOver` goes the other way: memory SDL frees.
 //!
@@ -47,6 +48,59 @@ pub fn Owned(comptime Slice: type) type {
 
 /// A UTF-8 string SDL allocated and documents as the caller's to free.
 pub const OwnedString = Owned([:0]const u8);
+
+/// A list of strings that SDL keeps, read in place: an event's candidates,
+/// the paths a dialog hands its callback. What hands one out says how long
+/// it lasts.
+pub const Strings = struct {
+    /// SDL's array.
+    items: []const ?[*:0]const u8,
+
+    /// How many strings there are.
+    pub fn len(self: Strings) usize {
+        return self.items.len;
+    }
+
+    /// String `index`, which must be below `len`. An entry SDL left null
+    /// reads as "".
+    pub fn at(self: Strings, index: usize) [:0]const u8 {
+        return borrowed(self.items[index]) orelse "";
+    }
+};
+
+/// A list of strings that SDL allocated, list and strings in one block, and
+/// documents as the caller's to free. Free it with `deinit`; the strings end
+/// with it.
+pub const OwnedStrings = struct {
+    /// The strings. SDL's allocator owns them until `deinit`.
+    list: Strings,
+
+    /// Takes ownership of `array`, SDL's NULL-terminated list of `count`
+    /// strings, or of as many as come before the NULL where SDL reported no
+    /// count. `array` must be the pointer SDL returned.
+    pub fn adopt(array: [*:null]?[*:0]u8, count: ?c_int) OwnedStrings {
+        const strings = terminated(array, count);
+        // safe: a pointer to bytes that may be written has the layout of one to bytes that may not.
+        return .{ .list = .{ .items = @ptrCast(strings) } };
+    }
+
+    /// How many strings there are.
+    pub fn len(self: OwnedStrings) usize {
+        return self.list.len();
+    }
+
+    /// String `index`, which must be below `len`.
+    pub fn at(self: OwnedStrings, index: usize) [:0]const u8 {
+        return self.list.at(index);
+    }
+
+    /// Frees the list and its strings with `SDL_free`. Any thread may call
+    /// it.
+    pub fn deinit(self: OwnedStrings) void {
+        // safe: SDL_free takes the pointer SDL returned, as void *; constness is the reader's view only.
+        c.stdinc.SDL_free(@ptrCast(@constCast(self.list.items.ptr)));
+    }
+};
 
 /// The IDs of a 0-terminated ID array that SDL returned, as `Id`. `Id` is
 /// SDL's integer type for the ID, or an `enum` backed by it. `count` is the
@@ -277,4 +331,16 @@ pub fn borrowed(string: ?[*:0]const u8) ?[:0]const u8 {
 /// A string for SDL, or SDL's NULL for null. SDL copies what it keeps.
 pub fn cString(string: ?[:0]const u8) ?[*:0]const u8 {
     return if (string) |s| s.ptr else null;
+}
+
+/// `index` as SDL takes one, an `int`. One past the largest `int` is the
+/// largest, which SDL refuses as it refuses any index past the end.
+pub fn toIndex(index: usize) c_int {
+    return aegis.int.cast(c_int, index) catch std.math.maxInt(c_int);
+}
+
+/// A count SDL returned as an `int`, from a function that has no failure to
+/// report by a negative one.
+pub fn fromCount(count: c_int) usize {
+    return aegis.int.cast(usize, count) catch aegis.assert.never("SDL returned a negative count");
 }

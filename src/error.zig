@@ -37,6 +37,16 @@ pub const Error = error{
     NotSupported,
 };
 
+/// A length, count or span that does not fit the integer type SDL takes. SDL
+/// was not called. A function that can return it has it in its signature:
+/// `(Error || TooLong)!T`.
+pub const TooLong = error{TooLong};
+
+/// What the wrapper knew before calling that this target cannot do. SDL was
+/// not called. A function that can return it has it in its signature:
+/// `(Error || NotSupported)!T`.
+pub const NotSupported = error{NotSupported};
+
 /// A call on a device handle (a gamepad, a joystick) whose device was
 /// unplugged. A wrapper returns it in place of `error.SdlFailed` when SDL's
 /// `SDL_*Connected` check on the same handle says the device is gone. That
