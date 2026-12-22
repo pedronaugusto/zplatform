@@ -5,7 +5,7 @@
 //! `SDL_HINT_*` constants of `c.hints`, which the ABI check compares with
 //! SDL's header byte for byte:
 //!
-//!     try zplatform.hints.set(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen");
+//!     try zplatform.hints.set(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", .{});
 //!
 //! There is no typed accessor per hint. SDL parses each value where it is
 //! used, by rules that differ per hint (a boolean, a number, a list, one of
@@ -31,7 +31,7 @@ const Error = err.Error;
 pub const Priority = enum(c.hints.SDL_HintPriority) {
     /// The lowest: what an app sets as its own default.
     default = c.hints.SDL_HINT_DEFAULT,
-    /// The priority `set` uses.
+    /// The priority `set` uses unless it is told another.
     normal = c.hints.SDL_HINT_NORMAL,
     /// The highest, which also replaces an environment variable's value.
     override = c.hints.SDL_HINT_OVERRIDE,
@@ -42,20 +42,21 @@ pub const Priority = enum(c.hints.SDL_HintPriority) {
     pub const raw_prefix = "SDL_HINT_";
 };
 
-/// Sets hint `name` to `value` at normal priority. Null unsets the value.
-/// SDL copies both strings.
+/// How `set` sets a value.
+pub const SetOptions = struct {
+    /// How strongly: a value already set at a higher priority stays, and the
+    /// call fails.
+    priority: Priority = .normal,
+};
+
+/// Sets hint `name` to `value`. Null unsets the value. SDL copies both
+/// strings.
 ///
 /// Fails when a value of higher priority is set, or an environment variable
-/// of that name is, and when `name` is empty.
-pub fn set(name: [:0]const u8, value: ?[:0]const u8) Error!void {
-    return err.ok(c.hints.SDL_SetHint(name, ownership.cString(value)));
-}
-
-/// Sets hint `name` to `value` at `priority`. Null unsets the value. SDL
-/// copies both strings. Fails as `set` does, against a value of higher
-/// priority than `priority`.
-pub fn setWithPriority(name: [:0]const u8, value: ?[:0]const u8, priority: Priority) Error!void {
-    return err.ok(c.hints.SDL_SetHintWithPriority(name, ownership.cString(value), @backingInt(priority)));
+/// of that name is (unless the priority is `.override`), and when `name` is
+/// empty.
+pub fn set(name: [:0]const u8, value: ?[:0]const u8, options: SetOptions) Error!void {
+    return err.ok(c.hints.SDL_SetHintWithPriority(name, ownership.cString(value), @backingInt(options.priority)));
 }
 
 /// Resets hint `name` to its environment variable's value, or to unset.

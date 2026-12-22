@@ -15,9 +15,9 @@ const none: ?[:0]const u8 = null;
 test "a hint reads back as set, and null unsets it" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_SET";
-    try hints.set(name, "one");
+    try hints.set(name, "one", .{});
     try expectEqualStrings("one", hints.get(name).?);
-    try hints.set(name, null);
+    try hints.set(name, null, .{});
     try expectEqual(none, hints.get(name));
     try expectEqual(none, hints.get("ZPLATFORM_TEST_HINTS_NEVER_SET"));
 }
@@ -25,30 +25,30 @@ test "a hint reads back as set, and null unsets it" {
 test "a value of higher priority refuses a lower one, and keeps its value" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_PRIORITY";
-    try hints.setWithPriority(name, "kept", .override);
-    try expectError(error.SdlFailed, hints.set(name, "refused"));
-    try expectError(error.SdlFailed, hints.setWithPriority(name, "refused", .default));
+    try hints.set(name, "kept", .{ .priority = .override });
+    try expectError(error.SdlFailed, hints.set(name, "refused", .{}));
+    try expectError(error.SdlFailed, hints.set(name, "refused", .{ .priority = .default }));
     try expectEqualStrings("kept", hints.get(name).?);
-    try hints.setWithPriority(name, "replaced", .override);
+    try hints.set(name, "replaced", .{ .priority = .override });
     try expectEqualStrings("replaced", hints.get(name).?);
     try hints.reset(name);
-    try hints.setWithPriority(name, "low", .default);
-    try hints.set(name, "normal");
+    try hints.set(name, "low", .{ .priority = .default });
+    try hints.set(name, "normal", .{});
     try expectEqualStrings("normal", hints.get(name).?);
 }
 
 test "a hint reads as a boolean by SDL's rule, with the default when unset" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_BOOLEAN";
-    try hints.set(name, null);
+    try hints.set(name, null, .{});
     try expect(hints.getBoolean(name, true));
     try expect(!hints.getBoolean(name, false));
     for ([_][:0]const u8{ "0", "false", "FALSE" }) |value| {
-        try hints.set(name, value);
+        try hints.set(name, value, .{});
         try expect(!hints.getBoolean(name, true));
     }
     for ([_][:0]const u8{ "1", "true", "yes" }) |value| {
-        try hints.set(name, value);
+        try hints.set(name, value, .{});
         try expect(hints.getBoolean(name, false));
     }
 }
@@ -56,25 +56,25 @@ test "a hint reads as a boolean by SDL's rule, with the default when unset" {
 test "reset returns a hint to unset, and fails for a hint SDL never held" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_RESET";
-    try hints.setWithPriority(name, "set", .override);
+    try hints.set(name, "set", .{ .priority = .override });
     try hints.reset(name);
     try expectEqual(none, hints.get(name));
-    try hints.set(name, "normal again");
+    try hints.set(name, "normal again", .{});
     try expectError(error.SdlFailed, hints.reset("ZPLATFORM_TEST_HINTS_NEVER_HELD"));
 }
 
 test "an empty name is refused with SDL's message" {
     try headless.setUp();
-    try expectError(error.SdlFailed, hints.set("", "x"));
+    try expectError(error.SdlFailed, hints.set("", "x", .{}));
     try expect(std.mem.find(u8, err.lastError(), "name") != null);
-    try expectError(error.SdlFailed, hints.setWithPriority("", "x", .override));
+    try expectError(error.SdlFailed, hints.set("", "x", .{ .priority = .override }));
     try expectError(error.SdlFailed, hints.reset(""));
 }
 
 test "resetAll unsets every hint" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_RESET_ALL";
-    try hints.setWithPriority(name, "set", .override);
+    try hints.set(name, "set", .{ .priority = .override });
     hints.resetAll();
     // It dropped the headless drivers' hints too.
     try headless.applyHints();
@@ -110,13 +110,13 @@ const Observer = struct {
 const watched = "ZPLATFORM_TEST_HINTS_WATCHED";
 
 fn setFrom(value: [:0]const u8) void {
-    hints.set(watched, value) catch |failure| std.debug.panic("set: {t}", .{failure});
+    hints.set(watched, value, .{}) catch |failure| std.debug.panic("set: {t}", .{failure});
 }
 
 test "a watch sees the current value at once and each change after, on the changing thread, until removed" {
     try headless.setUp();
     const baseline = callback.live();
-    try hints.set(watched, "first");
+    try hints.set(watched, "first", .{});
 
     var observer: Observer = .{};
     const watch = try hints.addCallback(watched, &observer);
@@ -124,7 +124,7 @@ test "a watch sees the current value at once and each change after, on the chang
     try expectEqual(@as(usize, 1), observer.calls);
     try expectEqualStrings("first", observer.value().?);
 
-    try hints.set(watched, "second");
+    try hints.set(watched, "second", .{});
     try expectEqual(@as(usize, 2), observer.calls);
     try expectEqualStrings("second", observer.value().?);
     try expectEqual(std.Thread.getCurrentId(), observer.thread);
@@ -140,7 +140,7 @@ test "a watch sees the current value at once and each change after, on the chang
 
     watch.remove();
     try expectEqual(baseline, callback.live());
-    try hints.set(watched, "unseen");
+    try hints.set(watched, "unseen", .{});
     try expectEqual(@as(usize, 4), observer.calls);
 }
 

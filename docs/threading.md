@@ -37,7 +37,7 @@ AppKit requires.
 SDL also records the thread that has it start a thread, its own included,
 when it has no main thread yet, and keeps that record for the life of the
 process. So start SDL, or call `app.setMainReady`, on the main thread first.
-Until then `thread.create`, `timer.add` and `addNs`, `asyncio.Queue.create`,
+Until then `thread.create`, `timer.add`, `asyncio.Queue.create`,
 `hid.init` and `dialog`'s functions fail with `error.MainNotReady`; the raw
 layer has no such check. Until SDL has a main thread, it counts every thread
 as main.

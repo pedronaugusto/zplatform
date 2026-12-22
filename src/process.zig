@@ -214,7 +214,7 @@ var starting: aegis.Atomic(enum(u8) { free, held }) = .init(.free);
 fn lockStarting() void {
     // Contended only while another thread starts a process, which takes
     // milliseconds, so waiting sleeps.
-    while (starting.swap(.held, .acquire) == .held) timer.delay(.fromRaw(1));
+    while (starting.swap(.held, .acquire) == .held) timer.delay(timer.Milliseconds.literal("1ms").toIoDuration());
 }
 
 fn unlockStarting() void {

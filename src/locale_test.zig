@@ -14,7 +14,7 @@ const Wanted = struct { []const u8, ?[]const u8 };
 
 /// The hint set to `text` gives `wanted`, in order, and nothing after it.
 fn expectLocales(text: [:0]const u8, wanted: []const Wanted) !void {
-    try hints.setWithPriority(hint, text, .override);
+    try hints.set(hint, text, .{ .priority = .override });
     const preferred = locale.getPreferred() orelse {
         std.debug.print("\"{s}\" gave no locale\n", .{text});
         return error.TestUnexpectedResult;
@@ -62,7 +62,7 @@ test "a list SDL cuts at 127 bytes ends in a locale cut short" {
         for (0..40) |_| list = list ++ "en_US,";
         break :text list;
     };
-    try hints.setWithPriority(hint, long, .override);
+    try hints.set(hint, long, .{ .priority = .override });
     const preferred = locale.getPreferred() orelse return error.TestUnexpectedResult;
     defer preferred.deinit();
     // 21 entries of six bytes, and the first byte of the next.
@@ -75,9 +75,9 @@ test "a list SDL cuts at 127 bytes ends in a locale cut short" {
 test "nothing to report is null" {
     try headless.setUp();
     defer hints.reset(hint) catch {};
-    try hints.setWithPriority(hint, "", .override);
+    try hints.set(hint, "", .{ .priority = .override });
     try expect(locale.getPreferred() == null);
-    try hints.setWithPriority(hint, "  ", .override);
+    try hints.set(hint, "  ", .{ .priority = .override });
     try expect(locale.getPreferred() == null);
 }
 

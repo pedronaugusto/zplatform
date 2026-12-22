@@ -39,7 +39,7 @@ fn answers() [features.len]bool {
 fn findAgain(mask: ?[:0]const u8) !void {
     init.quit();
     try headless.applyHints();
-    if (mask) |text| try hints.setWithPriority(c.hints.SDL_HINT_CPU_FEATURE_MASK, text, .override);
+    if (mask) |text| try hints.set(c.hints.SDL_HINT_CPU_FEATURE_MASK, text, .{ .priority = .override });
 }
 
 // A feature the machine lacks reads false whatever its function asks for, so

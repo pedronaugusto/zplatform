@@ -58,7 +58,7 @@ pub const Disconnected = error{Disconnected};
 /// Android: `app.main_needed`), before `app.runMain`, an exported main
 /// (`app.exportMain`) or `app.setMainReady` has run. SDL was not called.
 ///
-/// `thread.create`, `timer.add` and `addNs`, `asyncio.Queue.create`,
+/// `thread.create`, `timer.add`, `asyncio.Queue.create`,
 /// `hid.init` and the functions of `dialog` return it on every target until
 /// `zplatform.init` or `app.setMainReady` has run.
 pub const MainNotReady = error{MainNotReady};

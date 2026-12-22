@@ -265,7 +265,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.timer.add", .text = "the same timer in whole milliseconds, which SDL turns into nanoseconds (src/timer/SDL_timer.c:361-364); timer.add takes any span" } },
         },
         .{
             .name = "SDL_AddTimerNS",
@@ -1398,7 +1398,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.timer.delay", .text = "SDL_DelayNS in whole milliseconds (src/timer/SDL_timer.c:676-684); timer.delay takes any span" } },
         },
         .{
             .name = "SDL_DelayNS",
@@ -5266,7 +5266,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.timer.getTicks", .text = "the clock of SDL_GetTicksNS in whole milliseconds (src/timer/SDL_timer.c:640-674); timer.getTicks reads it in nanoseconds" } },
         },
         .{
             .name = "SDL_GetTicksNS",
@@ -8470,7 +8470,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.hints.set", .text = "SDL_SetHintWithPriority at normal priority, which is what hints.set does without options" } },
         },
         .{
             .name = "SDL_SetHintWithPriority",

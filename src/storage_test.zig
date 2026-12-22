@@ -225,9 +225,9 @@ test "enumerations and globs name the root and its entries the same way" {
 
 test "a storage no driver opens fails, naming the driver asked for" {
     try headless.setUp();
-    try hints.setWithPriority(c.hints.SDL_HINT_STORAGE_TITLE_DRIVER, "nonesuch", .override);
+    try hints.set(c.hints.SDL_HINT_STORAGE_TITLE_DRIVER, "nonesuch", .{ .priority = .override });
     defer hints.reset(c.hints.SDL_HINT_STORAGE_TITLE_DRIVER) catch {};
-    try hints.setWithPriority(c.hints.SDL_HINT_STORAGE_USER_DRIVER, "nonesuch", .override);
+    try hints.set(c.hints.SDL_HINT_STORAGE_USER_DRIVER, "nonesuch", .{ .priority = .override });
     defer hints.reset(c.hints.SDL_HINT_STORAGE_USER_DRIVER) catch {};
 
     try expectError(error.SdlFailed, storage.openTitle(null, null));
@@ -262,7 +262,7 @@ test "a user storage is the pref path's directory" {
     }
     try expect(c.stdinc.SDL_SetEnvironmentVariable(environment, "XDG_DATA_HOME", root, true));
     // Not Steam's, whatever this machine has.
-    try hints.setWithPriority(c.hints.SDL_HINT_STORAGE_USER_DRIVER, "generic", .override);
+    try hints.set(c.hints.SDL_HINT_STORAGE_USER_DRIVER, "generic", .{ .priority = .override });
     defer hints.reset(c.hints.SDL_HINT_STORAGE_USER_DRIVER) catch {};
 
     const user = try storage.openUser("An Org", "An App", null);

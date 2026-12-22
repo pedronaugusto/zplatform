@@ -20,9 +20,14 @@ pub fn waitMs(io: std.Io, timeout: std.Io.Timeout) i32 {
     return held(i32, wholeMs(left.raw));
 }
 
-/// `span` in whole nanoseconds, as SDL's delays and timers take it.
+/// `span` in whole nanoseconds, as SDL's delays and timers take it. The
+/// longest is 2^63 - 1, 292 years: SDL adds a span to its clock and does not
+/// check the sum (`SDL_AddTimerInternal`, `SDL_DelayPrecise`, SDL's
+/// src/timer/SDL_timer.c), so its largest integer would wrap to a time that
+/// has passed.
 pub fn nanoseconds(span: std.Io.Duration) u64 {
-    return held(u64, wholeNs(span));
+    return aegis.int.cast(u64, held(i64, wholeNs(span))) catch
+        aegis.assert.never("a span held to 0 or more is negative");
 }
 
 /// How long a rumble runs.

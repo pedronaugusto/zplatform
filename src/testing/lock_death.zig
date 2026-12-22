@@ -184,11 +184,9 @@ const Cases = struct {
     pub fn @"others-before-init"() !void {
         // SDL refuses a dialog driver of this name, so no fault here can
         // put a dialog on a screen.
-        try zplatform.hints.setWithPriority(zplatform.c.hints.SDL_HINT_FILE_DIALOG_DRIVER, "none", .override);
+        try zplatform.hints.set(zplatform.c.hints.SDL_HINT_FILE_DIALOG_DRIVER, "none", .{ .priority = .override });
         var never: Never = .{};
-        var never_ns: NeverNs = .{};
-        try expectNotReady(zplatform.timer.add(.fromRaw(60_000), &never));
-        try expectNotReady(zplatform.timer.addNs(.fromRaw(60_000_000_000), &never_ns));
+        try expectNotReady(zplatform.timer.add(.fromSeconds(60), &never));
         try expectNotReady(zplatform.asyncio.Queue.create());
         try expectNotReady(zplatform.hid.init());
         try expectNotReady(zplatform.dialog.showOpenFolder(&never, null, null, false));
@@ -197,8 +195,7 @@ const Cases = struct {
         try expectNotReady(zplatform.dialog.showFileWithProperties(.openfile, &never, .{}));
         if (never.answers != 0) return error.Answered;
         zplatform.app.setMainReady();
-        _ = (try zplatform.timer.add(.fromRaw(60_000), &never)).remove();
-        _ = (try zplatform.timer.addNs(.fromRaw(60_000_000_000), &never_ns)).remove();
+        _ = (try zplatform.timer.add(.fromSeconds(60), &never)).remove();
         (try zplatform.asyncio.Queue.create()).destroy();
     }
 
@@ -386,18 +383,12 @@ fn expectNotReady(result: anytype) !void {
 const Never = struct {
     answers: u32 = 0,
 
-    pub fn fire(_: *Never, _: zplatform.timer.Id, _: zplatform.timer.Milliseconds) zplatform.timer.Milliseconds {
-        return .fromRaw(0);
+    pub fn fire(_: *Never, _: zplatform.timer.Id, _: std.Io.Duration) ?std.Io.Duration {
+        return null;
     }
 
     pub fn chosen(self: *Never, _: zplatform.dialog.Selection) void {
         self.answers += 1;
-    }
-};
-
-const NeverNs = struct {
-    pub fn fire(_: *NeverNs, _: zplatform.timer.Id, _: zplatform.timer.Nanoseconds) zplatform.timer.Nanoseconds {
-        return .fromRaw(0);
     }
 };
 

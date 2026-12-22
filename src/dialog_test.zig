@@ -34,7 +34,7 @@ fn refuseDialogs() !void {
         .macos, .windows => {},
         else => return error.SkipZigTest,
     }
-    try hints.setWithPriority(c.hints.SDL_HINT_FILE_DIALOG_DRIVER, "none", .override);
+    try hints.set(c.hints.SDL_HINT_FILE_DIALOG_DRIVER, "none", .{ .priority = .override });
     try expectEqualStrings("none", hints.get(c.hints.SDL_HINT_FILE_DIALOG_DRIVER) orelse return error.HintNotSet);
 }
 

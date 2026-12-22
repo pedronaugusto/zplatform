@@ -195,7 +195,7 @@ fn refuseTrays() !void {
     switch (builtin.target.os.tag) {
         .macos => {},
         .linux => {
-            try hints.setWithPriority("SDL_ENABLE_GTK", "0", .override);
+            try hints.set("SDL_ENABLE_GTK", "0", .{ .priority = .override });
             try expectEqualStrings("0", hints.get("SDL_ENABLE_GTK") orelse return error.HintNotSet);
         },
         else => return error.SkipZigTest,

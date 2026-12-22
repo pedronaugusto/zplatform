@@ -39,11 +39,11 @@ test "span: a deadline is what is left of it, and one that has passed is 0" {
     try expectEqual(@as(i32, 0), span.waitMs(io, .{ .deadline = now.subDuration(hour) }));
 }
 
-test "span: nanoseconds are never negative, and too many are the most SDL counts" {
+test "span: nanoseconds are never negative, and too many are the most SDL can add to its clock" {
     try headless.setUp();
     try expectEqual(@as(u64, 0), span.nanoseconds(.fromNanoseconds(-5)));
     try expectEqual(@as(u64, 7), span.nanoseconds(.fromNanoseconds(7)));
-    try expectEqual(@as(u64, std.math.maxInt(u64)), span.nanoseconds(.max));
+    try expectEqual(@as(u64, std.math.maxInt(i64)), span.nanoseconds(.max));
 }
 
 test "span: only null is a rumble without end" {

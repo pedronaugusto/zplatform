@@ -790,9 +790,9 @@ const DialogWindows = struct {
     /// offscreen driver.
     fn open() !DialogWindows {
         const driver = zplatform.c.hints.SDL_HINT_FILE_DIALOG_DRIVER;
-        try zplatform.hints.setWithPriority(driver, "none", .override);
+        try zplatform.hints.set(driver, "none", .{ .priority = .override });
         if (!std.mem.eql(u8, "none", zplatform.hints.get(driver) orelse "")) return error.HintNotSet;
-        try zplatform.hints.setWithPriority(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", .override);
+        try zplatform.hints.set(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", .{ .priority = .override });
         try zplatform.init(.{ .video = true });
         const above = try create(null);
         const parent = try create(above);

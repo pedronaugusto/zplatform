@@ -527,8 +527,8 @@ How long the callback lives decides its shape in Zig:
   be lost (BINDING.md, "Callback conversions"): SDL's integer to a typed ID,
   an aegis unit or a flag word bit for bit, to `?E` for an exhaustive enum
   (null for a value `E` lacks), and a C string to `?[:0]const u8`. A timer's
-  handler is `fire(self, id: timer.Id, interval: Milliseconds) Milliseconds`,
-  not `(u32, u32) u32`.
+  handler is `fire(self, id: timer.Id, interval: std.Io.Duration) ?std.Io.Duration`,
+  not `(u32, u64) u64`.
 - **Callbacks do not allocate.** No thunk allocates, so a context can be
   stack- or arena-owned by the caller.
 
@@ -593,7 +593,7 @@ path with the fewest locks, and measure the rest and write it down.
 - In ReleaseFast nothing else is left on a frame's path: the thread checks
   are compiled out and no wrapper there allocates.
 
-`bench/dynapi.zig` measures it for the clock: `timer.getTicksNs` against
+`bench/dynapi.zig` measures it for the clock: `timer.getTicks` against
 its raw call, in the same runs, takes the same time (`docs/frame.md`).
 
 **The per-frame paths, and what is known of each:**
@@ -665,7 +665,7 @@ its raw call, in the same runs, takes the same time (`docs/frame.md`).
   reallocates SDL's copy of the bytes on every call (`SDL_render.c:6166`).
   The GPU-backed renderers (Metal, Vulkan, D3D, GPU) are not measured; the
   GPU API's own frame is (docs/frame.md, "GPU").
-- **The clock.** `timer.getTicksNs` and the performance counter take no
+- **The clock.** `timer.getTicks` and the performance counter take no
   lock and allocate nothing after SDL's first read of its clock, which
   registers a hint callback once. A test pins zero allocations.
 - **Properties.** A read of a property's own type takes the group's lock

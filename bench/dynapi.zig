@@ -16,7 +16,7 @@
 //! functions are measured: `SDL_GetVersion`, which returns a constant, so the
 //! call is almost all there is, and `SDL_GetTicksNS`, a real per-frame call
 //! that reads the clock. A fifth row calls `SDL_GetTicksNS` through the Zig
-//! API (`timer.getTicksNs`), which must cost what the raw call does.
+//! API (`timer.getTicks`), which must cost what the raw call does.
 //!
 //! The loop calls one function many times from one call site, so the branch
 //! predictor learns the jump's target at once: this is the jump's cost when
@@ -58,7 +58,7 @@ fn ticksDirect(_: *Context, count: u64) Error!void {
 }
 
 fn ticksApi(_: *Context, count: u64) Error!void {
-    for (0..count) |_| std.mem.doNotOptimizeAway(zplatform.timer.getTicksNs());
+    for (0..count) |_| std.mem.doNotOptimizeAway(zplatform.timer.getTicks());
 }
 
 pub fn main(init: std.process.Init) !void {

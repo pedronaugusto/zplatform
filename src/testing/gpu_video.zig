@@ -19,10 +19,10 @@ pub fn start() !void {
     try headless.setUp();
     defer headless.applyHints() catch {};
     if (builtin.target.os.tag == .macos) {
-        try hints.setWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "cocoa", .override);
-        try hints.setWithPriority(c.hints.SDL_HINT_MAC_BACKGROUND_APP, "1", .override);
+        try hints.set(c.hints.SDL_HINT_VIDEO_DRIVER, "cocoa", .{ .priority = .override });
+        try hints.set(c.hints.SDL_HINT_MAC_BACKGROUND_APP, "1", .{ .priority = .override });
     } else if (builtin.target.os.tag == .windows and vulkan_proof.running()) {
-        try hints.setWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "windows", .override);
+        try hints.set(c.hints.SDL_HINT_VIDEO_DRIVER, "windows", .{ .priority = .override });
     }
     try init.init(.{ .video = true });
 }

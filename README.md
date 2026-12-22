@@ -157,7 +157,7 @@ const Field = struct {
 
 pub fn main() !void {
     // The app draws the composition and the candidates itself.
-    try zplatform.hints.set(zplatform.c.hints.SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates");
+    try zplatform.hints.set(zplatform.c.hints.SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates", .{});
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 
@@ -335,7 +335,7 @@ nothing. "Main thread" is SDL's definition: the thread that started video,
 else the one that started events, else the first to call `SDL_Init` or to
 have SDL start a thread. So call `zplatform.init`, or `app.setMainReady` where SDL
 is not to start, on the main thread first: until then `thread.create`,
-`timer.add` and `addNs`, `asyncio.Queue.create`, `hid.init` and the file
+`timer.add`, `asyncio.Queue.create`, `hid.init` and the file
 dialogs fail with `error.MainNotReady`. On macOS the main thread must be the
 process's first.
 
@@ -433,7 +433,7 @@ docs/design.md section 8 the rest, with SDL's source lines.
 
 Once a frame like it has run, these allocate nothing: `events.pollEvents`
 and `pollEvent`, on an empty queue or one of pushed events; a window's size,
-display scale and flags; `timer.getTicksNs` and the performance counter; a
+display scale and flags; `timer.getTicks` and the performance counter; a
 property read as its own type; a GPU frame of acquire, a render pass with
 binds, uniforms and a draw, and submit, fenced or not, and one presenting to
 a window, on Metal, while no more frames are in flight than before; and on

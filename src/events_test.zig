@@ -169,7 +169,7 @@ test "pushEvent stamps an event that has no timestamp" {
     defer finish();
     var pushed = userEvent(0, 0);
     pushed.common.timestamp = .fromRaw(0);
-    const before = timer.getTicksNs();
+    const before = timer.getTicks();
     try events.pushEvent(&pushed);
     try expect(pushed.common.timestamp.raw() >= before.raw());
     const event = events.pollEvent() orelse return error.TestUnexpectedResult;

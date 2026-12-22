@@ -393,9 +393,7 @@ const unpaired = .{
 /// read from the raw function that takes or returns it.
 const scalar_twins = .{
     .{ zplatform.timer.Ticks, ReturnOf(c.timer.SDL_GetTicksNS) },
-    .{ zplatform.timer.TicksMs, ReturnOf(c.timer.SDL_GetTicks) },
     .{ zplatform.timer.Milliseconds, ParamOf(c.timer.SDL_Delay, 0) },
-    .{ zplatform.timer.Nanoseconds, ParamOf(c.timer.SDL_DelayNS, 0) },
     .{ zplatform.time.Time, ReturnOf(c.time.SDL_TimeFromWindows) },
 };
 

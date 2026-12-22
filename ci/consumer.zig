@@ -19,8 +19,8 @@ pub fn main() !void {
 
     // Headless on every host: the dummy video driver and the software
     // renderer, chosen before SDL starts, over whatever the environment says.
-    try zplatform.hints.setWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "dummy", .override);
-    try zplatform.hints.setWithPriority(c.hints.SDL_HINT_RENDER_DRIVER, "software", .override);
+    try zplatform.hints.set(c.hints.SDL_HINT_VIDEO_DRIVER, "dummy", .{ .priority = .override });
+    try zplatform.hints.set(c.hints.SDL_HINT_RENDER_DRIVER, "software", .{ .priority = .override });
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 

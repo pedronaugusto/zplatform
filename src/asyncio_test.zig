@@ -325,7 +325,7 @@ test "a signal wakes a waiting thread with no outcome" {
     // A signal before the thread waits is lost, so signal until it has gone.
     while (!waiter.woken.load(.acquire)) {
         queue.signal();
-        timer.delay(.fromRaw(1));
+        timer.delay(.fromMilliseconds(1));
     }
     thread.join();
     try expectEqual(@as(u8, 1), waiter.result.load(.monotonic));

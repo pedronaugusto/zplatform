@@ -534,7 +534,7 @@ the median of five runs of the program:
 | `SDL_GetTicksNS` (reads the clock) | 11.755 ns | 11.527 ns | 0.23 ns |
 
 The jump costs about a quarter of a nanosecond, roughly one cycle, and
-2% of the cheapest call that does work. `timer.getTicksNs`, the Zig API's
+2% of the cheapest call that does work. `timer.getTicks`, the Zig API's
 wrapper, measured 11.731 ns in the same runs: the same as the raw call, as
 section 8 of the design requires.
 
