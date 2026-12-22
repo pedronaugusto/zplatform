@@ -18,55 +18,27 @@
 //! `exportMain` exports. `init.init` on those targets fails with
 //! `error.MainNotReady` until one of them (or `setMainReady`) has run.
 //! (`main_needed` says whether the target is one of them. SDL also needs
-//! this on Microsoft's GDK, which Zig does not target.)
+//! this on Microsoft's GDK. Zig builds for the GDK as Windows, and nothing in
+//! its target tells the two apart, so the build says it (`target.zig`); this
+//! package's own never does.)
 
-const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const callbacks = @import("app/callbacks.zig");
 const err = @import("error.zig");
 const log = @import("log.zig");
-const Event = @import("events/event.zig").Event;
+const target = @import("target.zig");
 
 const Error = err.Error;
+const ErrorOf = callbacks.ErrorOf;
 
 /// Whether this target must enter through SDL before `init.init` works:
-/// iOS, tvOS, visionOS and Android, where SDL's header defines
-/// `SDL_MAIN_NEEDED`.
-pub const main_needed = switch (builtin.target.os.tag) {
-    .ios, .tvos, .visionos => true,
-    else => builtin.target.abi.isAndroid(),
-};
+/// iOS, tvOS, visionOS, Android and Microsoft's GDK, where SDL's header
+/// defines `SDL_MAIN_NEEDED`.
+pub const main_needed = target.uikit or target.android or target.gdk;
 
-/// What a main callback tells SDL to do next, as SDL's `SDL_AppResult`.
-pub const Flow = enum(c.init.SDL_AppResult) {
-    /// Keep running.
-    @"continue" = c.init.SDL_APP_CONTINUE,
-    /// End the app, as a success.
-    success = c.init.SDL_APP_SUCCESS,
-    /// End the app, as a failure: `run` returns `error.AppFailed`.
-    failure = c.init.SDL_APP_FAILURE,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.init.SDL_AppResult;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_APP_";
-};
-
-/// How an app ended, as the app's `quit` hears it: SDL's `SDL_AppResult`
-/// without `SDL_APP_CONTINUE`, which is no ending.
-pub const Outcome = enum(c.init.SDL_AppResult) {
-    /// A callback returned `Flow.success`, or the user asked to quit.
-    success = c.init.SDL_APP_SUCCESS,
-    /// A callback failed or returned `Flow.failure`.
-    failure = c.init.SDL_APP_FAILURE,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.init.SDL_AppResult;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_APP_";
-    /// SDL's constants with the prefix and no field here: not an ending.
-    pub const raw_omitted = .{"SDL_APP_CONTINUE"};
-};
+pub const Flow = callbacks.Flow;
+pub const Outcome = callbacks.Outcome;
 
 /// Whether the main is ready, as far as zplatform has seen it.
 const Readiness = enum(u8) { waiting, ready };
@@ -88,94 +60,21 @@ pub fn isMainReady() bool {
 /// have, so that `init.init` works where it would fail with
 /// `error.MainNotReady`. A program that sets up the platform itself (its
 /// own iOS application delegate, its own Android activity) calls it before
-/// `init.init`. It does nothing on desktop targets, where SDL starts ready.
-/// SDL does not make it thread-safe: call it before starting SDL, on the
-/// thread that will.
+/// `init.init`. SDL does not make it thread-safe: call it before starting
+/// SDL, on the thread that will.
+///
+/// On desktop targets SDL starts ready, and this only records the calling
+/// thread as SDL's main thread, which `thread.create`, timers, asynchronous
+/// I/O, `hid.init` and file dialogs need where SDL is not started first.
 pub fn setMainReady() void {
     c.sdl_main.SDL_SetMainReady();
     markReady();
 }
 
-/// SDL's `SDL_AppResult` for `flow`.
-fn resultOf(flow: Flow) c.init.SDL_AppResult {
-    return @backingInt(flow);
-}
-
-/// The error set of a function's result, empty for one that cannot fail.
-fn ErrorOf(comptime function: anytype) type {
-    const Result = @typeInfo(@TypeOf(function)).@"fn".return_type.?;
-    return switch (@typeInfo(Result)) {
-        .error_union => |u| u.error_set,
-        else => error{},
-    };
-}
-
 /// The errors `run(App, ...)` returns: those of `App`'s callbacks, and
 /// `error.AppFailed` and `error.SdlFailed`.
 pub fn RunError(comptime App: type) type {
-    return ErrorOf(App.init) || ErrorOf(App.iterate) || ErrorOf(App.event) || error{AppFailed} || Error;
-}
-
-/// The state of one `run` of `App`: static, since on iOS and the web SDL
-/// returns from `SDL_EnterAppMainCallbacks` at once and keeps calling the
-/// callbacks after `run` has returned.
-fn Callbacks(comptime App: type, comptime Args: type) type {
-    const Failure = ErrorOf(App.init) || ErrorOf(App.iterate) || ErrorOf(App.event);
-    return struct {
-        /// The app, once its `init` has returned it.
-        var app: App = undefined;
-        /// The arguments for `App.init`.
-        var args: Args = undefined;
-        /// Whether `app` holds a value.
-        var started = false;
-        /// Whether a `run` of `App` is under way.
-        var running = false;
-        /// The error that ended the app, kept for `run` to return.
-        var failure: ?Failure = null;
-        /// Whether a callback ended the app with `Flow.failure`.
-        var failed = false;
-
-        /// Records a callback's result for SDL.
-        fn flow(result: anytype) c.init.SDL_AppResult {
-            const next: Flow = if (@typeInfo(@TypeOf(result)) == .error_union) result catch |e| {
-                if (failure == null) failure = e;
-                return c.init.SDL_APP_FAILURE;
-            } else result;
-            if (next == .failure) failed = true;
-            return resultOf(next);
-        }
-
-        fn init(appstate: ?*?*anyopaque, argc: c_int, argv: ?[*]?[*:0]u8) callconv(.c) c.init.SDL_AppResult {
-            _ = argc;
-            _ = argv;
-            if (appstate) |slot| slot.* = &app;
-            const made = App.init(args);
-            app = if (@typeInfo(@TypeOf(made)) == .error_union) made catch |e| {
-                failure = e;
-                return c.init.SDL_APP_FAILURE;
-            } else made;
-            started = true;
-            return c.init.SDL_APP_CONTINUE;
-        }
-
-        fn iterate(appstate: ?*anyopaque) callconv(.c) c.init.SDL_AppResult {
-            _ = appstate;
-            return flow(App.iterate(&app));
-        }
-
-        fn event(appstate: ?*anyopaque, raw: ?*c.events.SDL_Event) callconv(.c) c.init.SDL_AppResult {
-            _ = appstate;
-            const delivered = raw orelse return c.init.SDL_APP_CONTINUE;
-            return flow(App.event(&app, Event.fromRaw(delivered)));
-        }
-
-        fn quit(appstate: ?*anyopaque, result: c.init.SDL_AppResult) callconv(.c) void {
-            _ = appstate;
-            if (!started) return;
-            started = false;
-            App.quit(&app, if (result == c.init.SDL_APP_FAILURE) .failure else .success);
-        }
-    };
+    return callbacks.Failure(App) || error{AppFailed} || Error;
 }
 
 /// Runs the app as SDL's main callbacks, on the calling thread, which must
@@ -185,32 +84,41 @@ fn Callbacks(comptime App: type, comptime Args: type) type {
 ///   (`init.init`) and returns the app;
 /// - `pub fn iterate(self: *App) !Flow`, called once per frame;
 /// - `pub fn event(self: *App, event: *const events.Event) !Flow`, called
-///   for each event, on the thread `iterate` runs on, between iterations;
+///   for each event, between iterations but for the six below;
 /// - `pub fn quit(self: *App, outcome: Outcome) void`, called once at the
 ///   end when `init` succeeded, to free what the app holds.
 ///
-/// A callback's error ends the app as a failure, and `run` returns it once
-/// SDL has called `quit`: the first error, if several. `Flow.failure`
-/// returns `error.AppFailed`, and a failure of SDL's own (events would not
-/// start) `error.SdlFailed`. SDL calls `init.quit` itself at the end.
+/// Six events do not wait for the next iteration: `terminating`,
+/// `low_memory`, and `will_enter_background`, `did_enter_background`,
+/// `will_enter_foreground` and `did_enter_foreground`. SDL calls `event` for
+/// them at once, on the thread that sent them, since the system may stop the
+/// program when the call returns. It first calls `event` there for every
+/// event still queued, so any event can come on that thread, and while
+/// `iterate` runs on its own. The desktop systems send none of the six
+/// themselves, but a program can push one. An app that may get them from
+/// another thread guards what `event` and `iterate` share, does what is
+/// urgent in `event`, and does not wait there for the main thread: SDL holds
+/// its lock on the event watches for the length of the call.
 ///
-/// The app lives in storage `run` keeps for `App`, not on the stack: on
-/// iOS and the web SDL returns from this call at once and keeps calling the
-/// callbacks, and the errors then go nowhere (iOS exits when the app ends).
-/// One `run` of an `App` at a time; a second stops the program, in every
-/// build.
+/// A callback's error ends the app as a failure, and `run` returns it once
+/// SDL has called `quit`. `Flow.failure` returns `error.AppFailed`, and a
+/// failure of SDL's own (events would not start) `error.SdlFailed`. Of
+/// several, the first counts. SDL calls `init.quit` itself at the end.
+///
+/// On desktop `run` returns when the app has ended. On iOS and the web it
+/// may return at once, with the app alive and SDL still calling it, or
+/// never: when the app ends, the process does, and its error goes nowhere.
+/// So a program for those too
+///
+/// - gives the app no pointer into the caller's stack, and neither the `io`
+///   nor the arena of `std.process.Init`, which Zig ends when `main` returns.
+///   The app itself lives in storage `run` keeps for `App`;
+/// - has no `defer init.quit()` in `main`: it would stop the running app.
+///
+/// One `run` of an `App` at a time, from the call until `quit` has returned;
+/// a second stops the program, in every build.
 pub fn run(comptime App: type, args: anytype) RunError(App)!void {
-    const State = Callbacks(App, @TypeOf(args));
-    aegis.assert.invariant(!State.running, "zplatform.app: run(App) was called while a run of the same App was under way");
-    State.running = true;
-    defer State.running = false;
-    State.args = args;
-    State.failure = null;
-    State.failed = false;
-    const code = c.sdl_main.SDL_EnterAppMainCallbacks(0, null, State.init, State.iterate, State.event, State.quit);
-    if (State.failure) |failure| return failure;
-    if (State.failed) return error.AppFailed;
-    if (code != 0) return error.SdlFailed;
+    return callbacks.run(App, args, c.sdl_main.SDL_EnterAppMainCallbacks);
 }
 
 /// The C main function SDL calls for `main_fn`, a `fn () !void` or
@@ -249,7 +157,8 @@ pub fn MainFunction(comptime main_fn: anytype) type {
 /// `main`, as the program's only work. `main_fn` is a `fn () !void` or
 /// `fn () void`, called with no arguments: the program reads its own from
 /// `std.process`. Returns `main_fn`'s error, or `error.SdlFailed` when the
-/// platform entry failed before calling it.
+/// platform entry failed before calling it. Tested on desktop; it has never
+/// run on iOS, tvOS or the GDK.
 pub fn runMain(comptime main_fn: anytype) (ErrorOf(main_fn) || Error)!void {
     const Main = MainFunction(main_fn);
     const code = c.sdl_main.SDL_RunApp(0, null, Main.main, null);
@@ -278,7 +187,7 @@ pub const ExportOptions = struct {
 ///
 /// The function marks the main ready, calls `main_fn` (a `fn () !void` or
 /// `fn () void`), and returns 0, or 1 after logging its error through SDL's
-/// log.
+/// log. A test calls such a function; none has ever run on Android.
 pub fn exportMain(comptime main_fn: anytype, comptime options: ExportOptions) void {
     @export(&MainFunction(main_fn).main, .{ .name = options.name });
 }

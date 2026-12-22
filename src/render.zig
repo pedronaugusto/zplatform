@@ -60,10 +60,12 @@
 
 const c = @import("c.zig");
 const err = @import("error.zig");
+const gpu = @import("gpu.zig");
+const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
 const surface = @import("surface.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const video = @import("video.zig");
 const bounds = @import("render/bounds.zig");
 const gpu_state = @import("render/gpu_state.zig");
@@ -169,16 +171,16 @@ pub fn createSoftwareRenderer(target: *Surface) Error!*Renderer {
     return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateSoftwareRenderer(target.toRaw())));
 }
 
-/// A renderer over the GPU API: on `device`, SDL's raw device until
-/// zplatform wraps `SDL_gpu.h`, or a device of SDL's own for null; drawing
+/// A renderer over the GPU API: on `device`, or a device of SDL's own for
+/// null; drawing
 /// to `window`, or only to textures for null. With a device, call it on
 /// the device's thread; with a window, on the main thread, which a window
 /// belongs to (checked in safe builds). Destroy it with
 /// `Renderer.destroy`; it does not destroy `device`. Fails where no GPU
 /// backend works.
-pub fn createGpuRenderer(device: ?*c.gpu.SDL_GPUDevice, window: ?*Window) Error!*Renderer {
+pub fn createGpuRenderer(device: ?*gpu.Device, window: ?*Window) Error!*Renderer {
     if (window != null) thread_class.main();
-    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateGPURenderer(device, if (window) |w| w.toRaw() else null)));
+    return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateGPURenderer(mirror.cast(?*c.gpu.SDL_GPUDevice, device), if (window) |w| w.toRaw() else null)));
 }
 
 /// A window of `w` by `h` with `title` and `flags`, as `video.createWindow`

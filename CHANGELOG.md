@@ -7,13 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-21
+## [0.1.0] - 2026-12-22
 
 ### Added
 
 - SDL 3.4.22 built from source for Linux (x86_64 and aarch64), macOS (aarch64
   and x86_64) and Windows (x86_64 and aarch64, gnu; x86_64 msvc on a Windows
-  host), with every driver SDL supports on each and no build options.
+  host), with every driver SDL supports on each and no options for them.
 - `docs/linux-config.md`, each define of SDL's configuration on Linux with its
   value and the commands of SDL's CMake that set it. For a glibc older than
   Zig's default of 2.31, SDL is configured without the functions it lacks.
@@ -24,7 +24,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `SDL_assert.h`, `SDL_guid.h`, `SDL_platform.h`, `SDL_timer.h` and
   `SDL_time.h`: `zplatform.init`, `hints`, `properties`, `log`, `version`,
   `assert`, `guid`, `platform`, `timer` and `time`, with `setError`,
-  `clearError` and `outOfMemory` in `zplatform.error`.
+  `clearError` and `outOfMemory` in `zplatform.error`. `timer.add` and `addNs`
+  fail with `error.MainNotReady` before `init.init` or `app.setMainReady`.
 - The ABI check proves each typed ID, flag word, enum and time unit of the
   API against its raw twin, value for value and bit for bit.
 - The coverage check refuses a `wrapped` verdict that no API source calls,
@@ -32,15 +33,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   it.
 - Pixels, rectangles, blend modes, surfaces and the clipboard, over
   `SDL_pixels.h`, `SDL_rect.h`, `SDL_blendmode.h`, `SDL_surface.h` and
-  `SDL_clipboard.h`: `zplatform.pixels`, `rect`, `blend_mode`, `surface`
-  and `clipboard`. Surfaces are a handle type, `*surface.Surface`; a blit
-  between two existing surfaces, a fill and pixel mapping allocate nothing.
-  A clipboard provider's `cleanup` runs exactly once per `setData`, also
-  when SDL refuses the offer.
-- Raw verdicts name their replacement in a `.by` field: a `std.` path for
-  `std`, and for `superseded` a `zplatform.` path the coverage check
-  resolves in the API sources, refusing a name that does not exist or is
-  not `pub`.
+  `SDL_clipboard.h`: `zplatform.pixels`, `rect`, `blend_mode`, `surface` and
+  `clipboard`. Surfaces are a handle type, `*surface.Surface`; a blit between
+  two existing surfaces, a fill and pixel mapping allocate nothing. A
+  clipboard provider's `cleanup` runs exactly once per `setData`, also when
+  SDL refuses the offer. BMP and PNG images load from and save to a file or an
+  `*iostream.IoStream`, and a PNG save fails unless all of it was written.
+- Raw verdicts name their replacement in a `.by` field: a `std.` path or one
+  of Zig's builtins for `std`, and for `superseded` a `zplatform.` path the
+  coverage check resolves in the API sources, refusing a name that does not
+  exist or is not `pub`.
 - Video and message boxes, over `SDL_video.h` and `SDL_messagebox.h`:
   `zplatform.video` (windows as `*video.Window`, displays as
   `video.DisplayId`, display modes, the screen saver, the drivers, the
@@ -48,9 +50,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `zplatform.message_box`. A window's size, display scale and flags
   allocate nothing; its size in pixels and pixel density allocate on
   drivers that do not report the pixel size themselves, as a test pins.
-- The ABI check proves struct mirrors: an extern struct that declares its
-  raw twin as `Raw` and matches it field for field, with typed fields
-  (`video.DisplayMode`, `message_box.Button`).
+- The ABI check proves struct mirrors: an extern struct that declares its raw
+  twin as `Raw` and matches it field for field, with typed fields
+  (`video.DisplayMode`, `message_box.Button`), a flag word nested at bit 0 of
+  another (`haptic.Features.effects`), and the second integer type SDL spells
+  a value with (`usb.VendorId` is SDL's `Uint16` and HIDAPI's
+  `unsigned short`).
 - A callback handler may take an API handle (`?*video.Window`) where SDL
   passes its pointer.
 - Events and input, over `SDL_events.h`, `SDL_keyboard.h`,
@@ -70,25 +75,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zplatform.app`, over `SDL_main.h`: `app.run(App, args)` runs an app as
   SDL's main callbacks and returns a callback's error after `quit`;
   `app.runMain` and `app.exportMain` are the platform entry points for iOS,
-  tvOS and Android, where `init.init` now returns `error.MainNotReady`
-  until one has run.
+  tvOS and Android, where `init.init` returns `error.MainNotReady` until one
+  has run. `app.setMainReady` is for a program that enters some other way, or
+  that uses threads, timers, asynchronous I/O, HIDAPI or file dialogs without
+  starting SDL.
 - `error.Recoverable` names display removal, display mode changes, a
   window's pixel size change (its surface is invalid) and a window's
   destruction, beside the device and renderer states.
 - The ABI check proves union mirrors (`events.Event` against `SDL_Event`),
   and struct mirror fields that are aegis scalars or API handles.
 - The 2D renderer, over `SDL_render.h`: `zplatform.render`, with
-  `*render.Renderer` and `*render.Texture` handles. Renderers on a window,
-  on a surface (software), over a GPU device, or with a window in one call;
-  points, lines and rectangles as slices; every texture copy; geometry from
-  `render.Vertex` slices, and from attributes in the caller's own vertex
-  layout (`renderGeometryRaw`); debug text formatted by Zig; textures created,
-  updated (also YUV and NV planes), locked as a pixel slice or a surface,
-  modulated and scaled; read-back as an owned surface. Every caller buffer
-  is bounded before SDL reads it. A GPU render state carries the thread
-  that created it and checks it. A steady frame on the software renderer
-  allocates nothing; the calls SDL allocates in on every frame are named
-  and pinned by tests.
+  `*render.Renderer` and `*render.Texture` handles. Renderers on a window, on
+  a surface (software), over a GPU device (`*gpu.Device`), or with a window in
+  one call; points, lines and rectangles as slices; every texture copy;
+  geometry from `render.Vertex` slices, and from attributes in the caller's
+  own vertex layout (`renderGeometryRaw`); debug text formatted by Zig;
+  textures created, updated (also YUV and NV planes), locked as a pixel slice
+  or a surface, modulated and scaled; read-back as an owned surface. Every
+  caller buffer is bounded before SDL reads it. A GPU render state takes the
+  GPU API's shaders, textures and buffers, and carries the thread that created
+  it and checks it. A steady frame on the software renderer allocates nothing;
+  the calls SDL allocates in on every frame are named and pinned by tests.
 - `zig build check-test-setup`, run as one of preflight's extra checks:
   every test begins with `try headless.setUp();` or
   `try headless.requireSeam();`.
@@ -103,7 +110,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   SDL's dummy drivers; preflight's snippets check holds the two the same.
 - `zig build coverage-table` prints the coverage tally by group of headers,
   the README's table, which the snippets check compares; the coverage check
-  refuses a header that declares functions and is in no group.
+  refuses a header that declares functions and is in no group. All of the 1,270
+  names SDL exports have a verdict: 1,126 are wrapped, 107 are left to Zig
+  itself and 36 to another wrapper, and `JNI_OnLoad` is exempt. Of those
+  wrapped, 18 exist only on Android, iOS or GDK, which the check proves from
+  SDL's source.
 - Death tests of the caller-buffer contracts (`surface.Surface.createFrom`,
   `surface.convertPixels`, the unchecked blits, `Texture.update` and
   `updateYuv`, `Texture.lock`, `renderGeometryRaw`): each stops the process
@@ -124,14 +135,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - Joysticks and gamepads, over `SDL_joystick.h` and `SDL_gamepad.h`:
   `zplatform.joystick` (`JoystickId`, `*Joystick`, virtual joysticks with
   their callbacks as a context's methods, the joystick lock) and
-  `zplatform.gamepad` (`*Gamepad`, its buttons, axes, touchpads, sensors
-  and mappings). A device unplugged under an open handle makes its calls
-  return `error.Disconnected`. USB vendor and product IDs are typed
-  (`joystick.VendorId`, `joystick.ProductId`). A frame's update and its reads of axes,
-  buttons and hats allocate nothing, as tests pin. A negative joystick
-  index stops the program in every build, and so does
-  `gamepad.reloadMappings` with a gamepad open: SDL would free the
-  mapping the open gamepad reads its name and mapping from (UPSTREAM.md).
+  `zplatform.gamepad` (`*Gamepad`, its buttons, axes, touchpads, sensors and
+  mappings). A device unplugged under an open handle makes its calls return
+  `error.Disconnected`. USB vendor and product IDs are typed
+  (`joystick.VendorId`, `joystick.ProductId`), the same types as `hid`'s. A
+  frame's update and its reads of axes, buttons and hats allocate nothing, as
+  tests pin. A negative joystick index stops the program in every build.
+  `gamepad.reloadMappings` with a gamepad open returns `error.GamepadsOpen`
+  without calling SDL, which would free the mapping the open gamepad reads its
+  name and mapping from (UPSTREAM.md); the remedy is close, reload, reopen.
+  `gamepad.addMappingsFromIo` and `addMappingsFromFile` read the whole text
+  first and add no mapping when it cannot be read to its end.
 - Haptics, over `SDL_haptic.h`: `zplatform.haptic` (`HapticId`, `Haptic`,
   bound to the thread that opened it; `Features` and `EffectTypes` as
   flag words; each effect kind as a typed literal of `Effect`; gain,
@@ -146,33 +160,139 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `Device` with its reads, writes, reports and strings, `wideToUtf8` for
   HIDAPI's `wchar_t` strings). `exit` without an `init` of the program's
   own, and enumerating or opening before any `init`, stop the program in
-  every build.
+  every build. `hid.init` fails with `error.MainNotReady` before `init.init`
+  or `app.setMainReady`.
 - Audio, over `SDL_audio.h`: `zplatform.audio` (`AudioDeviceId` with the
-  default devices and the per-device queries, `Device` opened from one,
-  with pause, `unpause`, gain, binding and a postmix callback; `*Stream`
-  with its formats, frequency ratio, gain, channel maps, data put and got
-  as bytes or typed samples, planar puts, no-copy puts with a release
-  callback, its lock, and get and put callbacks run on SDL's audio thread;
-  `openDeviceStream`; `AudioFormat` and `AudioSpec` mirrors; WAV loading,
-  mixing and conversion into `Owned` buffers). Feeding a stream each frame
-  allocates nothing once warmed up, bound to a device or not, as tests
-  pin; the puts that allocate are in docs/frame.md. Typed samples of
-  another type than the stream's format stop the program in safe builds
-  (in every build for a planar put, and for a mix whose destination is
-  short of its source).
+  default devices and the per-device queries, `Device` opened from one, with
+  pause, `unpause`, gain, binding and a postmix callback; `*Stream` with its
+  formats, frequency ratio, gain, channel maps, data put and got as bytes or
+  typed samples, planar puts, no-copy puts with a release callback, its lock,
+  and get and put callbacks run on SDL's audio thread; `openDeviceStream`,
+  which returns a `*DeviceStream`: the same functions, but no `unbind`, and
+  the binding functions do not take it, so unbinding it or binding it
+  elsewhere, which SDL gets wrong (UPSTREAM.md), does not compile; binding a
+  stream that is bound already, or listing one twice, returns
+  `error.AlreadyBound` before SDL is called; `AudioFormat` and `AudioSpec`
+  mirrors; WAV loading from a file or an `*iostream.IoStream`, mixing and
+  conversion into `Owned` buffers). Feeding a stream each frame allocates
+  nothing once warmed up, bound to a device or not, as tests pin; the puts
+  that allocate are in docs/frame.md. Typed samples of another type than the
+  stream's format stop the program in safe builds (in every build for a planar
+  put, and for a mix whose destination is short of its source).
 - Cameras, over `SDL_camera.h`: `zplatform.camera` (`CameraId`, its
   supported formats as one `Owned` list, `*Camera` with its permission
   state and format, `acquireFrame` returning a `Frame` released with
   `release`, `CameraSpec`, `Position` and `PermissionState` mirrors).
 - Event payloads hold the API's types: a hat event's `value` is a
-  `joystick.Hat`, a battery event's `state` a `joystick.PowerState`, a
-  gamepad sensor event's `sensor` a `sensor.SensorType`, and the device
-  events' `which` the typed IDs, which `events` re-exports. A gamepad axis
-  or button event reads its byte as a `gamepad.GamepadAxis` or
-  `GamepadButton` through `getAxis` and `getButton`.
-- Not in the Zig API yet, and reachable through `zplatform.c`: the GPU API
-  with Vulkan and Metal, files and processes, threads, most system calls and
-  the `SDL_stdinc.h` utilities, 510 of SDL's 1270 functions (README,
-  "Not wrapped yet").
+  `joystick.Hat`, a battery event's `state` a `joystick.PowerState`, a gamepad
+  sensor event's `sensor` a `sensor.SensorType`, and the device events'
+  `which` the typed IDs, which `events` re-exports. A gamepad axis or button
+  event reads its byte as a `gamepad.GamepadAxis` or `GamepadButton` through
+  `getAxis` and `getButton`. `joystick.PowerState`, the same type as
+  `power.PowerState`, is open (non-exhaustive), since a battery event may hold
+  a state SDL does not name.
+- The GPU API, over `SDL_gpu.h`: `zplatform.gpu` (driver queries,
+  `createDevice`, `createDeviceWithProperties` and `createDeviceWithOptions`
+  with typed `DeviceOptions`; `*Device` with its queries, the six `create*`
+  calls over extern mirrors of SDL's create-info structs, generic `release`
+  and `setName`, `mapTransferBuffer` as a typed slice, window claims,
+  swapchain parameters, fences and `waitForIdle`; `CommandBuffer` with uniform
+  pushes, debug groups and labels, the swapchain acquire returning an optional
+  `SwapchainTexture`, submit with or without a fence, cancel, blit and
+  mipmaps; `RenderPass`, `ComputePass` and `CopyPass` with every bind, draw,
+  dispatch, upload, download and copy; the texture format helpers). Every
+  struct passes by pointer straight to SDL, and every recording call compiles
+  to the one call into SDL in ReleaseFast (docs/frame.md). A bind past its
+  stage's slots, including a first slot that would wrap SDL's own check, and a
+  uniform push longer than 32,768 bytes stop the program in every build; SDL
+  would write past its arrays or its uniform buffer (UPSTREAM.md). A command
+  buffer and its passes are bound to the acquiring thread. A lost device is
+  `error.SdlFailed` where the backend reports it; no swapchain texture this
+  frame is null. `DeviceOptions` leaves debug mode off unless asked, where
+  SDL's own default is on. The steady frame, unfenced, fenced and presenting,
+  allocates nothing on Metal, as tests pin; its locks are in docs/frame.md.
+- Vulkan, over `SDL_vulkan.h`: `zplatform.vulkan` (loader, the instance
+  extensions as SDL's array, `vkGetInstanceProcAddr`, surfaces and
+  presentation support, false with no loader loaded, with SDL's own Vulkan
+  types).
+- Metal, over `SDL_metal.h`: `zplatform.metal` (`createView`, `View.getLayer`,
+  `View.destroy`).
+- `zig build gpu-warp`: a program over the GPU API that clears and reads back
+  a texture on SDL's Direct3D 12 backend, on WARP, run on a Windows host.
+- I/O streams, over `SDL_iostream.h`: `zplatform.iostream`, with
+  `*iostream.IoStream` over files, memory, growing memory and the app's own
+  sources, typed reads and writes in either byte order, whole files loaded
+  and saved, and a `std.Io.Reader` and `std.Io.Writer` over any stream. A
+  read tells the end, a stream that is not ready and a failure apart, and a
+  save reports every short write and failed close, which SDL's own
+  `SDL_SaveFile` can report as success.
+- Asynchronous file I/O, child processes and shared libraries, over
+  `SDL_asyncio.h`, `SDL_process.h` and `SDL_loadso.h`: `zplatform.asyncio`,
+  `process` and `loadso`. An async file's tasks all go to the queue it was
+  opened on, a use after its close stops the program, and each outcome is a
+  union by task. Processes start one at a time, so that none inherits
+  another's pipes. `asyncio.Queue.create` fails with `error.MainNotReady`
+  before `init.init` or `app.setMainReady`. A process's exit tells a code from
+  a signal and from one SDL cannot read, and its reading, waiting, stopping
+  and freeing check their thread in safe builds.
+- Files, storage and dialogs, over `SDL_filesystem.h`, `SDL_storage.h` and
+  `SDL_dialog.h`: `zplatform.filesystem`, `storage` and `dialog`. The
+  program's and the user's folders, with who frees each path in its type;
+  paths' information, creation, removal, renaming and copying; enumeration
+  that returns the callback's own error; globs as one owned list. Storages as
+  `*storage.Storage`, for the program's files, the user's saves, a directory,
+  or a context of the app's own (`storage.open`). File dialogs whose answer is
+  a `dialog.Selection`, and which fail with `error.MainNotReady` before
+  `init.init` or `app.setMainReady`. SDL's quiet failures are errors: a file
+  copied onto itself, a read of the wrong length, a case-insensitive glob SDL
+  would read out of bounds for, and an empty dialog filter. `Window.destroy`
+  stops the program for a window a file dialog still has as its parent.
+- Threads and locks, over `SDL_thread.h`, `SDL_mutex.h` and `SDL_atomic.h`:
+  `zplatform.thread` (threads SDL tracks, priorities, and `Tls` slots whose
+  values clean themselves up), `zplatform.mutex` (recursive mutexes,
+  reader-writer locks, semaphores, condition variables and `InitState`) and
+  `zplatform.atomic` (a spinlock and the memory barriers). Destroying a lock
+  another thread holds, waiting on a thread SDL finds ended and re-entering an
+  unfinished `InitState` stop the program in every build. `thread.create`
+  fails with `error.MainNotReady` before `init.init` or `app.setMainReady`.
+  SDL's atomic integers and pointers stay raw: `std.atomic.Value` does their
+  job.
+- Environment variables, text encodings, sorting and SDL's allocator, over the
+  allocation, environment, iconv and sort functions of `SDL_stdinc.h`:
+  `zplatform.environment`, `iconv` and `sort`, and `memory.allocator`,
+  `calloc` and `getNumAllocations`. A sort whose order would send SDL outside
+  the array stops the program, and so does an iconv converter used after its
+  close. `memory.set` refuses `memory.allocator` with `error.UsesSdl`;
+  `memory.installed` is false, and `memory.reset` refuses, when other code has
+  replaced SDL's memory functions since `set`.
+- Text, over `SDL_stdinc.h`'s string functions: `zplatform.text` steps through
+  UTF-8 in both directions, orders and searches without regard to case by
+  Unicode's full folding, copies and formats into fixed buffers without
+  cutting a character, converts to C's wide characters, and reads numbers from
+  the start of a text, with an error for none and for an integer out of range.
+- Random numbers and math, over part of `SDL_stdinc.h`: `zplatform.random`
+  (`random.State`, a generator of the caller's own in SDL's sequence, and
+  SDL's own through `srand`, `rand`, `randf` and `randBits`) and
+  `zplatform.math` (`pow`, `scalbn`, `modf` and their `f32` twins, where std's
+  results differ). The other 60 functions of its math, character classes and
+  checksums have a `std` verdict, and a test runs each beside its replacement.
+- The system, the processor, power, locales and URLs, over `SDL_system.h`,
+  `SDL_cpuinfo.h`, `SDL_power.h`, `SDL_locale.h` and `SDL_misc.h`:
+  `zplatform.system` (the sandbox, hooks on Windows messages and X11 events,
+  the Direct3D 9 and DXGI adapter of a display, Linux thread priorities and
+  the calls of an iOS app delegate), `cpu_info`, `power`, `locale` and `misc`.
+  What one system has fails with `error.NotSupported` on the others.
+  `misc.openUrl` refuses text that is not safe to hand to the system, such as
+  a path.
+- What only Android, iOS or Microsoft's GDK has, over the rest of
+  `SDL_system.h`: `zplatform.system.android`, `ios` and `gdk`. A call compiled
+  for another target is a compile error that says where the function exists.
+  They are compiled for each platform and compared with SDL's header, and have
+  never run: the package builds SDL for none of the three.
+- Trays, over `SDL_tray.h`: `zplatform.tray` (`Tray`, `Menu`, `Entry`), with
+  buttons, checkboxes, submenus and separators. A handle used after its tray
+  or entry ended stops the program in every build. A button can be disabled on
+  macOS, and `Entry.getEnabled` is right on Windows, where SDL's own functions
+  are not.
 
 [Unreleased]: https://github.com/pedronaugusto/zplatform/commits/main

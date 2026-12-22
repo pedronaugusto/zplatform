@@ -53,7 +53,7 @@ const aegis = @import("aegis");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
 const mirror = @import("mirror.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
 const Joystick = @import("joystick.zig").Joystick;
 

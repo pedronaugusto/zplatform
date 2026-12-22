@@ -13,8 +13,7 @@ const aegis = @import("aegis");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
-
-const Error = err.Error;
+const main_thread = @import("main_thread.zig");
 
 /// The clock `Ticks` counts on: SDL's, which starts at 0 when SDL first
 /// reads it and never goes back.
@@ -118,6 +117,10 @@ pub const TimerNs = struct {
     }
 };
 
+/// What `add` and `addNs` fail with: SDL's failure, and
+/// `error.MainNotReady` before SDL knows its main thread.
+pub const AddError = err.Error || err.MainNotReady;
+
 /// Calls `context.fire(id, interval)` on SDL's timer thread once `interval`
 /// has passed. `fire` returns the span until its next call, or 0 to end the
 /// timer; it may return `interval` to keep it.
@@ -128,10 +131,13 @@ pub const TimerNs = struct {
 /// running has returned. The timer thread runs every timer's calls one after
 /// another, so a slow `fire` delays the others.
 ///
-/// Call `init.init` first. The first timer starts SDL's timer thread, and
-/// where SDL has no main thread yet, starting one makes the calling thread
-/// SDL's main thread.
-pub fn add(interval: Milliseconds, context: anytype) Error!Timer {
+/// Call `init.init` on the program's main thread first, or
+/// `app.setMainReady` where SDL is not to start: the first timer starts a
+/// thread, and until one of them has run this fails with
+/// `error.MainNotReady`, on every thread, as `thread.create` does and for
+/// its reason.
+pub fn add(interval: Milliseconds, context: anytype) AddError!Timer {
+    if (!try main_thread.isRecorded()) return error.MainNotReady;
     const pending = callback.stored(c.timer.SDL_TimerCallback, "fire", context);
     const id = try err.nonZero(c.timer.SDL_AddTimer(interval.raw(), pending.function, pending.userdata));
     return .{ .id = @fromBackingInt(id), .token = pending.commit() };
@@ -139,8 +145,9 @@ pub fn add(interval: Milliseconds, context: anytype) Error!Timer {
 
 /// `add` in nanoseconds: `context` has
 /// `pub fn fire(self, id: TimerId, interval: Nanoseconds) Nanoseconds`.
-/// Call `init.init` first, as for `add`.
-pub fn addNs(interval: Nanoseconds, context: anytype) Error!TimerNs {
+/// It needs SDL's main thread as `add` does.
+pub fn addNs(interval: Nanoseconds, context: anytype) AddError!TimerNs {
+    if (!try main_thread.isRecorded()) return error.MainNotReady;
     const pending = callback.stored(c.timer.SDL_NSTimerCallback, "fire", context);
     const id = try err.nonZero(c.timer.SDL_AddTimerNS(interval.raw(), pending.function, pending.userdata));
     return .{ .id = @fromBackingInt(id), .token = pending.commit() };

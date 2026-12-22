@@ -80,6 +80,16 @@ pub const surface = @import("surface.zig");
 /// a texture.
 pub const render = @import("render.zig");
 
+/// The GPU API: one API over Metal, Vulkan and Direct3D 12, for drawing
+/// and compute.
+pub const gpu = @import("gpu.zig");
+
+/// Vulkan through SDL: the loader, instance extensions and window surfaces.
+pub const vulkan = @import("vulkan.zig");
+
+/// Metal views in windows, for a program that drives Metal itself.
+pub const metal = @import("metal.zig");
+
 /// The clipboard and the primary selection.
 pub const clipboard = @import("clipboard.zig");
 
@@ -126,6 +136,81 @@ pub const audio = @import("audio.zig");
 
 /// Cameras and the frames they capture.
 pub const camera = @import("camera.zig");
+
+/// Streams of bytes: files, memory and the app's own sources behind one
+/// handle, and whole files loaded and saved.
+pub const iostream = @import("iostream.zig");
+
+/// Asynchronous file reads, writes and whole-file loads, on queues whose
+/// outcomes the program collects.
+pub const asyncio = @import("asyncio.zig");
+
+/// Child processes: starting a program, its standard streams, its exit.
+pub const process = @import("process.zig");
+
+/// Shared libraries loaded at run time, and the functions in them.
+pub const loadso = @import("loadso.zig");
+
+/// The program's and the user's folders, and files and directories by path.
+pub const filesystem = @import("filesystem.zig");
+
+/// Storage: the program's files, the user's saves, or a tree of the app's
+/// own, behind one handle.
+pub const storage = @import("storage.zig");
+
+/// The system's dialogs for choosing files and folders.
+pub const dialog = @import("dialog.zig");
+
+/// Mutexes, reader-writer locks, semaphores, condition variables and
+/// one-time initialisation.
+pub const mutex = @import("mutex.zig");
+
+/// Threads SDL starts and tracks, and storage per thread.
+pub const thread = @import("thread.zig");
+
+/// The spinlock and the memory barriers.
+pub const atomic = @import("atomic.zig");
+
+/// Environment variables: SDL's copy of the process's, sets of the
+/// program's own, and the process's real ones.
+pub const environment = @import("environment.zig");
+
+/// Text from one encoding to another, whole or piece by piece.
+pub const iconv = @import("iconv.zig");
+
+/// Sorting and searching a slice with SDL's own sort and search.
+pub const sort = @import("sort.zig");
+
+/// The sandbox, native message hooks, a display's adapter on Windows, thread
+/// priorities on Linux, and an iOS delegate's lifecycle calls.
+pub const system = @import("system.zig");
+
+/// The machine's processor and memory.
+pub const cpu_info = @import("cpu_info.zig");
+
+/// The system's battery.
+pub const power = @import("power.zig");
+
+/// The languages the user prefers.
+pub const locale = @import("locale.zig");
+
+/// Opening a URL in the user's own program for it.
+pub const misc = @import("misc.zig");
+
+/// Icons in the system's tray, with their menus.
+pub const tray = @import("tray.zig");
+
+/// Text: UTF-8 stepped through, compared and searched without regard to
+/// case, copied and formatted into fixed buffers, and numbers read from it.
+pub const text = @import("text.zig");
+
+/// Pseudo-random numbers in SDL's sequence: a generator of the caller's own,
+/// and the process's.
+pub const random = @import("random.zig");
+
+/// The math std has no equal for: powers, scaling by a power of two, and a
+/// float's whole and fractional parts.
+pub const math = @import("math.zig");
 
 /// The program's entry into SDL: the main callbacks and platform entry
 /// points.

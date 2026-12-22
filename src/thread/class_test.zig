@@ -3,9 +3,9 @@
 //! death tests in `testing/thread_death.zig`, which run each case in a child.
 
 const std = @import("std");
-const c = @import("c.zig");
-const thread_class = @import("thread_class.zig");
-const headless = @import("testing/headless.zig");
+const c = @import("../c.zig");
+const thread_class = @import("class.zig");
+const headless = @import("../testing/headless.zig");
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

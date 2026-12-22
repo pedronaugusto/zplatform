@@ -1,11 +1,13 @@
 const std = @import("std");
 const c = @import("c.zig");
 const err = @import("error.zig");
+const iostream = @import("iostream.zig");
 const pixels = @import("pixels.zig");
 const surface = @import("surface.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
+const IoStream = iostream.IoStream;
 const Surface = surface.Surface;
 const PixelFormat = pixels.PixelFormat;
 const Color = pixels.Color;
@@ -314,23 +316,24 @@ test "an image round-trips through BMP and PNG, in memory and on disk" {
     defer src.destroy();
     try src.writePixel(2, 1, blue);
 
-    const stream = c.iostream.SDL_IOFromDynamicMem() orelse return error.SdlFailed;
-    defer _ = c.iostream.SDL_CloseIO(stream);
+    const memory = try IoStream.fromDynamicMem();
+    defer memory.close() catch {};
+    const stream = memory.stream;
     try src.saveBmpIo(stream, false);
-    _ = c.iostream.SDL_SeekIO(stream, 0, c.iostream.SDL_IO_SEEK_SET);
+    _ = try stream.seek(0, .set);
     const bmp = try Surface.loadBmpIo(stream, false);
     defer bmp.destroy();
     try expectEqual(blue, try bmp.readPixel(2, 1));
-    _ = c.iostream.SDL_SeekIO(stream, 0, c.iostream.SDL_IO_SEEK_SET);
+    _ = try stream.seek(0, .set);
     const any = try Surface.loadIo(stream, false);
     any.destroy();
     // BMP data is no PNG.
-    _ = c.iostream.SDL_SeekIO(stream, 0, c.iostream.SDL_IO_SEEK_SET);
+    _ = try stream.seek(0, .set);
     try expectError(error.SdlFailed, Surface.loadPngIo(stream, false));
 
-    const png_stream = c.iostream.SDL_IOFromDynamicMem() orelse return error.SdlFailed;
+    const png_stream = (try IoStream.fromDynamicMem()).stream;
     try src.savePngIo(png_stream, false);
-    _ = c.iostream.SDL_SeekIO(png_stream, 0, c.iostream.SDL_IO_SEEK_SET);
+    _ = try png_stream.seek(0, .set);
     // SDL closes the stream it was told to.
     const png = try Surface.loadPngIo(png_stream, true);
     defer png.destroy();
@@ -356,17 +359,19 @@ test "an image round-trips through BMP and PNG, in memory and on disk" {
     try expectError(error.SdlFailed, Surface.load(".zig-cache/tmp/zplatform-no-such-image.png"));
     try expectError(error.SdlFailed, Surface.loadBmp(".zig-cache/tmp/zplatform-no-such-image.bmp"));
     try expectError(error.SdlFailed, Surface.loadPng(bmp_path));
-    const garbage = "not an image at all";
-    const garbage_stream = c.iostream.SDL_IOFromConstMem(garbage, garbage.len) orelse return error.SdlFailed;
+    const garbage_stream = try IoStream.fromConstMem("not an image at all");
     try expectError(error.SdlFailed, Surface.loadBmpIo(garbage_stream, true));
 }
 
-/// A stream that takes `room` bytes and no more, and counts its closing.
+/// A stream that takes `room` bytes and no more, at most `step` at a time,
+/// and counts its closing. It gives no reason for a short write, which only
+/// a stream made in C can do.
 const Sink = struct {
     room: usize,
+    step: usize = std.math.maxInt(usize),
     closed: u32 = 0,
 
-    fn open(self: *Sink) !*c.iostream.SDL_IOStream {
+    fn open(self: *Sink) !*IoStream {
         const iface: c.iostream.SDL_IOStreamInterface = .{
             .version = @sizeOf(c.iostream.SDL_IOStreamInterface),
             .size = null,
@@ -376,7 +381,7 @@ const Sink = struct {
             .flush = null,
             .close = close,
         };
-        return c.iostream.SDL_OpenIO(&iface, self) orelse error.SdlFailed;
+        return IoStream.fromRaw(c.iostream.SDL_OpenIO(&iface, self) orelse return error.SdlFailed);
     }
 
     fn seek(_: ?*anyopaque, offset: i64, _: c.iostream.SDL_IOWhence) callconv(.c) i64 {
@@ -385,7 +390,7 @@ const Sink = struct {
 
     fn write(userdata: ?*anyopaque, _: ?*const anyopaque, size: usize, _: ?*c.iostream.SDL_IOStatus) callconv(.c) usize {
         const self: *Sink = @ptrCast(@alignCast(userdata.?));
-        const taken = @min(size, self.room);
+        const taken = @min(size, self.room, self.step);
         self.room -= taken;
         return taken;
     }
@@ -405,7 +410,7 @@ test "a stream that takes a part of an image is a failure, and is closed on ever
     // SDL itself calls the cut PNG a success, which is why savePngIo does not
     // hand it the caller's stream.
     var cut: Sink = .{ .room = 10 };
-    try expect(c.surface.SDL_SavePNG_IO(src.toRaw(), try cut.open(), true));
+    try expect(c.surface.SDL_SavePNG_IO(src.toRaw(), (try cut.open()).toRaw(), true));
     try expectEqual(@as(u32, 1), cut.closed);
     cut = .{ .room = 10 };
     try expectError(error.SdlFailed, src.savePngIo(try cut.open(), true));
@@ -416,6 +421,12 @@ test "a stream that takes a part of an image is a failure, and is closed on ever
     try src.savePngIo(try whole.open(), true);
     try expect(whole.room < 1 << 20);
     try expectEqual(@as(u32, 1), whole.closed);
+
+    // Seven bytes at a time, the same image as in one piece.
+    var slow: Sink = .{ .room = 1 << 20, .step = 7 };
+    try src.savePngIo(try slow.open(), true);
+    try expectEqual(whole.room, slow.room);
+    try expectEqual(@as(u32, 1), slow.closed);
 
     // SDL has no BMP of 4 bits a pixel, and returns before it closes.
     const four_bits = try Surface.create(4, 4, .index4msb);

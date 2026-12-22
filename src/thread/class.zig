@@ -14,13 +14,13 @@
 //!
 //! "Main thread" is SDL's definition: the thread that initialised video,
 //! else the thread that initialised events, else the first thread that
-//! called `SDL_Init` or `SDL_SetMainReady`, or had SDL start a thread
-//! (`timer.add` starts one). Until one of those has run, SDL counts every
-//! thread as main, so `main` passes on any thread.
+//! called `SDL_Init` or `SDL_SetMainReady` or had SDL start a thread. Until
+//! one of those has happened, SDL counts every thread as main, so `main`
+//! passes on any thread.
 
 const std = @import("std");
 const builtin = @import("builtin");
-const c = @import("c.zig");
+const c = @import("../c.zig");
 
 /// Whether the checks run: true in Debug and ReleaseSafe, false in
 /// ReleaseFast and ReleaseSmall. The mode is zplatform's own.

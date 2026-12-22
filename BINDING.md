@@ -39,6 +39,7 @@ Rules:
   parameter names, in the file of the header that declares it, including the
   platform-specific ones (Android, iOS, GDK, Windows, Linux) and any hidden
   behind an `#ifdef`. SDL exports a stub for each of them on every platform.
+  A type SDL declares for one platform alone is not `pub`; a constant is.
   The list of names is `src/dynapi/SDL_dynapi.sym`, less `SDL_DYNAPI_entry`.
   That leaves 1,270 names. One of them, `JNI_OnLoad`, is declared by no
   header (it is the entry point Android's Java loader calls), so it is the
@@ -75,13 +76,15 @@ Rules:
   `// C's va_list, as passed`. `std.builtin.VaList` is wrong here: on x86_64 it
   is a 24-byte value where C passes a pointer, and on aarch64-linux and
   Windows Zig 0.17 refuses to compile it. At the call boundary C's `va_list`
-  is pointer-sized on every target the family builds:
+  is pointer-sized on every target zplatform builds for:
   - x86_64 SysV: an array, which decays to a pointer;
   - AAPCS64: a 32-byte struct, which is passed by reference;
   - Windows and Apple arm64: `char *`.
 
   From Zig these functions can only forward a `va_list` received from C. The
-  API layer formats in Zig instead, so their verdict is `SUPERSEDED`.
+  API layer formats in Zig instead, so their verdict is `SUPERSEDED`, but for
+  `SDL_vasprintf`, whose job std does in one call
+  (`std.mem.Allocator.printSentinel`): `STD`.
 - **Header `static inline` functions** (`SDL_size_mul_check_overflow`, the
   byte-swap and bit helpers) are `inline fn`, as macros are. Each `inline fn`
   has a line in `src/testing/abi_macros.c` (see the ABI check).
@@ -116,6 +119,12 @@ mirrors", below.
 
 A declaration the walk cannot classify is a compile error, never a pass. A
 declaration that is not `pub` (`thread.zig`'s `_beginthreadex`) is not walked.
+
+What the header shows on Android, iOS or the GDK alone has no C twin on a
+target of this package. `src/testing/abi_platform.zig` compares it, by the same
+rules (`src/testing/abi_compare.zig`), with the header translated once for each
+of the three, with that platform's define set on a target Zig has C headers
+for. The names are read from the header's `#ifdef` blocks.
 
 **Macros and `static inline` functions** are compared with C itself.
 `src/testing/abi_macros.c` has one line per `inline fn`,
@@ -156,7 +165,7 @@ Each subsystem is a Zig file over the raw layer. Its rules are in
 - `thread_class.main()` at the top of every main-thread-only function;
 - callbacks through `callback.zig`'s thunks.
 
-`ownership.zig`, `thread_class.zig`, `callback.zig` and `mirror.zig` are the
+`ownership.zig`, `thread/class.zig`, `callback.zig` and `mirror.zig` are the
 binding's own machinery: API files import them, and `src/zplatform.zig`
 does not re-export them. A user gets `zplatform.Owned` and
 `zplatform.OwnedString`, and each subsystem's own types, which carry what
@@ -182,7 +191,10 @@ call means: `SDL_PointInRect` is `rect.pointIn`,
 `SDL_BlitSurface` is `surface.blit`. A function over a value type SDL passes
 by pointer (a rectangle, a color) takes it by value: the wrapper passes
 SDL a pointer to its own copy. A float twin keeps SDL's `Float` suffix
-(`rect.getUnionFloat`).
+(`rect.getUnionFloat`). The GPU API is the exception: its create-info,
+state and region structs, and the viewport, scissor and blit parameters,
+are passed by pointer, the caller's struct straight to SDL, because a copy
+per call is a cost on the frame path (design §10).
 
 `Render` is the namespace's noun where it names the renderer and the verb
 where it names drawing. It is dropped in the first case
@@ -213,7 +225,19 @@ callback may take it in place of SDL's (`callback.takes`). `fromRaw` and
 trades a type for the one it declares as `Raw` (the pointer's shape kept,
 const never removed); a list of SDL's pointers becomes a list of handles
 the same way (`video.getWindows`). `mirror.zig` is the one file that casts
-between them, a declared glint seam. A handle that is
+between them, a declared glint seam.
+
+An SDL object that comes in two roles with different rules, where a call
+right for one is wrong for the other, is two handle types over the one
+SDL type, so the wrong call does not compile. One generic makes both,
+`fn XOf(comptime kind) type` returning the opaque, so each method is
+written once; a method only one role has is, for the other, a declaration
+whose value is a `@compileError` saying why, which Zig analyses only
+where a caller names it. `audio.Stream` and `audio.DeviceStream` are
+`StreamOf(.app)` and `StreamOf(.device)`: a device stream has no `unbind`,
+and the binding functions take only `*Stream`. A build step compiles each
+misuse and passes only when it fails with its error (docs/testing.md,
+"Compile-fail checks"). A handle that is
 also read in place (`palette.colors()`, `surface.getWidth()`) reads SDL's
 struct through `toRaw`, field by field, never by copying it.
 
@@ -271,13 +295,17 @@ wrapper reports it as an error.
   lists it with its reason (`error.Recoverable`, a subset of
   `SDL_EventType`);
 - a size, alignment, tag type or backing integer that differs from `Raw`;
-- a `raw_also` type that is not an integer of `Raw`'s bits and signedness
-  on the target, or that is `Raw` itself. The check is compiled for each
-  target, so each pairing is proved for each; another block reads Zig's C
-  type sizes for every family target, the ones this host does not build
+- a `raw_also` type that is not an integer of `Raw`'s bits and signedness on
+  the target, or that is `Raw` itself. The check is compiled for each target,
+  so each pairing is proved for each; another block reads Zig's C type sizes
+  for every target zplatform builds for, the ones this host does not build
   included (`unsigned short` is 16 bits and `int` 32 on each);
 - an enum field whose raw constant is missing, has another type or another
-  value;
+  value. The constant is `raw_prefix` with the field's name in upper
+  case, or failing that the one constant with the prefix whose name
+  matches case-insensitively, for SDL's mixed-case names
+  (`SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM` is `astc_4x4_unorm`); the
+  completeness and omission checks compare the same way;
 - a flag that is not a single bit of its raw constant at the same position,
   a non-`bool` field not named `reserved_<first>_<last>`, or defaults that
   are not all zero bits. One exception: a field that is itself a flag word
@@ -306,7 +334,10 @@ wrapper reports it as an error.
   `timer.Ticks` for SDL's `Uint64`), or `*H` / `?*H` for SDL's `T *`, where
   `H` is the API handle declaring `Raw = T` (`mouse.CursorFrameInfo` holds
   a `*Surface`). The non-optional form is only for a struct the caller
-  fills and SDL reads, where SDL refuses NULL;
+  fills and SDL reads, where SDL refuses NULL. A list SDL takes as a
+  pointer and a count may be `?[*]const M` for SDL's `const T *`, where
+  `M` is a struct mirror of `T` (`gpu.VertexInputState`'s vertex buffer
+  descriptions), or `?[*]const *H` for SDL's `T *const *` of handles;
 - an extern union that is not a union mirror: it declares `Raw`, an
   extern union of the raw layer, and has its size, alignment and fields,
   the same names in the same order, each of the raw field's type or a
@@ -349,4 +380,23 @@ functions) are called with Zig's formatting, not C's: `format.bounded`
 formats into a buffer on the caller's stack and the wrapper passes the
 result as one `%s`. Text longer than the buffer is cut after the last whole
 UTF-8 sequence that fits with `...` after it. The `va_list` twins are
-`superseded`.
+`superseded`, but for `SDL_vasprintf`, which is `std`. `text.print` is
+`format.bounded` for a program's own buffer, in place of `SDL_snprintf`.
+
+**Verdicts.** A function no wrapper calls has a verdict in `ci/ledger.zon`
+that names what replaces it: a `std.` path or a builtin (`@memmove`) for
+`std`, a `zplatform.` path for `superseded`. [docs/coverage.md](docs/coverage.md)
+has the rules.
+
+**One platform's functions.** A function SDL has on one of the targets this
+package builds, and only there, compiles on every target and fails with
+`error.NotSupported` on the others. One SDL has only on Android, iOS or the
+GDK, for which this package builds no SDL, goes in that platform's namespace,
+`system.android`, `system.ios` or `system.gdk`, and its ledger entry says
+`.platform`. Its wrapper is a `pub inline fn` that begins by refusing any other
+target with `@compileError`, in the words "zplatform.system: android.name
+exists only on Android". It is `inline` because the body of an inline function
+is compiled only where it is called: a walk may then take the address of every
+declaration on every target. `src/target.zig` says which platform a build is
+for. `src/testing/platform_calls.zig` compiles every such wrapper for its own
+platform, and `src/testing/platform_misuse/` proves the refusal.

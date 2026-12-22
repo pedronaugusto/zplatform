@@ -5,7 +5,57 @@
 //! `sdl` dependency, with SDL's export list and each header's functions for
 //! the completeness checks, and the macro shim `src/testing/abi_macros.c`
 //! compiled by C against the same headers.
+//!
+//! `addPlatformCheck` does the same for what only Android, iOS and the GDK
+//! have, which no target of this package shows.
 const std = @import("std");
+const sdl_target = @import("target.zig");
+
+/// A platform that has functions of its own and for which this package
+/// builds no SDL.
+pub const Platform = struct {
+    /// The checks' name for it.
+    name: []const u8,
+    /// The define SDL's headers test before what it alone has.
+    define: []const u8,
+    /// The macro that makes SDL's headers set `define` on `header_target`:
+    /// the one its compilers set (`SDL_platform_defines.h`), or, for iOS,
+    /// `define` itself, since the header reads Apple's SDK for that.
+    macro: []const u8,
+    /// A target Zig has C headers for, as near the platform's own ABI as
+    /// there is, to translate SDL's headers for.
+    header_target: std.Target.Query,
+    /// The platform's own target, for the wrappers.
+    target: std.Target.Query,
+    /// Whether that target is the GDK's.
+    gdk: bool = false,
+};
+
+/// Android, iOS and Microsoft's GDK.
+pub const platforms = [_]Platform{
+    .{
+        .name = "android",
+        .define = "SDL_PLATFORM_ANDROID",
+        .macro = "ANDROID",
+        .header_target = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
+        .target = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .android },
+    },
+    .{
+        .name = "ios",
+        .define = "SDL_PLATFORM_IOS",
+        .macro = "SDL_PLATFORM_IOS",
+        .header_target = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
+        .target = .{ .cpu_arch = .aarch64, .os_tag = .ios },
+    },
+    .{
+        .name = "gdk",
+        .define = "SDL_PLATFORM_GDK",
+        .macro = "_GAMING_DESKTOP",
+        .header_target = .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
+        .target = .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
+        .gdk = true,
+    },
+};
 
 /// What the ABI check compiles against for `target`, beside the package's
 /// own sources: SDL's header as translate-c reads it, and the lists
@@ -20,13 +70,15 @@ pub const Inputs = struct {
 };
 
 /// The translated header and its lists for `target`, made in `b` from the
-/// sources of `package` and the pinned `sdl`.
+/// sources of `package` and the pinned `sdl`, read as `platform` reads the
+/// header when one is given.
 pub fn inputs(
     b: *std.Build,
     package: *std.Build,
     sdl: *std.Build.Dependency,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
+    platform: ?Platform,
 ) Inputs {
     // SDL's headers as translate-c reads them, through the shim, which
     // includes `SDL3/SDL.h`, `SDL3/SDL_vulkan.h` and `SDL3/SDL_main.h`
@@ -42,6 +94,7 @@ pub fn inputs(
     });
     header.addIncludePath(sdl.path("include"));
     header.defineCMacro("ZP_ABI_PROTOTYPES", "1");
+    if (platform) |only| header.defineCMacro(only.macro, "1");
 
     // The functions each header exports and the names translate-c could not
     // render, listed by a host program: scanning that much text at compile
@@ -58,7 +111,38 @@ pub fn inputs(
     list.addFileArg(header.getOutput());
     list.addDirectoryArg2(sdl.path("include/SDL3"), .{});
     list.addFileArg(shim);
-    return .{ .header = header.getOutput(), .lists = list.addOutputFileArg2("sdl_lists.zig", .{}) };
+    const lists = list.addOutputFileArg2("sdl_lists.zig", .{});
+    if (platform) |only| list.addArg(only.define);
+    return .{ .header = header.getOutput(), .lists = lists };
+}
+
+/// What a check of `target` imports: the API, `sdl_h` and `sdl_lists`.
+///
+/// The two modules that declare externs, the API's and SDL's translated
+/// header, are stripped. The check's own modules keep their debug info, which
+/// glint's lint reads.
+fn importsOf(b: *std.Build, api: *std.Build.Module, read: Inputs, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
+    return b.allocator.dupe(std.Build.Module.Import, &.{
+        .{ .name = "zplatform", .module = api },
+        .{ .name = "sdl_h", .module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true }) },
+        .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
+    }) catch @panic("OOM");
+}
+
+/// The API, rooted at `src/zplatform.zig`, without SDL to link. It holds the
+/// raw layer as `c`: the checks reach both through it, since one file cannot
+/// be in two modules.
+fn apiModule(b: *std.Build, package: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, gdk: bool) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = package.path("src/zplatform.zig"),
+        .target = target,
+        .optimize = optimize,
+        .strip = true,
+        .imports = &.{
+            .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+            .{ .name = "sdl_target", .module = sdl_target.module(package, gdk) },
+        },
+    });
 }
 
 /// The two halves of the ABI check for one target.
@@ -81,27 +165,9 @@ pub fn addCheck(
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
 ) Check {
-    // The two modules that declare externs, the API's and SDL's translated
-    // header, are stripped. The check's own modules keep their debug info,
-    // which glint's lint reads.
-    // The API, rooted at `src/zplatform.zig`, holds the raw layer as `c`: the
-    // check reaches both through it, since one file cannot be in two modules.
-    const api = b.createModule(.{
-        .root_source_file = package.path("src/zplatform.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = true,
-        .imports = &.{
-            .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-        },
-    });
     const shim = package.path("src/testing/abi_macros.c");
-    const read = inputs(b, package, sdl, target, optimize);
-    const imports: []const std.Build.Module.Import = &.{
-        .{ .name = "zplatform", .module = api },
-        .{ .name = "sdl_h", .module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true }) },
-        .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
-    };
+    const read = inputs(b, package, sdl, target, optimize, null);
+    const imports = importsOf(b, apiModule(b, package, target, optimize, false), read, target, optimize);
 
     const declarations = b.addObject(.{
         .name = "abi",
@@ -135,4 +201,51 @@ pub fn addCheck(
     macros.root_module.addIncludePath(sdl.path("include"));
     macros.root_module.addCSourceFile(.{ .file = shim, .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
     return .{ .declarations = declarations, .macros = macros };
+}
+
+/// The two halves of a platform's check, both objects whose files nothing
+/// asks for: Zig analyzes them, and emits and links nothing.
+pub const PlatformCheck = struct {
+    /// `src/testing/abi_platform.zig`: what SDL's headers declare for the
+    /// platform alone, against the raw layer.
+    declarations: *std.Build.Step.Compile,
+    /// `src/testing/platform_calls.zig`: the wrappers of it, compiled for
+    /// the platform's own target. It asks for no libc, which Zig has for none
+    /// of them but the GDK's, and no SDK.
+    calls: *std.Build.Step.Compile,
+};
+
+/// The check of what only `platform` has, made in `b` from the sources of
+/// `package`.
+pub fn addPlatformCheck(
+    b: *std.Build,
+    package: *std.Build,
+    sdl: *std.Build.Dependency,
+    platform: Platform,
+    optimize: std.lang.Optimize,
+) PlatformCheck {
+    const header_target = b.resolveTargetQuery(platform.header_target);
+    const read = inputs(b, package, sdl, header_target, optimize, platform);
+    const target = b.resolveTargetQuery(platform.target);
+    return .{
+        .declarations = b.addObject(.{
+            .name = b.fmt("abi-{s}", .{platform.name}),
+            .root_module = b.createModule(.{
+                .root_source_file = package.path("src/testing/abi_platform.zig"),
+                .target = header_target,
+                .optimize = optimize,
+                .link_libc = true,
+                .imports = importsOf(b, apiModule(b, package, header_target, optimize, false), read, header_target, optimize),
+            }),
+        }),
+        .calls = b.addObject(.{
+            .name = b.fmt("calls-{s}", .{platform.name}),
+            .root_module = b.createModule(.{
+                .root_source_file = package.path("src/testing/platform_calls.zig"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zplatform", .module = apiModule(b, package, target, optimize, platform.gdk) }},
+            }),
+        }),
+    };
 }

@@ -3,10 +3,13 @@ const sdl_build = @import("build/sdl.zig");
 const linux = @import("build/linux.zig");
 const abi = @import("build/abi.zig");
 const probes = @import("build/linux/probes.zig");
+const sdl_target = @import("build/target.zig");
 
 /// The package: module `zplatform`, which links SDL 3.4.22 built from source,
-/// and the `SDL3` static library with SDL's public headers. There are no
-/// options beyond the target and the optimize mode.
+/// and the `SDL3` static library with SDL's public headers. The desktop
+/// targets, which are all it builds for, take no options beyond the target and
+/// the optimize mode. A target that needs a kit of the user's would take its
+/// path through a function here, never as a `-D` option.
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -21,6 +24,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+            .{ .name = "sdl_target", .module = sdl_target.module(b, false) },
         },
     });
     module.linkLibrary(lib);
@@ -54,7 +58,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     const test_step = b.step("test", "Run zplatform's tests and the ABI check; in ReleaseSafe the C smoke test, and on Linux the checks no host changes (host-free)");
     // Checks whose result is the same on every host. One host's tests run them.
-    const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI, and the Linux configuration's probes");
+    const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI, the Linux configuration's probes, and what only Android, iOS and the GDK have");
     if (b.graph.host.result.os.tag == .linux and hostSystem(target)) test_step.dependOn(host_free);
 
     //=====================================================================
@@ -103,11 +107,66 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     // The caller-buffer contracts' death tests: a short buffer, a
     // rectangle outside its surface or texture, a vertex attribute short of
-    // the vertices drawn, a gamepad open across a mapping reload
-    // (src/testing/buffer_death.zig). Those checks are
-    // aegis invariants, on in every build, so each case must stop its child
-    // in all three modes.
+    // the vertices drawn, an async file or a tray used after its end, a sort
+    // whose order contradicts itself, a file dialog's parent destroyed, with
+    // the gamepad mapping reload's pin of SDL's own behaviour
+    // (src/testing/buffer_death.zig). Those checks are aegis invariants, on
+    // in every build, so each case must stop its child in all three modes,
+    // each over zplatform built in that mode.
     addDeathTest(b, p, package, test_step, "buffer", target, optimize);
+
+    // The thread and lock contracts' death tests: a thread waited for twice
+    // or by itself, a lock destroyed under its holder, an initialisation
+    // left unfinished, thread storage changed as SDL frees it
+    // (src/testing/lock_death.zig). Those checks are aegis invariants, on in
+    // every build, so the program runs in all three modes, each over
+    // zplatform built in that mode.
+    addDeathTest(b, p, package, test_step, "lock", target, optimize);
+
+    // The GPU API's death tests (src/testing/gpu_death.zig): a bind past
+    // its stage's slots and a uniform push past SDL's uniform buffer must
+    // stop the child in all three modes, as invariants; a command buffer
+    // used off its thread and a main-thread call off the main thread must
+    // stop it where the thread checks are compiled in. Built in all three
+    // modes, each over zplatform built in that mode.
+    addDeathTest(b, p, package, test_step, "gpu", target, optimize);
+
+    // The device-stream misuse checks: each way of changing the binding of
+    // a stream from `audio.openDeviceStream` must fail to compile, with the
+    // error that says why. Each case is a file of its own in
+    // src/testing/device_stream_misuse/, whose compile passes only when it
+    // fails so.
+    for (device_stream_misuse) |misuse| {
+        const check = b.addObject(.{
+            .name = b.fmt("device-stream-misuse-{s}", .{misuse.case}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("src/testing/device_stream_misuse/{s}.zig", .{misuse.case})),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
+            }),
+        });
+        check.expect_errors = .{ .contains = misuse.@"error" };
+        host_free.dependOn(&check.step);
+    }
+
+    // The platform misuse checks: a call to a function that only Android,
+    // only iOS or only the GDK has must fail to compile for this target, with
+    // the error that says where it exists. Each case is a file of its own in
+    // src/testing/platform_misuse/.
+    for (platform_misuse) |misuse| {
+        const check = b.addObject(.{
+            .name = b.fmt("platform-misuse-{s}", .{misuse.case}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("src/testing/platform_misuse/{s}.zig", .{misuse.case})),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
+            }),
+        });
+        check.expect_errors = .{ .contains = misuse.@"error" };
+        host_free.dependOn(&check.step);
+    }
 
     // The D3D12 proof on WARP: SDL's Direct3D 12 GPU backend creates a
     // device on a GPU-less Windows machine's only adapter and clears,
@@ -163,7 +222,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     //=====================================================================
     // The ABI check: run for the target, and where the target is the
-    // host's own system, compiled for every other family target this host
+    // host's own system, compiled for every other target this host
     // builds.
     // Every declaration is compared at compile time, so for those the compile
     // is the check; only the macros run.
@@ -178,11 +237,22 @@ pub fn dev(b: *std.Build, tools: type) void {
     const both: []const *std.Build.Step = &.{ abi_step, test_step };
     const own = optimize == .debug and (hostSystem(target) or !isListed(target.result));
     addAbi(b, p, sdl, if (own) both else both[0..1], target, optimize);
-    if (hostSystem(target)) for (family_targets) |query| {
+    if (hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag;
         addAbi(b, p, sdl, if (mine) both else both[0..1], other, optimize);
+    };
+    // What only Android, iOS and the GDK have, for which this package builds
+    // no SDL: the declarations against SDL's header read as each of them
+    // reads it, and the wrappers compiled for each. Compiled alone, on any
+    // host.
+    if (hostSystem(target)) for (abi.platforms) |platform| {
+        const check = abi.addPlatformCheck(b, p, sdl, platform, optimize);
+        for ([_]*std.Build.Step{ abi_step, host_free }) |step| {
+            step.dependOn(&check.declarations.step);
+            step.dependOn(&check.calls.step);
+        }
     };
 
     // The tests analysed for the msvc ABI, where every C enum is signed. Only a
@@ -202,7 +272,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = .debug,
         }),
     });
-    const drift_inputs = abi.inputs(b, p, sdl, b.graph.host, optimize);
+    const drift_inputs = abi.inputs(b, p, sdl, b.graph.host, optimize, null);
     const drift = b.addRunArtifact(drift_program);
     drift.addArg(b.graph.zig_exe);
     drift.addDirectoryArg2(p.path("."), .{});
@@ -210,6 +280,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     drift.addFileArg(drift_inputs.header);
     drift.addFileArg(drift_inputs.lists);
     drift.addFileArg(p.dependency("aegis", .{ .target = b.graph.host, .optimize = optimize }).module("aegis").root_source_file.?);
+    drift.addFileArg(sdl_target.module(p, false).root_source_file.?);
     drift.setCwd(b.tmpPath());
     drift.has_side_effects = true;
     drift.expectExitCode(0);
@@ -246,7 +317,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     // A macOS target needs Apple's SDK, which only a Mac has, so the release
     // tier's cross job (on Linux) leaves it out: a Mac's own run compiles
     // the library for the other macOS architecture, in ReleaseSafe as above.
-    if (optimize == .safe and hostSystem(target)) for (family_targets) |query| {
+    if (optimize == .safe and hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (other.result.os.tag != .macos or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         test_step.dependOn(&sdl_build.library(p, sdl, other, optimize, .{}).step);
@@ -304,6 +375,16 @@ pub fn dev(b: *std.Build, tools: type) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(harvest_tests).step);
+    // The std names the ledger gives as replacements, looked up in std.
+    const std_names = b.addTest(.{
+        .name = "std-names",
+        .root_module = b.createModule(.{
+            .root_source_file = p.path("ci/std_names_test.zig"),
+            .target = b.graph.host,
+            .optimize = .debug,
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(std_names).step);
 
     if (refused) {
         const fail = b.addFail("zplatform: -Dsuite-abi=msvc needs the Windows SDK, which only a Windows host has");
@@ -336,8 +417,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The raw layer's enums have the integer the target's C compiler gives
     // them, also on the msvc ABI, which only a Windows host checks.
     _ = preflight.addCheck(b, p, "check-c-enums", "ci/c_enums.zig");
-    // No fuzz targets yet: the parsers' targets (BMP, PNG, WAV, gamepad
-    // mappings) come with the API that takes their input.
+    // There are no fuzz targets (docs/testing.md).
     // The benchmarks: the dynamic API's jump against SDL's implementation
     // called directly (docs/frame.md), over the package as a consumer gets it.
     preflight.addCi(b, p, .{
@@ -376,8 +456,61 @@ fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.l
     return b.allocator.dupe(std.Build.Module.Import, &.{.{ .name = "zplatform", .module = package.module("zplatform") }}) catch @panic("OOM");
 }
 
+/// The GPU tests' shaders for Vulkan (src/testing/shaders/), each compiled
+/// by Zig's own SPIR-V backend and embedded by src/gpu_test.zig under its
+/// name. SDL asks for Vulkan 1.0, which takes SPIR-V 1.0; the compute shader
+/// is SPIR-V 1.3, for its storage buffer.
+const spirv_shaders = [_]struct { name: []const u8, version: std.Target.spirv.Feature }{
+    .{ .name = "triangle_vertex", .version = .v1_0 },
+    .{ .name = "triangle_fragment", .version = .v1_0 },
+    .{ .name = "compute", .version = .v1_3 },
+};
+
+fn addSpirvShaders(b: *std.Build, p: *std.Build, module: *std.Build.Module) void {
+    for (spirv_shaders) |shader| {
+        const object = b.addObject(.{
+            .name = shader.name,
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("src/testing/shaders/{s}.zig", .{shader.name})),
+                .target = b.resolveTargetQuery(.{
+                    .cpu_arch = .spirv32,
+                    .os_tag = .vulkan,
+                    .cpu_model = .{ .explicit = &std.Target.spirv.cpu.generic },
+                    .cpu_features_add = std.Target.spirv.featureSet(&.{shader.version}),
+                }),
+                .optimize = .fast,
+            }),
+            // Zig 0.17.1 picks LLVM for an optimized build, and its LLVM
+            // backend crashes on a shader.
+            .use_llvm = false,
+        });
+        module.addAnonymousImport(b.fmt("{s}.spv", .{shader.name}), .{ .root_source_file = object.getEmittedBin() });
+    }
+}
+
 /// The examples under examples/, by file name.
 const examples = [_][]const u8{ "window", "text_input", "properties", "raw", "memory" };
+
+/// The files of src/testing/device_stream_misuse/, each with the end of
+/// the compile error it must fail with.
+const device_stream_misuse = [_]struct { case: []const u8, @"error": []const u8 }{
+    .{ .case = "unbind", .@"error" = ":?:?: error: zplatform.audio: a DeviceStream stays bound to its device for life, so it has no unbind " ++
+        "(SDL would half unbind it, UPSTREAM.md); destroy it, which closes its device" },
+    .{ .case = "bind_stream", .@"error" = wrong_stream },
+    .{ .case = "bind_streams", .@"error" = wrong_stream },
+    .{ .case = "unbind_streams", .@"error" = wrong_stream },
+};
+
+/// The error of a `*DeviceStream` given where a `*Stream` is taken.
+const wrong_stream = ":?:?: error: expected type '*audio.StreamOf(.app)', found '*audio.StreamOf(.device)'";
+
+/// The files of src/testing/platform_misuse/, each with the end of the
+/// compile error it must fail with.
+const platform_misuse = [_]struct { case: []const u8, @"error": []const u8 }{
+    .{ .case = "android", .@"error" = ":?:?: error: zplatform.system: android.getActivity exists only on Android" },
+    .{ .case = "ios", .@"error" = ":?:?: error: zplatform.system: ios.setEventPump exists only on iOS, tvOS and visionOS" },
+    .{ .case = "gdk", .@"error" = ":?:?: error: zplatform.system: gdk.getTaskQueue exists only with Microsoft's GDK" },
+};
 
 /// The ABI check of `target` under each of `steps`: its declarations compiled, never
 /// linked (`abi.Check`), and its macros run where the host runs the target,
@@ -416,15 +549,18 @@ fn abiOwner(target: std.Target) std.Target.Os.Tag {
 
 /// The tests, linked to no SDL yet.
 fn testsModule(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
-    return b.createModule(.{
+    const module = b.createModule(.{
         .root_source_file = p.path("src/tests.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
             .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+            .{ .name = "sdl_target", .module = sdl_target.module(p, false) },
             .{ .name = "shakedown", .module = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown") },
         },
     });
+    addSpirvShaders(b, p, module);
+    return module;
 }
 
 /// A program that runs each of its cases in a child of its own and judges how
@@ -455,8 +591,8 @@ fn addDeathTest(
     } else dependOnLinked(step, program);
 }
 
-/// The targets the family builds (docs/design.md §2).
-const family_targets = [_]std.Target.Query{
+/// The targets this package builds for (docs/design.md §2).
+const package_targets = [_]std.Target.Query{
     .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
     .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
     .{ .cpu_arch = .aarch64, .os_tag = .macos },
@@ -481,9 +617,9 @@ fn hostSystem(target: std.Build.ResolvedTarget) bool {
     return target.query.cpu_arch == null and target.query.os_tag == null and target.query.abi == null;
 }
 
-/// Whether `target` is one of `family_targets`.
+/// Whether `target` is one of `package_targets`.
 fn isListed(target: std.Target) bool {
-    for (family_targets) |query| {
+    for (package_targets) |query| {
         if (query.cpu_arch.? == target.cpu.arch and query.os_tag.? == target.os.tag and (query.abi orelse target.abi) == target.abi) return true;
     }
     return false;

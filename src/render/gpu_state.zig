@@ -2,9 +2,9 @@
 //! (`SDL_GPURenderState`): what `Renderer.createGpuRenderState` makes and
 //! `Renderer.setGpuRenderState` puts in place for the draws after it.
 //!
-//! The GPU API (`SDL_gpu.h`) is not wrapped yet, so the shader, textures,
-//! buffers and samplers are SDL's raw types from `zplatform.c.gpu`, and so
-//! is the device `Renderer.getGpuDevice` returns. Only a renderer made over
+//! The shader, textures, buffers and samplers are the GPU API's (`gpu`),
+//! and so is the device `Renderer.getGpuDevice` returns. Only a renderer
+//! made over
 //! the GPU API (`render.createGpuRenderer`, or the "gpu" driver by name)
 //! takes a state; any other fails to create one.
 //!
@@ -16,8 +16,11 @@
 const aegis = @import("aegis");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
+const gpu = @import("../gpu.zig");
+const mirror = @import("../mirror.zig");
+const ownership = @import("../ownership.zig");
 const properties = @import("../properties.zig");
-const thread_class = @import("../thread_class.zig");
+const thread_class = @import("../thread/class.zig");
 
 const Error = err.Error;
 const Properties = properties.Properties;
@@ -27,16 +30,14 @@ const Properties = properties.Properties;
 /// the objects in them must outlive the state.
 pub const CreateInfo = struct {
     /// The fragment shader the state's draws use. Required.
-    fragment_shader: *c.gpu.SDL_GPUShader,
+    fragment_shader: *gpu.Shader,
     /// The texture and sampler pairs the shader samples, bound after the
     /// one the draw's own texture takes.
-    sampler_bindings: []const c.gpu.SDL_GPUTextureSamplerBinding = &.{},
-    /// The storage textures the shader reads, as SDL types the list; each
-    /// entry must be a texture, not null.
-    storage_textures: []const ?*c.gpu.SDL_GPUTexture = &.{},
-    /// The storage buffers the shader reads, as SDL types the list; each
-    /// entry must be a buffer, not null.
-    storage_buffers: []const ?*c.gpu.SDL_GPUBuffer = &.{},
+    sampler_bindings: []const gpu.TextureSamplerBinding = &.{},
+    /// The storage textures the shader reads.
+    storage_textures: []const *gpu.Texture = &.{},
+    /// The storage buffers the shader reads.
+    storage_buffers: []const *gpu.Buffer = &.{},
     /// Extensions, or null for none. SDL 3.4 reads none.
     props: ?Properties = null,
 
@@ -44,13 +45,13 @@ pub const CreateInfo = struct {
     /// `error.TooLong` for a list longer than SDL's `Sint32` counts.
     pub fn toRaw(self: *const CreateInfo) Error!c.render.SDL_GPURenderStateCreateInfo {
         return .{
-            .fragment_shader = self.fragment_shader,
+            .fragment_shader = self.fragment_shader.toRaw(),
             .num_sampler_bindings = aegis.int.cast(i32, self.sampler_bindings.len) catch return error.TooLong,
-            .sampler_bindings = self.sampler_bindings.ptr,
+            .sampler_bindings = mirror.cast([*]const c.gpu.SDL_GPUTextureSamplerBinding, self.sampler_bindings.ptr),
             .num_storage_textures = aegis.int.cast(i32, self.storage_textures.len) catch return error.TooLong,
-            .storage_textures = self.storage_textures.ptr,
+            .storage_textures = ownership.nullablePointers(c.gpu.SDL_GPUTexture, mirror.cast([]const *c.gpu.SDL_GPUTexture, self.storage_textures)),
             .num_storage_buffers = aegis.int.cast(i32, self.storage_buffers.len) catch return error.TooLong,
-            .storage_buffers = self.storage_buffers.ptr,
+            .storage_buffers = ownership.nullablePointers(c.gpu.SDL_GPUBuffer, mirror.cast([]const *c.gpu.SDL_GPUBuffer, self.storage_buffers)),
             .props = if (self.props) |p| @backingInt(p) else 0,
         };
     }

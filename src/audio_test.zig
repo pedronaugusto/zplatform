@@ -1,12 +1,11 @@
 const std = @import("std");
-const builtin = @import("builtin");
-const assert = @import("assert.zig");
 const audio = @import("audio.zig");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const events = @import("events.zig");
 const init = @import("init.zig");
+const iostream = @import("iostream.zig");
 const memory = @import("memory.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
@@ -49,22 +48,6 @@ fn waitFor(context: anytype, comptime done: fn (@TypeOf(context)) bool) !void {
 fn drained(stream: *Stream) bool {
     return stream.getQueued() == 0;
 }
-
-/// Whether SDL's own `SDL_assert`s are compiled in: SDL's header turns
-/// them on when the C compiler does not optimise, which zplatform's build
-/// of SDL does in Debug alone.
-const sdl_asserts = builtin.optimize == .debug;
-
-/// An assertion handler that ignores what SDL reports, counting it.
-const Ignorer = struct {
-    calls: u32 = 0,
-
-    pub fn handle(self: *Ignorer, data: ?*const assert.Data) assert.State {
-        _ = data;
-        self.calls += 1;
-        return .ignore;
-    }
-};
 
 /// An ID no device has: SDL's IDs count up from 2 in steps of 4.
 const unknown_device: AudioDeviceId = @fromBackingInt(0x7FFF_FFF3);
@@ -266,24 +249,22 @@ test "a stream bound to the dummy device drains, and binding follows SDL's rules
     try stream.resumeDevice();
     try expect(!device.paused());
 
-    // A stream binds once. SDL's check of a bound stream trips one of its
-    // own assertions first (UPSTREAM.md), on in the Debug build of SDL
-    // only; ignored, the call fails as SDL means it to.
+    // A stream binds once: the wrapper refuses a bound one before SDL,
+    // whose own check trips a wrong assertion first (UPSTREAM.md), to this
+    // device and to another alike.
     const other = try audio.createStream(stereo, null);
     defer other.destroy();
-    {
-        assert.resetReport();
-        defer assert.resetReport();
-        var ignorer: Ignorer = .{};
-        const handler = assert.setHandler(&ignorer);
-        defer handler.remove();
-        try expectError(error.SdlFailed, device.bindStream(stream));
-        try expectMessage("already bound");
-        // Binding several is all or nothing.
-        try expectError(error.SdlFailed, device.bindStreams(&.{ other, stream }));
-        try expect(other.getDevice() == null);
-        try expectEqual(@as(u32, if (sdl_asserts) 2 else 0), ignorer.calls);
-    }
+    try expectError(error.AlreadyBound, device.bindStream(stream));
+    const second = try AudioDeviceId.default_playback.open(null);
+    defer second.close();
+    try expectError(error.AlreadyBound, second.bindStream(stream));
+    try expectEqual(device.id, stream.getDevice().?);
+    // Binding several is all or nothing, and a stream listed twice, which
+    // SDL would link to itself, is refused as bound.
+    try expectError(error.AlreadyBound, device.bindStreams(&.{ other, stream }));
+    try expect(other.getDevice() == null);
+    try expectError(error.AlreadyBound, device.bindStreams(&.{ other, other }));
+    try expect(other.getDevice() == null);
     try device.bindStreams(&.{other});
     try expectEqual(device.id, other.getDevice().?);
     audio.unbindStreams(&.{ stream, other });
@@ -309,7 +290,8 @@ const Feeder = struct {
     thread: std.atomic.Value(std.Thread.Id) = .init(0),
     lock_held: std.atomic.Value(bool) = .init(true),
 
-    pub fn get(self: *Feeder, stream: *Stream, additional: usize, total: usize) void {
+    /// `stream` is a `*Stream` or a `*DeviceStream`, as the stream fed is.
+    pub fn get(self: *Feeder, stream: anytype, additional: usize, total: usize) void {
         self.thread.store(std.Thread.getCurrentId(), .monotonic);
         if (additional > total) self.lock_held.store(false, .monotonic);
         const silence: [4096]u8 = @splat(0);
@@ -460,31 +442,45 @@ test "a device stream opens paused, and destroying it closes its device" {
     try stream.resumeDevice();
     try waitFor(&feeder, fedThrice);
     fed.remove();
-    // Its binding cannot change.
-    stream.unbind();
-    try expectEqual(id, stream.getDevice().?);
+    // Its binding cannot change: unbinding it or binding it elsewhere does
+    // not compile (the build's device-stream-misuse checks), and its
+    // device takes no other stream.
     const other = try audio.createStream(stereo, null);
     defer other.destroy();
-    audio.unbindStreams(&.{ stream, other });
-    try expectEqual(id, stream.getDevice().?);
     try expectError(error.SdlFailed, device.bindStream(other));
-    try expectError(error.SdlFailed, device.bindStream(stream));
+    try expectMessage("SDL_OpenAudioDeviceStream");
+    try expectEqual(id, stream.getDevice().?);
     stream.destroy();
     try expectError(error.SdlFailed, device.getGain());
 
     try expectError(error.SdlFailed, audio.openDeviceStream(unknown_device, null));
 }
 
+test "a device stream is its own type, which the binding functions do not take" {
+    try headless.setUp();
+    // The misuse itself fails to compile, each case in a build of its own
+    // (src/testing/device_stream_misuse/); this pins the types it rests on.
+    try expect(*audio.DeviceStream != *Stream);
+    try expect(@typeInfo(@TypeOf(audio.openDeviceStream)).@"fn".return_type.? == err.Error!*audio.DeviceStream);
+    try expect(@typeInfo(@TypeOf(audio.Device.bindStream)).@"fn".param_types[1].? == *Stream);
+    try expect(@typeInfo(@TypeOf(audio.Device.bindStreams)).@"fn".param_types[1].? == []const *Stream);
+    try expect(@typeInfo(@TypeOf(audio.unbindStreams)).@"fn".param_types[0].? == []const *Stream);
+    // One SDL type under both, and no state of their own.
+    try expect(audio.DeviceStream.Raw == Stream.Raw);
+    try expect(@sizeOf(*audio.DeviceStream) == @sizeOf(*Stream));
+}
+
 test "SDL's unbind of a device stream leaves the device reading it" {
     try headless.setUp();
     try init.init(flags);
     defer init.quitSubSystem(flags);
-    // This pins the SDL behaviour Stream.unbind steps around (UPSTREAM.md),
-    // so that an upstream fix shows. The raw stream's device is closed
-    // before the stream is destroyed, which is safe.
+    // This pins the SDL behaviour `DeviceStream` rules out by having no
+    // unbind (UPSTREAM.md), so that an upstream fix shows. The raw
+    // stream's device is closed before the stream is destroyed, which is
+    // safe.
     const raw = c.audio.SDL_OpenAudioDeviceStream(c.audio.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, null, null, null) orelse
         return error.SdlFailed;
-    const stream: *Stream = .fromRaw(raw);
+    const stream: *audio.DeviceStream = .fromRaw(raw);
     const id = stream.getDevice().?;
     var feeder: Feeder = .{};
     const fed = stream.setGetCallback(&feeder);
@@ -548,7 +544,7 @@ test "the disk driver writes what a stream played, and records what a file holds
     // stereo to play, 1,600 of mono to record.
     var ramp: [1600]i16 = undefined;
     for (&ramp, 1..) |*sample, i| sample.* = @intCast(i * 17);
-    if (!c.iostream.SDL_SaveFile(in_path, &ramp, @sizeOf(@TypeOf(ramp)))) return error.SdlFailed;
+    try iostream.saveFile(in_path, std.mem.sliceAsBytes(&ramp));
 
     const priority = try useDisk(out_path, in_path);
     defer leaveDisk(priority);
@@ -572,10 +568,9 @@ test "the disk driver writes what a stream played, and records what a file holds
         c.timer.SDL_Delay(250);
         device.close();
     }
-    var size: usize = 0;
-    const written = c.iostream.SDL_LoadFile(out_path, &size) orelse return error.SdlFailed;
-    defer c.stdinc.SDL_free(written);
-    const bytes = @as([*]const u8, @ptrCast(written))[0..size];
+    const written = try iostream.loadFile(out_path);
+    defer written.deinit();
+    const bytes = written.items;
     const start = std.mem.find(u8, bytes, std.mem.sliceAsBytes(ramp[0..1])) orelse return error.NotPlayed;
     try expect(bytes.len - start >= @sizeOf(@TypeOf(ramp)));
     try expectEqualSlices(u8, std.mem.sliceAsBytes(&ramp), bytes[start..][0..@sizeOf(@TypeOf(ramp))]);
@@ -830,7 +825,7 @@ test "a WAV file loads from memory and from a path, and a damaged one fails" {
     try headless.setUp();
     const samples = [_]i16{ 0, 1000, -1000, 32767, -32768, 7 };
     const file = wavFile(&samples);
-    const io = c.iostream.SDL_IOFromConstMem(&file, file.len) orelse return error.SdlFailed;
+    const io = try iostream.IoStream.fromConstMem(&file);
     const wav = try audio.loadWavIo(io, true);
     defer wav.deinit();
     try expectEqual(AudioSpec{ .format = .s16le, .channels = 1, .freq = 8000 }, wav.spec);
@@ -842,18 +837,17 @@ test "a WAV file loads from memory and from a path, and a damaged one fails" {
     defer tmp.cleanup();
     var path_buffer: [128]u8 = undefined;
     const path = try std.mem.printSentinel(&path_buffer, ".zig-cache/tmp/{s}/sound.wav", .{tmp.sub_path}, 0);
-    if (!c.iostream.SDL_SaveFile(path, &file, file.len)) return error.SdlFailed;
+    try iostream.saveFile(path, &file);
     const from_path = try audio.loadWav(path);
     defer from_path.deinit();
     try expectEqualSlices(u8, wav.data.items, from_path.data.items);
 
     try expectError(error.SdlFailed, audio.loadWav(".zig-cache/tmp/zplatform-no-such-sound.wav"));
-    const garbage = "RIFF but not a wave at all";
-    const garbage_io = c.iostream.SDL_IOFromConstMem(garbage, garbage.len) orelse return error.SdlFailed;
+    const garbage_io = try iostream.IoStream.fromConstMem("RIFF but not a wave at all");
     try expectError(error.SdlFailed, audio.loadWavIo(garbage_io, true));
     // Cut short in its data: SDL's default is to keep what is there.
-    const cut = c.iostream.SDL_IOFromConstMem(&file, file.len - 3) orelse return error.SdlFailed;
-    defer _ = c.iostream.SDL_CloseIO(cut);
+    const cut = try iostream.IoStream.fromConstMem(file[0 .. file.len - 3]);
+    defer cut.close() catch {};
     const truncated = try audio.loadWavIo(cut, false);
     defer truncated.deinit();
     try expect(truncated.data.items.len < wav.data.items.len);

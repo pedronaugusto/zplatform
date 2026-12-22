@@ -46,10 +46,11 @@ const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
+const main_thread = @import("main_thread.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
 const usb = @import("usb.zig");
 
@@ -229,11 +230,22 @@ pub const DeviceList = struct {
 /// checks it, so it needs no lock.
 var references: usize = 0;
 
+/// What `init` fails with: SDL's failure, and `error.MainNotReady` before
+/// SDL knows its main thread.
+pub const InitError = Error || err.MainNotReady;
+
 /// Starts HIDAPI, or counts one more reference when it runs. Each `init`
 /// needs its `exit`. Starting it may register hint callbacks and, on Linux,
-/// load udev. Fails when no backend starts. Call it on the main thread.
-pub fn init() Error!void {
+/// load udev and libusb. Fails when no backend starts. Call it on the main
+/// thread.
+///
+/// It may be called before `init.init`, but until `init.init` or
+/// `app.setMainReady` has run it fails with `error.MainNotReady`, on every
+/// platform: on Linux SDL starts a thread for libusb here, and would take
+/// the caller for its main thread.
+pub fn init() InitError!void {
     thread_class.main();
+    if (!try main_thread.isRecorded()) return error.MainNotReady;
     if (c.hidapi.SDL_hid_init() < 0) return error.SdlFailed;
     references += 1;
 }

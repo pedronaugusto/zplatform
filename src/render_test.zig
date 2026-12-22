@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const c = @import("c.zig");
 const err = @import("error.zig");
+const gpu = @import("gpu.zig");
 const init = @import("init.zig");
 const memory = @import("memory.zig");
 const pixels = @import("pixels.zig");
@@ -236,7 +237,7 @@ test "the backends' own objects are null or refused on the software renderer" {
     defer target.destroy();
     const renderer = try render.createSoftwareRenderer(target);
     defer renderer.destroy();
-    try expectEqual(@as(?*c.gpu.SDL_GPUDevice, null), renderer.getGpuDevice());
+    try expectEqual(@as(?*gpu.Device, null), renderer.getGpuDevice());
     try expectEqual(@as(?*anyopaque, null), renderer.getMetalLayer());
     try expectEqual(@as(?*anyopaque, null), renderer.getMetalCommandEncoder());
     try expectError(error.SdlFailed, renderer.addVulkanSemaphores(0, 0, 0));
@@ -255,13 +256,13 @@ test "a GPU render state is refused on a renderer that is not over the GPU API, 
     defer target.destroy();
     const renderer = try render.createSoftwareRenderer(target);
     defer renderer.destroy();
-    const shader = fakeGpu(c.gpu.SDL_GPUShader);
+    const shader = fakeGpu(gpu.Shader);
     try expectError(error.SdlFailed, renderer.createGpuRenderState(.{ .fragment_shader = shader }));
     try expectMessage("GPU device");
 
-    const texture = fakeGpu(c.gpu.SDL_GPUTexture);
-    const one = [_]?*c.gpu.SDL_GPUTexture{texture};
-    const too_many = @as([*]const ?*c.gpu.SDL_GPUTexture, &one)[0 .. @as(usize, std.math.maxInt(i32)) + 1];
+    const texture = fakeGpu(gpu.Texture);
+    const one = [_]*gpu.Texture{texture};
+    const too_many = @as([*]const *gpu.Texture, &one)[0 .. @as(usize, std.math.maxInt(i32)) + 1];
     try expectError(error.TooLong, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_textures = too_many }));
     // A null state puts SDL's own shaders back.
     try renderer.setGpuRenderState(null);

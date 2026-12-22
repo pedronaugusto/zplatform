@@ -4,7 +4,7 @@ test {
     _ = @import("zplatform.zig");
     _ = @import("error_test.zig");
     _ = @import("ownership_test.zig");
-    _ = @import("thread_class_test.zig");
+    _ = @import("thread/class_test.zig");
     _ = @import("callback_test.zig");
     _ = @import("memory_test.zig");
     _ = @import("format_test.zig");
@@ -26,6 +26,9 @@ test {
     _ = @import("blend_mode_test.zig");
     _ = @import("surface_test.zig");
     _ = @import("render_test.zig");
+    _ = @import("gpu_test.zig");
+    _ = @import("vulkan_test.zig");
+    _ = @import("metal_test.zig");
     _ = @import("clipboard_test.zig");
     _ = @import("events_test.zig");
     _ = @import("keyboard_test.zig");
@@ -42,4 +45,27 @@ test {
     _ = @import("app_test.zig");
     _ = @import("testing/allocation_test.zig");
     _ = @import("testing/abi_lists.zig");
+    _ = @import("iostream_test.zig");
+    _ = @import("asyncio_test.zig");
+    _ = @import("process_test.zig");
+    _ = @import("loadso_test.zig");
+    _ = @import("filesystem_test.zig");
+    _ = @import("storage_test.zig");
+    _ = @import("dialog_test.zig");
+    _ = @import("mutex_test.zig");
+    _ = @import("thread_test.zig");
+    _ = @import("atomic_test.zig");
+    _ = @import("environment_test.zig");
+    _ = @import("iconv_test.zig");
+    _ = @import("sort_test.zig");
+    _ = @import("system_test.zig");
+    _ = @import("cpu_info_test.zig");
+    _ = @import("power_test.zig");
+    _ = @import("locale_test.zig");
+    _ = @import("misc_test.zig");
+    _ = @import("tray_test.zig");
+    _ = @import("text_test.zig");
+    _ = @import("random_test.zig");
+    _ = @import("math_test.zig");
+    _ = @import("stdinc_test.zig");
 }

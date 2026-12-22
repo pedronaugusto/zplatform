@@ -22,7 +22,7 @@
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
-const thread_class = @import("../thread_class.zig");
+const thread_class = @import("../thread/class.zig");
 
 const Error = err.Error;
 const Window = @import("window.zig").Window;

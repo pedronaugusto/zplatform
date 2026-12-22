@@ -16,7 +16,7 @@ const c = @import("c.zig");
 const aegis = @import("aegis");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const Window = @import("video/window.zig").Window;
 
 const Error = err.Error;

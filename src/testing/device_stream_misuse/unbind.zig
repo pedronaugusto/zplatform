@@ -1,0 +1,17 @@
+//! A misuse of a device stream that must not compile: it is unbound.
+//! SDL leaves a stream from `audio.openDeviceStream` in its device's list
+//! when asked to unbind it (UPSTREAM.md), so `audio.DeviceStream` offers no
+//! way to. The build compiles this file and passes only when that fails with
+//! the error `build.zig` gives for it (`device_stream_misuse`).
+
+const zplatform = @import("zplatform");
+
+const audio = zplatform.audio;
+
+comptime {
+    _ = &misuse;
+}
+
+fn misuse(stream: *audio.DeviceStream) void {
+    stream.unbind();
+}

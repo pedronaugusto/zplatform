@@ -13,7 +13,7 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 
 const Error = err.Error;
 

@@ -25,6 +25,7 @@ pub const references: []const gantry.rules.ReferenceRule = &.{
         "builtin",
         "sdl_h",
         "sdl_lists",
+        "sdl_target",
         "shakedown",
         "std",
         "zplatform",

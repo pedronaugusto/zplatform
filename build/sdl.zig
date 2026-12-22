@@ -73,6 +73,11 @@ pub fn library(
             .{os},
         ),
     }
+    // Zig gives Android as Linux with an ABI of its own.
+    if (target.result.abi.isAndroid()) std.process.fatal(
+        "zplatform: SDL is built for linux, macos and windows only; the target is Android",
+        .{},
+    );
     if (os == .windows and target.result.abi != .gnu and target.result.abi != .msvc) {
         std.process.fatal(
             "zplatform: a Windows target must use the gnu or msvc ABI; the target ABI is {t}",

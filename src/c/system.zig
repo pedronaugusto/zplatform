@@ -1,11 +1,14 @@
 //! SDL_system.h, SDL 3.4.22.
 //!
 //! Every function here is declared on every target, as SDL exports a stub
-//! for each on every platform. The types and constants SDL's header declares
-//! only for Windows, iOS, Android or GDK are not `pub`: on a target whose
-//! header hides them they have no C twin, and the ABI check refuses a public
-//! declaration it cannot pair. The functions that use them are compared,
-//! callback included, on a target whose header shows them.
+//! for each on every platform. The types SDL's header declares only for
+//! Windows, iOS, Android or GDK are not `pub`: on a target whose header hides
+//! them they have no C twin, and the ABI check refuses a public type it cannot
+//! pair. The functions that use them are compared, callback included, where
+//! the header shows them, and so are Android's two constants: on Windows by
+//! the ABI check of that target, and for iOS, Android and GDK by
+//! `src/testing/abi_platform.zig`, which reads the header as each of them
+//! does.
 const SDL_DisplayID = @import("video.zig").SDL_DisplayID;
 const SDL_Window = @import("video.zig").SDL_Window;
 const CEnum = @import("enum.zig").CEnum;
@@ -42,8 +45,8 @@ pub extern fn SDL_SendAndroidBackButton() void;
 
 // Android (SDL_PLATFORM_ANDROID): the bits of
 // `SDL_GetAndroidExternalStorageState`.
-const SDL_ANDROID_EXTERNAL_STORAGE_READ: u32 = 0x01;
-const SDL_ANDROID_EXTERNAL_STORAGE_WRITE: u32 = 0x02;
+pub const SDL_ANDROID_EXTERNAL_STORAGE_READ: u32 = 0x01;
+pub const SDL_ANDROID_EXTERNAL_STORAGE_WRITE: u32 = 0x02;
 
 pub extern fn SDL_GetAndroidInternalStoragePath() ?[*:0]const u8;
 pub extern fn SDL_GetAndroidExternalStorageState() u32;

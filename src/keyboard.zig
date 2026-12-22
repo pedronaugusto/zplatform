@@ -23,7 +23,7 @@ const c_enum = @import("c/enum.zig");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const video = @import("video.zig");
 const keys = @import("keyboard/keys.zig");
 

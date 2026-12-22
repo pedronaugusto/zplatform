@@ -32,9 +32,10 @@
 //! otherwise is `c/sdl_main.zig`, for `SDL_main.h` (`renamed_headers`). A second block proves
 //! that every function SDL exports (`SDL_dynapi.sym`) is declared somewhere.
 //!
-//! A function the host's headers hide (Android, iOS, GDK) has no twin here;
-//! it is checked for presence in the export list only, and compared on a
-//! target whose headers show it. A twin translate-c could not render (a
+//! What the target's headers hide (Android, iOS, GDK) has no twin here: a
+//! function is checked for presence in the export list, a constant for being
+//! theirs, and `abi_platform.zig` compares both with the header as each of
+//! those systems reads it. A twin translate-c could not render (a
 //! `@compileError` in its output) cannot be touched, so it too is checked for
 //! presence only. Which names those are, and which functions each header
 //! exports, `abi_lists.zig` reads from the text at build time (`sdl_lists`).
@@ -51,24 +52,25 @@
 //! for field.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const zplatform = @import("zplatform");
 const c = zplatform.c;
 const h = @import("sdl_h");
 const lists = @import("sdl_lists");
+const compare = @import("abi_compare.zig");
 const shape = @import("abi_shape.zig");
 
-const Pointer = shape.Pointer;
 const assertPinned = shape.assertPinned;
 const fail = shape.fail;
 const fileName = shape.fileName;
 const num = shape.num;
-const pointerOf = shape.pointerOf;
 const quota = shape.quota;
-
-fn params(comptime n: usize) []const u8 {
-    return num(n) ++ (if (n == 1) " parameter" else " parameters");
-}
+const baseName = compare.baseName;
+const params = compare.params;
+const sameConstant = compare.sameConstant;
+const sameFn = compare.sameFn;
+const sameLayout = compare.sameLayout;
+const sameType = compare.sameType;
+const vaListParams = compare.vaListParams;
 
 // ---------------------------------------------------------------------------
 // Names
@@ -88,18 +90,6 @@ fn headerName(comptime file: []const u8) []const u8 {
         if (std.mem.eql(u8, renamed.file, file)) return renamed.header;
     }
     return "SDL_" ++ file ++ ".h";
-}
-
-/// A type's own name with its namespace and translate-c's tag prefix removed:
-/// `zplatform.c.assert.SDL_AssertData` and `sdl_h.struct_SDL_AssertData` are
-/// both `SDL_AssertData`.
-fn baseName(comptime T: type) []const u8 {
-    var name: []const u8 = @typeName(T);
-    if (std.mem.findScalarLast(u8, name, '.')) |dot| name = name[dot + 1 ..];
-    for ([_][]const u8{ "struct_", "union_", "enum_" }) |tag| {
-        if (std.mem.startsWith(u8, name, tag)) return name[tag.len..];
-    }
-    return name;
 }
 
 /// The C type named `name`, under its typedef or its tag.
@@ -195,272 +185,6 @@ fn isUntranslated(comptime name: []const u8) bool {
 }
 
 // ---------------------------------------------------------------------------
-// Type comparison
-
-/// `Ours` (the Zig side) against `Theirs` (translate-c's), as a value crosses
-/// the boundary.
-fn sameType(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    if (std.mem.find(u8, @typeName(Ours), "VaList") != null) {
-        fail(what ++ " is `" ++ @typeName(Ours) ++ "`; `std.builtin.VaList` is not C's va_list as passed, and a va_list parameter is `?*anyopaque`");
-    }
-    if (isDistinctVaList(Theirs)) {
-        fail(what ++ " is C's va_list (`" ++ @typeName(Theirs) ++ "`), where SDL's header declares no va_list parameter");
-    }
-    const ours = pointerOf(Ours);
-    const theirs = pointerOf(Theirs);
-    if (ours != null or theirs != null) {
-        if (ours == null) fail(what ++ " is a pointer in C but `" ++ @typeName(Ours) ++ "` on the Zig side");
-        if (theirs == null) fail(what ++ " is `" ++ @typeName(Ours) ++ "` on the Zig side but `" ++ @typeName(Theirs) ++ "` in C");
-        const o = ours.?;
-        const t = theirs.?;
-        if (o.c) fail(what ++ " is a C pointer (`[*c]`) on the Zig side; the raw layer writes the pointer it means");
-        if (!o.optional) fail(what ++ " is a non-optional pointer on the Zig side; every pointer in the raw layer is optional, as C's are");
-        sameSize(what, Ours, Theirs);
-        if (o.is_const != t.is_const) {
-            fail(what ++ " points to " ++ (if (o.is_const) "const" else "mutable") ++ " data on the Zig side but " ++
-                (if (t.is_const) "const" else "mutable") ++ " data in C");
-        }
-        samePointee(what, o.child, t.child);
-        return;
-    }
-    sameValueType(what, Ours, Theirs);
-}
-
-// ---------------------------------------------------------------------------
-// va_list
-
-/// A parameter SDL's header declares `va_list`: `?*anyopaque` on the Zig side,
-/// and in C this target's va_list as passed. Which parameters those are comes
-/// from the header's text, since on Windows and Apple arm64 C's va_list is a
-/// `char *` that no type can tell from any other.
-fn sameVaList(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    if (Ours != ?*anyopaque) {
-        fail(what ++ " is a va_list in C but `" ++ @typeName(Ours) ++ "` on the Zig side; a va_list parameter is `?*anyopaque`");
-    }
-    const Passed = vaListPassed();
-    if (Theirs != Passed) {
-        fail(what ++ " is declared `va_list` by SDL's header, but translate-c gives it `" ++ @typeName(Theirs) ++
-            "`, not this target's va_list as passed, `" ++ @typeName(Passed) ++ "`");
-    }
-}
-
-/// The type translate-c gives a parameter declared `va_list` on this target,
-/// once this target's va_list is asserted to be what BINDING.md's ABI facts
-/// say, and so passed pointer-sized. A target with no stated fact is refused.
-fn vaListPassed() type {
-    const target = builtin.target;
-    const V = h.va_list;
-    const where = "C's va_list on " ++ @tagName(target.cpu.arch) ++ "-" ++ @tagName(target.os.tag) ++ " is `" ++ @typeName(V) ++ "`, ";
-    if (target.os.tag == .windows or (target.cpu.arch == .aarch64 and target.os.tag.isDarwin())) {
-        // Windows and Apple arm64: `char *`.
-        if (V != [*c]u8) fail(where ++ "not the `char *` of Windows and Apple arm64");
-        if (@sizeOf(V) != @sizeOf(?*anyopaque)) fail(where ++ "which is not pointer-sized");
-        return V;
-    }
-    switch (target.cpu.arch) {
-        .x86_64 => {
-            // SysV: an array of one `__va_list_tag`. A parameter of array type
-            // is a pointer to its first element.
-            const ok = switch (@typeInfo(V)) {
-                .array => |a| a.len == 1 and @typeInfo(a.child) == .@"struct",
-                else => false,
-            };
-            if (!ok) fail(where ++ "not the one-element array of x86_64 SysV");
-            const Passed = [*c]@typeInfo(V).array.child;
-            if (@sizeOf(Passed) != @sizeOf(?*anyopaque)) fail(where ++ "which does not decay to a pointer-sized value");
-            return Passed;
-        },
-        .aarch64 => {
-            // AAPCS64: a 32-byte struct. A composite larger than 16 bytes is
-            // passed as a pointer to a copy (AAPCS64 B.4).
-            if (@typeInfo(V) != .@"struct" or @sizeOf(V) != 32) fail(where ++ "not the 32-byte struct of AAPCS64");
-            return V;
-        },
-        else => fail(where ++ "and BINDING.md states no fact for how C passes it there; state one before checking this target"),
-    }
-}
-
-/// Whether `T` is a type only C's va_list has: the decayed array of x86_64
-/// SysV, or AAPCS64's struct. Windows' and Apple arm64's `char *` is not.
-fn isDistinctVaList(comptime T: type) bool {
-    return switch (@typeInfo(h.va_list)) {
-        .array => |a| T == [*c]a.child,
-        .@"struct" => T == h.va_list,
-        else => false,
-    };
-}
-
-/// The indices of `name`'s parameters that SDL's header declares `va_list`.
-fn vaListParams(comptime name: []const u8) []const usize {
-    return if (@hasDecl(lists.va_list_params, name)) &@field(lists.va_list_params, name) else &.{};
-}
-
-/// Whether parameter `i` is one of `va_params`.
-fn isVaListParam(comptime va_params: []const usize, comptime i: usize) bool {
-    for (va_params) |v| if (v == i) return true;
-    return false;
-}
-
-fn sameSize(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    if (@sizeOf(Ours) != @sizeOf(Theirs)) {
-        fail(what ++ " is " ++ num(@sizeOf(Ours)) ++ " bytes on the Zig side but " ++ num(@sizeOf(Theirs)) ++ " in C");
-    }
-    if (@alignOf(Ours) != @alignOf(Theirs)) {
-        fail(what ++ " is aligned to " ++ num(@alignOf(Ours)) ++ " on the Zig side but " ++ num(@alignOf(Theirs)) ++ " in C");
-    }
-}
-
-/// What a pointer points to. A pointee is compared shallowly: a struct by its
-/// name and size, since its own declaration is compared field by field.
-fn samePointee(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    const pointee = what ++ " (pointee)";
-    if (Ours == anyopaque or Theirs == anyopaque) {
-        if (Ours != Theirs) fail(pointee ++ " is `" ++ @typeName(Ours) ++ "` on the Zig side but `" ++ @typeName(Theirs) ++ "` in C; `void *` is `anyopaque`, and only it");
-        return;
-    }
-    switch (@typeInfo(Ours)) {
-        .@"fn" => {
-            if (@typeInfo(Theirs) != .@"fn") fail(pointee ++ " is a function on the Zig side but not in C");
-            sameFn(what ++ " (callback)", Ours, Theirs, true, &.{});
-        },
-        .@"opaque" => {
-            if (@typeInfo(Theirs) != .@"opaque") fail(pointee ++ " is opaque on the Zig side but not in C");
-            sameName(pointee, Ours, Theirs);
-        },
-        .@"struct", .@"union" => {
-            if (std.meta.activeTag(@typeInfo(Theirs)) != std.meta.activeTag(@typeInfo(Ours))) fail(pointee ++ " is a " ++ @tagName(@typeInfo(Ours)) ++ " on the Zig side but not in C");
-            sameSize(pointee, Ours, Theirs);
-            if (isNamed(Theirs)) sameName(pointee, Ours, Theirs) else sameLayout(pointee, Ours, Theirs);
-        },
-        .optional, .pointer => sameType(pointee, Ours, Theirs),
-        .int, .float, .bool => {
-            sameSize(pointee, Ours, Theirs);
-            sameKind(pointee, Ours, Theirs);
-        },
-        .array => sameValueType(pointee, Ours, Theirs),
-        else => fail(pointee ++ " is `" ++ @typeName(Ours) ++ "`, which the check cannot classify"),
-    }
-}
-
-fn isNamed(comptime T: type) bool {
-    return std.mem.find(u8, @typeName(T), "unnamed") == null and std.mem.find(u8, @typeName(T), "anon") == null;
-}
-
-fn sameName(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    if (!std.mem.eql(u8, baseName(Ours), baseName(Theirs))) {
-        fail(what ++ " is `" ++ baseName(Ours) ++ "` on the Zig side but `" ++ baseName(Theirs) ++ "` in C");
-    }
-}
-
-fn sameKind(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    const o = @typeInfo(Ours);
-    const t = @typeInfo(Theirs);
-    if (std.meta.activeTag(o) != std.meta.activeTag(t)) {
-        fail(what ++ " is " ++ @tagName(o) ++ " `" ++ @typeName(Ours) ++ "` on the Zig side but " ++ @tagName(t) ++ " `" ++ @typeName(Theirs) ++ "` in C");
-    }
-}
-
-/// A value that is not a pointer: a scalar, an array, or a struct or union
-/// passed by value.
-fn sameValueType(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    switch (@typeInfo(Ours)) {
-        .void => if (Theirs != void) fail(what ++ " is void on the Zig side but `" ++ @typeName(Theirs) ++ "` in C"),
-        .bool, .float => {
-            sameKind(what, Ours, Theirs);
-            sameSize(what, Ours, Theirs);
-        },
-        .int => |o| {
-            sameKind(what, Ours, Theirs);
-            sameSize(what, Ours, Theirs);
-            const t = @typeInfo(Theirs).int;
-            if (o.signedness != t.signedness) {
-                fail(what ++ " is " ++ @tagName(o.signedness) ++ " `" ++ @typeName(Ours) ++ "` on the Zig side but " ++
-                    @tagName(t.signedness) ++ " `" ++ @typeName(Theirs) ++ "` in C");
-            }
-        },
-        .array => |o| {
-            if (@typeInfo(Theirs) != .array) fail(what ++ " is an array on the Zig side but not in C");
-            const t = @typeInfo(Theirs).array;
-            if (o.len != t.len) fail(what ++ " has " ++ num(o.len) ++ " elements on the Zig side but " ++ num(t.len) ++ " in C");
-            sameValueType(what ++ " (element)", o.child, t.child);
-        },
-        .@"struct", .@"union" => {
-            if (std.meta.activeTag(@typeInfo(Theirs)) != std.meta.activeTag(@typeInfo(Ours))) {
-                fail(what ++ " is a " ++ @tagName(@typeInfo(Ours)) ++ " on the Zig side but `" ++ @typeName(Theirs) ++ "` in C");
-            }
-            sameSize(what, Ours, Theirs);
-            if (isNamed(Theirs)) sameName(what, Ours, Theirs) else sameLayout(what, Ours, Theirs);
-        },
-        else => fail(what ++ " is `" ++ @typeName(Ours) ++ "`, which the check cannot classify"),
-    }
-}
-
-/// A struct or union field by field, by name and in C's order.
-fn sameLayout(comptime what: []const u8, comptime Ours: type, comptime Theirs: type) void {
-    const ours = fieldsOf(what, Ours);
-    if (ours.layout != .@"extern") fail(what ++ " is not an extern " ++ @tagName(@typeInfo(Ours)) ++ "; the raw layer lays out as C does");
-    if (std.meta.activeTag(@typeInfo(Theirs)) != std.meta.activeTag(@typeInfo(Ours))) {
-        fail(what ++ " is a " ++ @tagName(@typeInfo(Ours)) ++ " on the Zig side but not in C");
-    }
-    const theirs = fieldsOf(what, Theirs);
-    sameSize(what, Ours, Theirs);
-    for (ours.names, ours.types, 0..) |name, F, i| {
-        const field = what ++ "." ++ name;
-        if (i >= theirs.names.len) fail(field ++ " has no C twin: the C type has only " ++ num(theirs.names.len) ++ " fields");
-        if (!std.mem.eql(u8, name, theirs.names[i])) {
-            if (@hasField(Theirs, name)) fail(field ++ " is field #" ++ num(i + 1) ++ " on the Zig side, but C's field #" ++ num(i + 1) ++ " is `" ++ theirs.names[i] ++ "`");
-            fail(field ++ " has no C twin: C's field #" ++ num(i + 1) ++ " is `" ++ theirs.names[i] ++ "`");
-        }
-        if (@typeInfo(Ours) == .@"struct" and @offsetOf(Ours, name) != @offsetOf(Theirs, name)) {
-            fail(field ++ " is at offset " ++ num(@offsetOf(Ours, name)) ++ " on the Zig side but " ++ num(@offsetOf(Theirs, name)) ++ " in C");
-        }
-        sameType(field, F, theirs.types[i]);
-    }
-    if (ours.names.len != theirs.names.len) {
-        fail(what ++ " has " ++ num(ours.names.len) ++ " fields on the Zig side but " ++ num(theirs.names.len) ++
-            " in C; the first missing is `" ++ theirs.names[ours.names.len] ++ "`");
-    }
-}
-
-const Fields = struct {
-    layout: std.lang.Type.ContainerLayout,
-    names: []const [:0]const u8,
-    types: []const type,
-};
-
-fn fieldsOf(comptime what: []const u8, comptime T: type) Fields {
-    return switch (@typeInfo(T)) {
-        .@"struct" => |s| .{ .layout = s.layout, .names = s.field_names, .types = s.field_types },
-        .@"union" => |u| .{ .layout = u.layout, .names = u.field_names, .types = u.field_types },
-        else => fail(what ++ " is `" ++ @typeName(T) ++ "`, not a struct or union"),
-    };
-}
-
-/// Two function types: count, variadic-ness, calling convention, then each
-/// parameter and the return. `va_params` are the parameters SDL's header
-/// declares `va_list`.
-fn sameFn(comptime what: []const u8, comptime Ours: type, comptime Theirs: type, comptime check_callconv: bool, comptime va_params: []const usize) void {
-    const o = @typeInfo(Ours).@"fn";
-    const t = @typeInfo(Theirs).@"fn";
-    if (o.param_types.len != t.param_types.len) {
-        fail(what ++ " takes " ++ params(o.param_types.len) ++ " on the Zig side but " ++ num(t.param_types.len) ++ " in C");
-    }
-    if (o.attrs.varargs != t.attrs.varargs) {
-        fail(what ++ " is " ++ (if (o.attrs.varargs) "variadic" else "not variadic") ++ " on the Zig side but " ++
-            (if (t.attrs.varargs) "variadic" else "not variadic") ++ " in C");
-    }
-    if (check_callconv and !o.attrs.@"callconv".eql(t.attrs.@"callconv")) {
-        fail(what ++ " has calling convention ." ++ @tagName(o.attrs.@"callconv") ++ " on the Zig side but ." ++ @tagName(t.attrs.@"callconv") ++ " in C");
-    }
-    for (o.param_types, t.param_types, 0..) |P, Q, i| {
-        const param = what ++ " parameter " ++ num(i + 1);
-        if (P == null or Q == null) fail(param ++ " is generic");
-        if (isVaListParam(va_params, i)) sameVaList(param, P.?, Q.?) else sameType(param, P.?, Q.?);
-    }
-    sameType(what ++ " return", o.return_type orelse fail(what ++ " has a generic return"), t.return_type orelse fail(what ++ " has a generic return in C"));
-}
-
-// ---------------------------------------------------------------------------
 // The declarations
 
 const Tally = struct {
@@ -544,7 +268,8 @@ fn checkFnDecl(
         fail(what ++ " is not declared by " ++ headerName(file) ++ "; each function lives in the file of its header");
     }
     if (!@hasDecl(h, name)) {
-        // Hidden on this host (Android, iOS, GDK): exported, so present.
+        // Hidden on this target (Android, iOS, GDK): exported, so present,
+        // and compared where the header shows it, by `abi_platform.zig`.
         tally.hidden += 1;
         return;
     }
@@ -628,43 +353,27 @@ fn untranslatable(comptime name: []const u8, comptime tally: *Tally) void {
 }
 
 fn checkConstant(comptime what: []const u8, comptime name: []const u8, comptime value: anytype, comptime tally: *Tally) void {
-    if (!@hasDecl(h, name)) fail(what ++ " has no C declaration named `" ++ name ++ "`");
+    if (!@hasDecl(h, name)) {
+        // Hidden on this target (Android's storage bits): compared where the
+        // header shows it, by `abi_platform.zig`.
+        if (isPlatformConstant(name)) {
+            tally.hidden += 1;
+            return;
+        }
+        fail(what ++ " has no C declaration named `" ++ name ++ "`");
+    }
     if (isUntranslated(name)) return untranslatable(name, tally);
     tally.constants += 1;
-    const theirs = @field(h, name);
-    const O = @TypeOf(value);
-    const T = @TypeOf(theirs);
-    if (T == type or @typeInfo(T) == .@"fn") fail(what ++ " is a value on the Zig side but a " ++ (if (T == type) "type" else "function") ++ " in C");
-    if (isString(O)) {
-        if (!isString(T)) fail(what ++ " is a string on the Zig side but `" ++ @typeName(T) ++ "` in C");
-        if (!std.mem.eql(u8, value, theirs)) fail(what ++ " is \"" ++ value ++ "\" on the Zig side but \"" ++ theirs ++ "\" in C");
-        return;
-    }
-    switch (@typeInfo(O)) {
-        .int, .comptime_int => switch (@typeInfo(T)) {
-            .int, .comptime_int => if (value != theirs) fail(what ++ " is " ++ num(value) ++ " on the Zig side but " ++ num(theirs) ++ " in C"),
-            else => fail(what ++ " is an integer on the Zig side but `" ++ @typeName(T) ++ "` in C"),
-        },
-        .float, .comptime_float => switch (@typeInfo(T)) {
-            .float, .comptime_float => if (value != theirs) fail(what ++ " is " ++ std.fmt.comptimePrint("{e}", .{value}) ++ " on the Zig side but " ++ std.fmt.comptimePrint("{e}", .{theirs}) ++ " in C"),
-            else => fail(what ++ " is a float on the Zig side but `" ++ @typeName(T) ++ "` in C"),
-        },
-        .bool => if (T != bool or value != theirs) fail(what ++ " differs from C"),
-        else => fail(what ++ " is a `" ++ @typeName(O) ++ "`, which the check cannot classify"),
-    }
+    sameConstant(what, value, @field(h, name));
 }
 
-fn isString(comptime T: type) bool {
-    const p = switch (@typeInfo(T)) {
-        .pointer => |p| p,
-        else => return false,
-    };
-    if (p.size != .one) return false;
-    const a = switch (@typeInfo(p.child)) {
-        .array => |a| a,
-        else => return false,
-    };
-    return a.child == u8;
+/// Whether SDL's headers define the constant `name` only for Android, iOS or
+/// the GDK.
+fn isPlatformConstant(comptime name: []const u8) bool {
+    for (@typeInfo(lists.platform_only).@"struct".decl_names) |platform| {
+        for (@field(lists.platform_only, platform).constants) |constant| if (std.mem.eql(u8, constant, name)) return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -674,6 +383,10 @@ fn isString(comptime T: type) bool {
 /// other enum of the API declares `Raw`.
 const unpaired = .{
     .{ zplatform.@"error".Recoverable, "a subset of SDL_EventType, which error_test.zig checks value by value" },
+    .{ zplatform.iostream.Mode, "SDL takes the mode as fopen's string and names no constant for it; iostream_test.zig opens a file in each" },
+    .{ zplatform.system.LinuxScheduling, "the two things SDL_SetLinuxThreadPriorityAndPolicy does with a scheduling policy, for which SDL has no constant; system_test.zig sets a thread by nice value" },
+    .{ zplatform.system.android.ExternalStorage, "the three states SDL_GetAndroidExternalStorageState makes of its two bits, which the wrapper reads by SDL's constants" },
+    .{ zplatform.system.android.ToastDuration, "Android's Toast.LENGTH_SHORT and LENGTH_LONG, which SDL passes on and names no constant for" },
 };
 
 /// The aegis scalars of the API, each with the raw type it crosses SDL as,
@@ -731,6 +444,23 @@ fn rawConstant(comptime what: []const u8, comptime name: []const u8, comptime Ra
     fail(what ++ ": the raw layer declares no " ++ name);
 }
 
+/// The name of the raw constant for value `field`: `prefix` and the field
+/// in upper case, or, where SDL keeps a lower-case letter in a constant's
+/// name (`SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM`), the constant whose name
+/// is that ignoring case.
+fn rawName(comptime what: []const u8, comptime prefix: []const u8, comptime field: []const u8) []const u8 {
+    const name = prefix ++ upper(field);
+    for (c.files) |File| {
+        if (@hasDecl(File, name)) return name;
+    }
+    for (c.files) |File| {
+        for (@typeInfo(File).@"struct".decl_names) |decl| {
+            if (std.ascii.eqlIgnoreCase(decl, name)) return decl;
+        }
+    }
+    fail(what ++ ": the raw layer declares no " ++ name ++ ", in any case");
+}
+
 fn isOmitted(comptime T: type, comptime name: []const u8) bool {
     if (!@hasDecl(T, "raw_omitted")) return false;
     for (T.raw_omitted) |omitted| {
@@ -773,7 +503,7 @@ fn checkComplete(comptime what: []const u8, comptime T: type, comptime names: []
             if (!std.mem.startsWith(u8, decl, prefix)) continue;
             if (@TypeOf(@field(File, decl)) != T.Raw or isOfLongerPrefix(decl, prefix)) continue;
             var named = false;
-            for (names) |name| named = named or std.mem.eql(u8, prefix ++ upper(name), decl);
+            for (names) |name| named = named or std.ascii.eqlIgnoreCase(prefix ++ name, decl);
             if (!named and !isOmitted(T, decl)) fail(what ++ " has no value for " ++ decl ++ "; add one, or list it in `raw_omitted` with the reason");
         }
     }
@@ -781,7 +511,7 @@ fn checkComplete(comptime what: []const u8, comptime T: type, comptime names: []
         for (T.raw_omitted) |omitted| {
             checkOmitted(what ++ ".raw_omitted", omitted, T.Raw);
             for (names) |name| {
-                if (std.mem.eql(u8, prefix ++ upper(name), omitted)) fail(what ++ " both names and omits " ++ omitted);
+                if (std.ascii.eqlIgnoreCase(prefix ++ name, omitted)) fail(what ++ " both names and omits " ++ omitted);
             }
         }
     }
@@ -809,7 +539,7 @@ fn checkEnumMirror(comptime what: []const u8, comptime T: type, comptime tally: 
     }
     if (!@hasDecl(T, "raw_prefix")) fail(what ++ " names values: declare `raw_prefix`, the prefix of SDL's constants for them");
     for (info.field_names, info.field_values) |field, value| {
-        const name = T.raw_prefix ++ upper(field);
+        const name = rawName(what ++ "." ++ field, T.raw_prefix, field);
         const constant = rawConstant(what ++ "." ++ field, name, T.Raw);
         if (constant != value) fail(what ++ "." ++ field ++ " is " ++ num(value) ++ ", but " ++ name ++ " is " ++ num(constant));
     }
@@ -967,13 +697,15 @@ fn checkStructMirror(comptime what: []const u8, comptime T: type, comptime tally
 ///   opaque `T` (an opaque declaring `Raw = T`). `*H` is for a struct the
 ///   caller fills and SDL only reads (a cursor frame's surface), where SDL
 ///   refuses NULL. `T` is SDL's opaque type, or a struct SDL hands out
-///   only by pointer (`SDL_Surface`).
+///   only by pointer (`SDL_Surface`);
+/// - `?[*]const M` for SDL's `?[*]const T`, where `M` is a struct mirror of
+///   `T`: a list the struct points at, beside its count.
 fn checkMirrorField(comptime field: []const u8, comptime Ours: type, comptime Theirs: type) void {
     if (Ours == Theirs) return;
     const mirrored = switch (@typeInfo(Ours)) {
         .@"enum" => if (@hasDecl(Ours, "aegis_scalar")) scalarTwin(Ours, Theirs) else @hasDecl(Ours, "Raw") and (Ours.Raw == Theirs or isRawAlso(Ours, Theirs)),
         .@"struct" => @hasDecl(Ours, "Raw") and (Ours.Raw == Theirs or isRawAlso(Ours, Theirs)),
-        .pointer, .optional => handleOf(Ours, Theirs),
+        .pointer, .optional => handleOf(Ours, Theirs) or arrayOf(Ours, Theirs),
         else => false,
     };
     if (!mirrored) fail(field ++ " is a " ++ @typeName(Ours) ++ ", which is neither its raw twin's " ++ @typeName(Theirs) ++ " nor a mirror of it");
@@ -1009,6 +741,28 @@ fn handleOf(comptime Ours: type, comptime Theirs: type) bool {
     if (ours.size != .one or theirs.size != .one or ours.attrs.@"const" != theirs.attrs.@"const") return false;
     if (@typeInfo(ours.child) != .@"opaque") return false;
     return @hasDecl(ours.child, "Raw") and ours.child.Raw == theirs.child;
+}
+
+/// Whether `Ours` is `?[*]const M` for SDL's `?[*]const T`, `M` a struct
+/// mirror declaring `Raw = T`: a list in a struct, as a pipeline's vertex
+/// buffer descriptions, which SDL reads `count` of.
+fn arrayOf(comptime Ours: type, comptime Theirs: type) bool {
+    const ours = manyPointer(Ours) orelse return false;
+    const theirs = manyPointer(Theirs) orelse return false;
+    if (ours.attrs.@"const" != theirs.attrs.@"const" or ours.sentinel_ptr != null or theirs.sentinel_ptr != null) return false;
+    if (@typeInfo(ours.child) != .@"struct" or @typeInfo(ours.child).@"struct".layout != .@"extern") return false;
+    return @hasDecl(ours.child, "Raw") and ours.child.Raw == theirs.child;
+}
+
+/// The pointer type of `?[*]T`, or null for any other type.
+fn manyPointer(comptime T: type) ?std.lang.Type.Pointer {
+    return switch (@typeInfo(T)) {
+        .optional => |o| switch (@typeInfo(o.child)) {
+            .pointer => |p| if (p.size == .many) p else null,
+            else => null,
+        },
+        else => null,
+    };
 }
 
 /// An extern union that mirrors its `Raw`, the raw layer's own union: the
@@ -1146,9 +900,9 @@ comptime {
     if (tally.unpaired != unpaired.len) fail("the walk over the API reached " ++ num(tally.unpaired) ++ " of the " ++ num(unpaired.len) ++ " types `unpaired` names");
 }
 
-/// The family's targets (build.zig's `family_targets`, docs/design.md §2),
+/// The package's targets (build.zig's `package_targets`, docs/design.md §2),
 /// as triples.
-const family_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.Target.Abi }{
+const package_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.Target.Abi }{
     .{ .x86_64, .linux, .gnu },
     .{ .aarch64, .linux, .gnu },
     .{ .aarch64, .macos, .none },
@@ -1158,16 +912,16 @@ const family_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.T
     .{ .x86_64, .windows, .msvc },
 };
 
-// The C integers a raw_also pairs are their fixed-width twins on every family
+// The C integers a raw_also pairs are their fixed-width twins on every such
 // target.
 comptime {
     // The mirror check proves each `raw_also` pairing on the target it is
     // compiled for, and the check is compiled only for the targets this
     // host builds (no msvc but on Windows). Zig's own C type sizes, read
-    // here for every family target, cover the rest: `unsigned short` is
+    // here for every target, cover the rest: `unsigned short` is
     // 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
     // (`sensor.SensorType`) on each.
-    for (family_targets) |triple| {
+    for (package_targets) |triple| {
         const arch, const tag, const abi = triple;
         const os: std.Target.Os = .{ .tag = tag, .version_range = .{ .none = {} } };
         const target: std.Target = .{ .cpu = .baseline(arch, os), .os = os, .abi = abi, .ofmt = .elf, .dynamic_linker = .none };

@@ -19,7 +19,9 @@
 //!     try stream.putSamples(f32, frame_samples); // each frame
 //!
 //! `openDeviceStream` does both in one call, with a device that starts
-//! paused and closes with its stream.
+//! paused and closes with its stream: it returns a `DeviceStream`, which
+//! has every function of a `Stream` but those that would change its
+//! binding.
 //!
 //! **Threads.** Any thread may call any function here. SDL runs one
 //! thread per open device (docs/threading.md), which takes data from the
@@ -60,11 +62,11 @@ const err = @import("error.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 
 const Error = err.Error;
 const Properties = properties.Properties;
-const IoStream = c.iostream.SDL_IOStream;
+const IoStream = @import("iostream.zig").IoStream;
 
 /// A sample format, as SDL's `SDL_AudioFormat`: its size in bits, whether
 /// it is signed, a float, and big-endian, packed in one integer. SDL can
@@ -372,19 +374,35 @@ pub const Device = struct {
     /// converted to the device's format; a recording device puts what it
     /// records into it. The device sets the stream's format at its own end
     /// (`Stream.setFormat`), and the stream's other end takes the device's
-    /// format when it has none. Fails for a stream bound already, one from
-    /// `openDeviceStream`, and a device that is not open or came from
-    /// `openDeviceStream`.
-    pub fn bindStream(self: Device, stream: *Stream) Error!void {
+    /// format when it has none. A `DeviceStream` is bound for life, and
+    /// passing one does not compile.
+    ///
+    /// Returns `error.AlreadyBound` for a stream bound already, to this
+    /// device or another, before SDL is called: SDL's own check trips a
+    /// wrong assertion of its own first in its Debug build (UPSTREAM.md).
+    /// The check reads the stream's device (`getDevice`), which takes the
+    /// stream's lock once and sets SDL's "not bound" message on the
+    /// calling thread; a call that binds is not a per-frame one. A stream
+    /// bound by another thread between the check and the bind is not
+    /// covered: binding one stream from two threads at once is the
+    /// caller's race, which SDL then refuses itself. Fails for a device
+    /// that is not open or came from `openDeviceStream`.
+    pub fn bindStream(self: Device, stream: *Stream) BindError!void {
+        try checkUnbound(&.{stream});
         return err.ok(c.audio.SDL_BindAudioStream(@backingInt(self.id), stream.toRaw()));
     }
 
     /// Binds every stream of `streams` to the device, as `bindStream`
     /// does, or none of them: one that cannot be bound fails the call.
-    /// Several streams on one device are mixed. Fails as `bindStream`
-    /// does, and with `error.TooLong` past SDL's `int`.
-    pub fn bindStreams(self: Device, streams: []const *Stream) Error!void {
+    /// Several streams on one device are mixed. Returns
+    /// `error.AlreadyBound`, binding none, when a stream is bound already
+    /// or listed twice, which SDL would link to itself in the device's
+    /// list; the check takes each stream's lock once and compares each
+    /// stream with those before it, quadratic in the count. Fails as
+    /// `bindStream` does, and with `error.TooLong` past SDL's `int`.
+    pub fn bindStreams(self: Device, streams: []const *Stream) BindError!void {
         const count = aegis.int.cast(c_int, streams.len) catch return error.TooLong;
+        try checkUnbound(streams);
         const raw = mirror.cast([]const *c.audio.SDL_AudioStream, streams);
         return err.ok(c.audio.SDL_BindAudioStreams(@backingInt(self.id), ownership.nullablePointers(c.audio.SDL_AudioStream, raw), count));
     }
@@ -413,6 +431,26 @@ pub const Device = struct {
         return .{ .device = self, .token = pending.commit() };
     }
 };
+
+/// What `Device.bindStream` and `bindStreams` return: SDL's failures, or
+/// `error.AlreadyBound` for a stream bound already or listed twice.
+pub const BindError = Error || err.AlreadyBound;
+
+/// `error.AlreadyBound` when a stream of `streams` is bound to a device,
+/// or is listed twice. SDL checks the first only after an assertion that
+/// fails for a bound stream at either end of its device's list
+/// (`src/audio/SDL_audio.c:2091`), and the second not at all: chaining
+/// the second entry sets the stream's `next_binding` to the list's head,
+/// which the first entry made the stream itself (`:2125-2131`), so the
+/// device's thread would walk it forever.
+fn checkUnbound(streams: []const *Stream) err.AlreadyBound!void {
+    for (streams, 0..) |stream, index| {
+        if (c.audio.SDL_GetAudioStreamDevice(stream.toRaw()) != 0) return error.AlreadyBound;
+        for (streams[0..index]) |earlier| {
+            if (earlier == stream) return error.AlreadyBound;
+        }
+    }
+}
 
 /// A postmix callback set with `Device.setPostmixCallback`. `remove`
 /// clears it.
@@ -458,407 +496,432 @@ fn PostmixAdapter(comptime Context: type) type {
 /// passes. Bound to a device, the device drains or fills it; unbound, the
 /// app puts and gets both ends itself. Destroy it with `destroy`.
 ///
+/// The app binds one to a `Device` (`Device.bindStream`) and unbinds it
+/// (`unbind`, `unbindStreams`). `openDeviceStream` gives a `DeviceStream`
+/// instead, the same functions over the same SDL type, but none that
+/// changes its binding.
+///
 /// Any thread may call its functions, each under the stream's own lock.
 /// Byte counts are of the end they are read at: `getAvailable` counts
 /// output bytes, `getQueued` input bytes.
-pub const Stream = opaque {
-    /// SDL's type, which a `*Stream` is a pointer to.
-    pub const Raw = c.audio.SDL_AudioStream;
+pub const Stream = StreamOf(.app);
 
-    /// The stream SDL's pointer stands for.
-    pub fn fromRaw(raw: *c.audio.SDL_AudioStream) *Stream {
-        return mirror.cast(*Stream, raw);
-    }
+/// A stream from `openDeviceStream`, bound to its device for life: every
+/// function of `Stream` but `unbind`, and no `Device.bindStream` or
+/// `bindStreams` takes it, nor `unbindStreams`. Each of those does not
+/// compile, with no check at run time: SDL leaves such a stream in its
+/// device's list when asked to unbind it, and the device goes on reading
+/// it after it is destroyed (UPSTREAM.md). Destroying it closes its
+/// device. Its callbacks receive it as a `*DeviceStream`.
+pub const DeviceStream = StreamOf(.device);
 
-    /// The stream SDL's pointer stands for, or null for SDL's NULL.
-    pub fn fromRawOptional(raw: ?*c.audio.SDL_AudioStream) ?*Stream {
-        return if (raw) |stream| fromRaw(stream) else null;
-    }
+/// Which of the two stream types `StreamOf` makes: one the app binds, or
+/// one `openDeviceStream` bound for life.
+const StreamKind = enum { app, device };
 
-    /// SDL's pointer for the stream.
-    pub fn toRaw(self: *Stream) *c.audio.SDL_AudioStream {
-        return mirror.cast(*c.audio.SDL_AudioStream, self);
-    }
+/// What calling `unbind` on a `DeviceStream` says.
+const device_stream_unbind = "zplatform.audio: a DeviceStream stays bound to its device for life, so it has no unbind " ++
+    "(SDL would half unbind it, UPSTREAM.md); destroy it, which closes its device";
 
-    /// Destroys the stream, unbinding it first, and releasing what it holds
-    /// (each `putDataNoCopy`'s `release` runs). A stream from
-    /// `openDeviceStream` closes its device too. Remove the stream's
-    /// callbacks first. No thread may use the stream once this is called.
-    pub fn destroy(self: *Stream) void {
-        c.audio.SDL_DestroyAudioStream(self.toRaw());
-    }
+/// A stream type over SDL's `SDL_AudioStream`: `Stream` or `DeviceStream`.
+/// One implementation serves both; only `unbind` differs, and it is a
+/// compile error on a `DeviceStream`, analysed only where it is named.
+fn StreamOf(comptime kind: StreamKind) type {
+    return opaque {
+        const Self = @This();
 
-    /// The stream's properties. SDL reads one:
-    /// `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` (true by default), which
-    /// set to false keeps the stream alive past `SDL_Quit` for the app to
-    /// destroy. The group is made on the first call (which allocates) and
-    /// destroyed with the stream. Fails when SDL cannot make it.
-    pub fn getProperties(self: *Stream) Error!Properties {
-        return @fromBackingInt(try err.nonZero(c.audio.SDL_GetAudioStreamProperties(self.toRaw())));
-    }
+        /// SDL's type, which a pointer to this one is a pointer to.
+        pub const Raw = c.audio.SDL_AudioStream;
 
-    /// The stream's input and output formats; either is null until set,
-    /// at creation, by `setFormat` or by binding to a device.
-    pub fn getFormat(self: *Stream) StreamFormat {
-        var input = std.mem.zeroes(c.audio.SDL_AudioSpec);
-        var output = std.mem.zeroes(c.audio.SDL_AudioSpec);
-        // The result says only whether both are set; SDL copies each
-        // either way, and a format of 0 is one not set.
-        _ = c.audio.SDL_GetAudioStreamFormat(self.toRaw(), &input, &output);
-        return .{ .input = setSpec(&input), .output = setSpec(&output) };
-    }
-
-    /// Sets the stream's input format, its output format, or both; null
-    /// leaves that end as it is. Data put before keeps the format it was
-    /// put in. SDL ignores, without failing, the end a bound device sets:
-    /// the output of a playback stream, the input of a recording one. Fails
-    /// for a format SDL does not convert (`AudioFormat`'s fields), a
-    /// channel count outside 1 to 8, and a rate that is not positive.
-    pub fn setFormat(self: *Stream, input: ?AudioSpec, output: ?AudioSpec) Error!void {
-        return err.ok(c.audio.SDL_SetAudioStreamFormat(self.toRaw(), rawSpec(&input), rawSpec(&output)));
-    }
-
-    /// The stream's frequency ratio (`setFrequencyRatio`).
-    pub fn getFrequencyRatio(self: *Stream) f32 {
-        return c.audio.SDL_GetAudioStreamFrequencyRatio(self.toRaw());
-    }
-
-    /// Plays the input faster or slower than its rate says, by `ratio`:
-    /// 2 is twice as fast (and an octave higher), 0.5 half as fast. 1 is
-    /// none. It applies to data already queued too. Fails outside 0.01 to
-    /// 100.
-    pub fn setFrequencyRatio(self: *Stream, ratio: f32) Error!void {
-        return err.ok(c.audio.SDL_SetAudioStreamFrequencyRatio(self.toRaw(), ratio));
-    }
-
-    /// The stream's gain (`setGain`).
-    pub fn getGain(self: *Stream) f32 {
-        return c.audio.SDL_GetAudioStreamGain(self.toRaw());
-    }
-
-    /// Sets the stream's gain: a multiplier on its samples as they come
-    /// out, 0 silence and 1 as they are. It applies to data already
-    /// queued too. Fails for a negative gain.
-    pub fn setGain(self: *Stream, gain: f32) Error!void {
-        return err.ok(c.audio.SDL_SetAudioStreamGain(self.toRaw(), gain));
-    }
-
-    /// The stream's input channel map (`setInputChannelMap`), or null for
-    /// none. Free the list with `deinit`. Null also when the input has no
-    /// format.
-    pub fn getInputChannelMap(self: *Stream) ?ownership.Owned([]const c_int) {
-        var count: c_int = 0;
-        return channelMap(c.audio.SDL_GetAudioStreamInputChannelMap(self.toRaw(), &count), count);
-    }
-
-    /// The stream's output channel map (`setOutputChannelMap`), or null
-    /// for none. Free the list with `deinit`. Null also when the output has
-    /// no format.
-    pub fn getOutputChannelMap(self: *Stream) ?ownership.Owned([]const c_int) {
-        var count: c_int = 0;
-        return channelMap(c.audio.SDL_GetAudioStreamOutputChannelMap(self.toRaw(), &count), count);
-    }
-
-    /// Reorders the input's channels: input channel `i` is taken as
-    /// channel `map[i]`, and -1 mutes it. `{ 1, 0 }` swaps a stereo pair.
-    /// `map` has one entry per input channel. The identity map
-    /// (`{ 0, 1, ... }`) turns reordering off, as SDL's NULL does. Data put
-    /// before keeps its map. SDL copies the map. Fails when `map.len` is
-    /// not the input's channel count (SDL's guard against a format changed
-    /// on another thread), and for an entry past the last channel.
-    pub fn setInputChannelMap(self: *Stream, map: []const c_int) Error!void {
-        const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
-        return err.ok(c.audio.SDL_SetAudioStreamInputChannelMap(self.toRaw(), map.ptr, count));
-    }
-
-    /// Reorders the output's channels, as `setInputChannelMap` does the
-    /// input's. A playback device bound to the stream reorders its own way
-    /// too. Fails as `setInputChannelMap` does.
-    pub fn setOutputChannelMap(self: *Stream, map: []const c_int) Error!void {
-        const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
-        return err.ok(c.audio.SDL_SetAudioStreamOutputChannelMap(self.toRaw(), map.ptr, count));
-    }
-
-    /// Queues `data`, interleaved samples in the input format, at the end
-    /// of the stream. SDL copies it. Its put callback runs during the call.
-    /// Fails for data that is not a whole number of sample frames, a
-    /// stream with no input or output format, and with `error.TooLong`
-    /// past SDL's `int`.
-    ///
-    /// Under 64 KiB, SDL copies into its queue's 8 KiB chunks, of which it
-    /// keeps four spare, so a frame loop that puts up to 32 KiB a frame
-    /// and drains it allocates nothing once warmed up, and one that puts
-    /// more allocates the chunks past four. 64 KiB or more is copied into
-    /// a block of its own, allocated on every call (docs/frame.md).
-    pub fn putData(self: *Stream, data: []const u8) Error!void {
-        const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
-        return err.ok(c.audio.SDL_PutAudioStreamData(self.toRaw(), data.ptr, len));
-    }
-
-    /// Queues `samples`, interleaved, as `putData` does, typed: `T` is the
-    /// sample type of the input format (`AudioFormat.of`). In Debug and
-    /// ReleaseSafe a stream whose input format is another stops the
-    /// program, naming both; the check takes the stream's lock once more,
-    /// and is compiled out of ReleaseFast and ReleaseSmall. Fails as
-    /// `putData` does.
-    pub fn putSamples(self: *Stream, comptime T: type, samples: []const T) Error!void {
-        if (format_checks) self.checkFormat(.input, T, "putSamples");
-        return self.putData(std.mem.sliceAsBytes(samples));
-    }
-
-    /// Queues `data` as `putData` does, without copying it: SDL reads the
-    /// caller's bytes when the stream is drained, so they must stay valid
-    /// and unchanged until SDL releases them.
-    ///
-    /// `context` is null when the bytes outlive the stream (a sound kept
-    /// for the program's life), or points to a value whose type has
-    /// `pub fn release(self, data: []const u8) void`, which SDL calls once
-    /// it is done with them: when a read of the stream moves on past their
-    /// end, to data put after them or, after a `flush`, to nothing (the
-    /// read that takes their last byte does not release them; a later one
-    /// does), and when the stream is cleared or destroyed. It runs on the
-    /// thread that drains, clears or
-    /// destroys the stream (SDL's audio thread for a bound stream), with
-    /// the stream's lock held. `release` runs exactly once for each call,
-    /// so the context may free itself there: when SDL refuses the data, the
-    /// call runs it before returning the error, and an empty `data` is
-    /// released at once. `context` must stay valid until `release` has run.
-    /// Fails as `putData` does.
-    pub fn putDataNoCopy(self: *Stream, data: []const u8, context: anytype) Error!void {
-        const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
-        if (@TypeOf(context) == @TypeOf(null)) {
-            return err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, null, null));
+        /// The stream SDL's pointer stands for.
+        pub fn fromRaw(raw: *c.audio.SDL_AudioStream) *Self {
+            return mirror.cast(*Self, raw);
         }
-        const adapter = callback.view(ReleaseAdapter(@TypeOf(context)), context);
-        // SDL may release the data before it returns (an empty buffer, or
-        // a device draining it at once), so the count starts first.
-        const pending = callback.stored(c.audio.SDL_AudioStreamDataCompleteCallback, "release", adapter).commit();
-        const result = err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, pending.function, pending.userdata));
-        // SDL calls the callback only for data it took.
-        if (result) |_| {} else |_| adapter.release(data.ptr, len);
-        return result;
-    }
 
-    /// Queues one buffer of samples per channel, which SDL interleaves
-    /// into the input format: `channels[i]` is channel `i`'s, and null is
-    /// silence for it. Each buffer holds `samples` samples or more; a
-    /// shorter one stops the program, in every build, since SDL would read
-    /// past it. Channels past the input's count are ignored, and missing
-    /// ones are silent. SDL copies the samples.
-    ///
-    /// `T` must be the input format's sample type (`AudioFormat.of`): SDL
-    /// reads each buffer at the size of the input's samples, so another
-    /// type would have it read past the caller's buffers. The call reads
-    /// the stream's input format first, under its lock, and stops the
-    /// program, in every build, on another. Do not change the format on
-    /// another thread meanwhile.
-    ///
-    /// Fails for a stream with no input or output format, a mono stream
-    /// whose one channel is null (SDL's quirk: UPSTREAM.md), and with
-    /// `error.TooLong` for more samples than SDL's `int` byte count holds
-    /// at the widest format. Up to 1,024 bytes of interleaved data, SDL
-    /// interleaves on its stack; above that it allocates a block on every
-    /// call.
-    pub fn putPlanarSamples(self: *Stream, comptime T: type, channels: []const ?[]const T, samples: usize) Error!void {
-        const bytes = std.math.mul(usize, samples, max_frame_size) catch return error.TooLong;
-        _ = aegis.int.cast(c_int, bytes) catch return error.TooLong;
-        const count = aegis.int.cast(c_int, samples) catch return error.TooLong;
-        self.checkFormatAlways(T);
-        // SDL reads one pointer per channel of its input, and the first
-        // even on a mono stream given none: give it every one it may read.
-        var buffers: [max_channels]?*const anyopaque = @splat(null);
-        const given = @min(channels.len, max_channels);
-        for (channels[0..given], buffers[0..given]) |channel, *buffer| {
-            const samples_of = channel orelse continue;
-            aegis.assert.invariant(samples_of.len >= samples, "zplatform.audio: putPlanarSamples was given a channel holding fewer than `samples` samples");
-            buffer.* = samples_of.ptr;
+        /// The stream SDL's pointer stands for, or null for SDL's NULL.
+        pub fn fromRawOptional(raw: ?*c.audio.SDL_AudioStream) ?*Self {
+            return if (raw) |stream| fromRaw(stream) else null;
         }
-        // safe: given is at most max_channels, 8.
-        const channel_count: c_int = @intCast(given);
-        return err.ok(c.audio.SDL_PutAudioStreamPlanarData(self.toRaw(), &buffers, channel_count, count));
-    }
 
-    /// Takes converted data from the front of the stream into `buffer`,
-    /// and returns the part filled: as much as is available, in whole
-    /// sample frames of the output format, up to `buffer.len`. Empty when
-    /// none is available. The stream's get callback runs first, during the
-    /// call. Fails for a stream with no input or output format, and with
-    /// `error.TooLong` past SDL's `int`.
-    pub fn getData(self: *Stream, buffer: []u8) Error![]u8 {
-        const len = aegis.int.cast(c_int, buffer.len) catch return error.TooLong;
-        const got = try err.nonNegative(c.audio.SDL_GetAudioStreamData(self.toRaw(), buffer.ptr, len));
-        // safe: SDL returns at most len, which is buffer.len, and is not negative here.
-        return buffer[0..@intCast(got)];
-    }
+        /// SDL's pointer for the stream.
+        pub fn toRaw(self: *Self) *c.audio.SDL_AudioStream {
+            return mirror.cast(*c.audio.SDL_AudioStream, self);
+        }
 
-    /// Takes converted samples as `getData` does, typed: `T` is the sample
-    /// type of the output format, and the result is the samples filled. In
-    /// Debug and ReleaseSafe a stream whose output format is another stops
-    /// the program, naming both; the check is compiled out of ReleaseFast
-    /// and ReleaseSmall. Fails as `getData` does.
-    pub fn getSamples(self: *Stream, comptime T: type, buffer: []T) Error![]T {
-        if (format_checks) self.checkFormat(.output, T, "getSamples");
-        const got = try self.getData(std.mem.sliceAsBytes(buffer));
-        // SDL returns whole sample frames, so whole samples of T.
-        return buffer[0 .. got.len / @sizeOf(T)];
-    }
+        /// Destroys the stream, unbinding it first, and releasing what it holds
+        /// (each `putDataNoCopy`'s `release` runs). A `DeviceStream` closes
+        /// its device too. Remove the stream's
+        /// callbacks first. No thread may use the stream once this is called.
+        pub fn destroy(self: *Self) void {
+            c.audio.SDL_DestroyAudioStream(self.toRaw());
+        }
 
-    /// The bytes of output `getData` can take now, without the get
-    /// callback adding more. 0 for a stream with no input or output
-    /// format. The count is cut to SDL's `int`.
-    pub fn getAvailable(self: *Stream) usize {
-        // A stream SDL was given never fails, and its count is not negative.
-        return aegis.int.cast(usize, c.audio.SDL_GetAudioStreamAvailable(self.toRaw())) catch 0;
-    }
+        /// The stream's properties. SDL reads one:
+        /// `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` (true by default), which
+        /// set to false keeps the stream alive past `SDL_Quit` for the app to
+        /// destroy. The group is made on the first call (which allocates) and
+        /// destroyed with the stream. Fails when SDL cannot make it.
+        pub fn getProperties(self: *Self) Error!Properties {
+            return @fromBackingInt(try err.nonZero(c.audio.SDL_GetAudioStreamProperties(self.toRaw())));
+        }
 
-    /// The bytes of input queued and not yet converted, in the formats they
-    /// were put in: what a playback stream has left to play. A stream that
-    /// resamples holds back the last few input frames for the next put, so
-    /// the count reaches 0 only after `flush`. The count is cut to SDL's
-    /// `int`.
-    pub fn getQueued(self: *Stream) usize {
-        // A stream SDL was given never fails, and its count is not negative.
-        return aegis.int.cast(usize, c.audio.SDL_GetAudioStreamQueued(self.toRaw())) catch 0;
-    }
+        /// The stream's input and output formats; either is null until set,
+        /// at creation, by `setFormat` or by binding to a device.
+        pub fn getFormat(self: *Self) StreamFormat {
+            var input = std.mem.zeroes(c.audio.SDL_AudioSpec);
+            var output = std.mem.zeroes(c.audio.SDL_AudioSpec);
+            // The result says only whether both are set; SDL copies each
+            // either way, and a format of 0 is one not set.
+            _ = c.audio.SDL_GetAudioStreamFormat(self.toRaw(), &input, &output);
+            return .{ .input = setSpec(&input), .output = setSpec(&output) };
+        }
 
-    /// Marks the end of what was put so far, so that SDL converts all of
-    /// it, with no samples held back for resampling: call it once the last
-    /// of a sound is put. Data put after it starts afresh.
-    pub fn flush(self: *Stream) Error!void {
-        return err.ok(c.audio.SDL_FlushAudioStream(self.toRaw()));
-    }
+        /// Sets the stream's input format, its output format, or both; null
+        /// leaves that end as it is. Data put before keeps the format it was
+        /// put in. SDL ignores, without failing, the end a bound device sets:
+        /// the output of a playback stream, the input of a recording one. Fails
+        /// for a format SDL does not convert (`AudioFormat`'s fields), a
+        /// channel count outside 1 to 8, and a rate that is not positive.
+        pub fn setFormat(self: *Self, input: ?AudioSpec, output: ?AudioSpec) Error!void {
+            return err.ok(c.audio.SDL_SetAudioStreamFormat(self.toRaw(), rawSpec(&input), rawSpec(&output)));
+        }
 
-    /// Drops everything queued, unconverted and converted, releasing each
-    /// `putDataNoCopy` buffer.
-    pub fn clear(self: *Stream) Error!void {
-        return err.ok(c.audio.SDL_ClearAudioStream(self.toRaw()));
-    }
+        /// The stream's frequency ratio (`setFrequencyRatio`).
+        pub fn getFrequencyRatio(self: *Self) f32 {
+            return c.audio.SDL_GetAudioStreamFrequencyRatio(self.toRaw());
+        }
 
-    /// Pauses the device the stream is bound to, as `Device.pause` does,
-    /// with every stream bound to it. Fails for a stream that is not bound.
-    pub fn pauseDevice(self: *Stream) Error!void {
-        return err.ok(c.audio.SDL_PauseAudioStreamDevice(self.toRaw()));
-    }
+        /// Plays the input faster or slower than its rate says, by `ratio`:
+        /// 2 is twice as fast (and an octave higher), 0.5 half as fast. 1 is
+        /// none. It applies to data already queued too. Fails outside 0.01 to
+        /// 100.
+        pub fn setFrequencyRatio(self: *Self, ratio: f32) Error!void {
+            return err.ok(c.audio.SDL_SetAudioStreamFrequencyRatio(self.toRaw(), ratio));
+        }
 
-    /// Resumes the device the stream is bound to, as `Device.unpause`
-    /// does: what starts a stream from `openDeviceStream`. Fails for a
-    /// stream that is not bound.
-    pub fn resumeDevice(self: *Stream) Error!void {
-        return err.ok(c.audio.SDL_ResumeAudioStreamDevice(self.toRaw()));
-    }
+        /// The stream's gain (`setGain`).
+        pub fn getGain(self: *Self) f32 {
+            return c.audio.SDL_GetAudioStreamGain(self.toRaw());
+        }
 
-    /// Whether the device the stream is bound to is paused. False also for
-    /// a stream that is not bound.
-    pub fn devicePaused(self: *Stream) bool {
-        return c.audio.SDL_AudioStreamDevicePaused(self.toRaw());
-    }
+        /// Sets the stream's gain: a multiplier on its samples as they come
+        /// out, 0 silence and 1 as they are. It applies to data already
+        /// queued too. Fails for a negative gain.
+        pub fn setGain(self: *Self, gain: f32) Error!void {
+            return err.ok(c.audio.SDL_SetAudioStreamGain(self.toRaw(), gain));
+        }
 
-    /// The device the stream is bound to, or null when it is not bound.
-    pub fn getDevice(self: *Stream) ?AudioDeviceId {
-        const id = c.audio.SDL_GetAudioStreamDevice(self.toRaw());
-        return if (id == 0) null else @fromBackingInt(id);
-    }
+        /// The stream's input channel map (`setInputChannelMap`), or null for
+        /// none. Free the list with `deinit`. Null also when the input has no
+        /// format.
+        pub fn getInputChannelMap(self: *Self) ?ownership.Owned([]const c_int) {
+            var count: c_int = 0;
+            return channelMap(c.audio.SDL_GetAudioStreamInputChannelMap(self.toRaw(), &count), count);
+        }
 
-    /// Unbinds the stream from its device, which stops taking data from
-    /// it (or putting data in). A stream that is not bound, or that came
-    /// from `openDeviceStream`, is left as it is.
-    ///
-    /// SDL means to ignore a stream from `SDL_OpenAudioDeviceStream`, and
-    /// half unbinds it: the device keeps reading it, and destroying it
-    /// then leaves the device reading freed memory (UPSTREAM.md). So the
-    /// wrapper does not pass SDL one: it reads a mark `openDeviceStream`
-    /// set in the stream's properties, which makes the group on a stream
-    /// that has none (one allocation, once per stream). A stream opened
-    /// through the raw layer carries no mark: do not unbind it.
-    pub fn unbind(self: *Stream) void {
-        if (self.isDeviceStream()) return;
-        c.audio.SDL_UnbindAudioStream(self.toRaw());
-    }
+        /// The stream's output channel map (`setOutputChannelMap`), or null
+        /// for none. Free the list with `deinit`. Null also when the output has
+        /// no format.
+        pub fn getOutputChannelMap(self: *Self) ?ownership.Owned([]const c_int) {
+            var count: c_int = 0;
+            return channelMap(c.audio.SDL_GetAudioStreamOutputChannelMap(self.toRaw(), &count), count);
+        }
 
-    /// Whether `openDeviceStream` made the stream, by the mark it set.
-    fn isDeviceStream(self: *Stream) bool {
-        const props = c.audio.SDL_GetAudioStreamProperties(self.toRaw());
-        return props != 0 and c.properties.SDL_GetBooleanProperty(props, device_stream_mark, false);
-    }
+        /// Reorders the input's channels: input channel `i` is taken as
+        /// channel `map[i]`, and -1 mutes it. `{ 1, 0 }` swaps a stereo pair.
+        /// `map` has one entry per input channel. The identity map
+        /// (`{ 0, 1, ... }`) turns reordering off, as SDL's NULL does. Data put
+        /// before keeps its map. SDL copies the map. Fails when `map.len` is
+        /// not the input's channel count (SDL's guard against a format changed
+        /// on another thread), and for an entry past the last channel.
+        pub fn setInputChannelMap(self: *Self, map: []const c_int) Error!void {
+            const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
+            return err.ok(c.audio.SDL_SetAudioStreamInputChannelMap(self.toRaw(), map.ptr, count));
+        }
 
-    /// Takes the stream's lock, which every stream call takes on its own,
-    /// so that several calls see one state: no device thread reads the
-    /// stream between them, and no callback runs. It nests on one thread.
-    /// Hold it briefly: the device's thread waits on it. The callbacks run
-    /// with it held, so they need not take it.
-    pub fn lock(self: *Stream) StreamLock {
-        // SDL fails only for a NULL stream, which a *Stream is not.
-        _ = c.audio.SDL_LockAudioStream(self.toRaw());
-        return .{ .stream = self, .owner = .current() };
-    }
+        /// Reorders the output's channels, as `setInputChannelMap` does the
+        /// input's. A playback device bound to the stream reorders its own way
+        /// too. Fails as `setInputChannelMap` does.
+        pub fn setOutputChannelMap(self: *Self, map: []const c_int) Error!void {
+            const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
+            return err.ok(c.audio.SDL_SetAudioStreamOutputChannelMap(self.toRaw(), map.ptr, count));
+        }
 
-    /// Has SDL call `context.get(stream, additional, total)` each time
-    /// data is taken from the stream, before SDL converts it: `additional`
-    /// is the bytes of input SDL needs beyond what is queued, and `total`
-    /// the bytes of input the whole request takes. Putting `additional`
-    /// bytes (`putData`) during the call keeps the device fed; putting
-    /// nothing is allowed, and the device plays silence where it runs out.
-    /// Until the returned `StreamCallback` is removed.
-    ///
-    /// `context` points to a value whose type has
-    /// `pub fn get(self, stream: *audio.Stream, additional: usize, total: usize) void`.
-    /// It runs on the thread taking the data: SDL's audio thread for a
-    /// stream bound to a playback device, with the stream's and the
-    /// device's locks held, so it must be quick and must not call the
-    /// main-thread functions. `context` must stay valid until the callback
-    /// is removed. A stream has one get callback: setting another replaces
-    /// it, and `remove` clears whichever is set, so set and remove them one
-    /// at a time, and remove it before destroying the stream.
-    pub fn setGetCallback(self: *Stream, context: anytype) StreamCallback {
-        const adapter = callback.view(StreamAdapter(@TypeOf(context)), context);
-        const pending = callback.stored(c.audio.SDL_AudioStreamCallback, "get", adapter);
-        // SDL fails only for a NULL stream, which a *Stream is not.
-        _ = c.audio.SDL_SetAudioStreamGetCallback(self.toRaw(), pending.function, pending.userdata);
-        return .{ .stream = self, .side = .get, .token = pending.commit() };
-    }
+        /// Queues `data`, interleaved samples in the input format, at the end
+        /// of the stream. SDL copies it. Its put callback runs during the call.
+        /// Fails for data that is not a whole number of sample frames, a
+        /// stream with no input or output format, and with `error.TooLong`
+        /// past SDL's `int`.
+        ///
+        /// Under 64 KiB, SDL copies into its queue's 8 KiB chunks, of which it
+        /// keeps four spare, so a frame loop that puts up to 32 KiB a frame
+        /// and drains it allocates nothing once warmed up, and one that puts
+        /// more allocates the chunks past four. 64 KiB or more is copied into
+        /// a block of its own, allocated on every call (docs/frame.md).
+        pub fn putData(self: *Self, data: []const u8) Error!void {
+            const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
+            return err.ok(c.audio.SDL_PutAudioStreamData(self.toRaw(), data.ptr, len));
+        }
 
-    /// Has SDL call `context.put(stream, additional, total)` each time data
-    /// is put in the stream, after SDL queued it: `additional` and `total`
-    /// are both the bytes of output the put made available. Getting them
-    /// (`getData`) during the call takes what a recording device recorded
-    /// as it arrives. Until the returned `StreamCallback` is removed.
-    ///
-    /// `context` points to a value whose type has
-    /// `pub fn put(self, stream: *audio.Stream, additional: usize, total: usize) void`.
-    /// It runs on the thread putting the data: SDL's audio thread for a
-    /// stream bound to a recording device, with the stream's and the
-    /// device's locks held, so it must be quick and must not call the
-    /// main-thread functions. `context` must stay valid until the callback
-    /// is removed. A stream has one put callback, as it has one get
-    /// callback (`setGetCallback`).
-    pub fn setPutCallback(self: *Stream, context: anytype) StreamCallback {
-        const adapter = callback.view(StreamAdapter(@TypeOf(context)), context);
-        const pending = callback.stored(c.audio.SDL_AudioStreamCallback, "put", adapter);
-        // SDL fails only for a NULL stream, which a *Stream is not.
-        _ = c.audio.SDL_SetAudioStreamPutCallback(self.toRaw(), pending.function, pending.userdata);
-        return .{ .stream = self, .side = .put, .token = pending.commit() };
-    }
+        /// Queues `samples`, interleaved, as `putData` does, typed: `T` is the
+        /// sample type of the input format (`AudioFormat.of`). In Debug and
+        /// ReleaseSafe a stream whose input format is another stops the
+        /// program, naming both; the check takes the stream's lock once more,
+        /// and is compiled out of ReleaseFast and ReleaseSmall. Fails as
+        /// `putData` does.
+        pub fn putSamples(self: *Self, comptime T: type, samples: []const T) Error!void {
+            if (format_checks) self.checkFormat(.input, T, "putSamples");
+            return self.putData(std.mem.sliceAsBytes(samples));
+        }
 
-    /// Stops the program when the stream's `side` format is set and is not
-    /// `T`'s, naming both. Called only where `format_checks` holds.
-    fn checkFormat(self: *Stream, comptime side: Side, comptime T: type, comptime function: []const u8) void {
-        const formats = self.getFormat();
-        const spec = @field(formats, @tagName(side)) orelse return;
-        if (spec.format == AudioFormat.of(T)) return;
-        wrongFormat(function, @typeName(T), @tagName(side), spec.format);
-    }
+        /// Queues `data` as `putData` does, without copying it: SDL reads the
+        /// caller's bytes when the stream is drained, so they must stay valid
+        /// and unchanged until SDL releases them.
+        ///
+        /// `context` is null when the bytes outlive the stream (a sound kept
+        /// for the program's life), or points to a value whose type has
+        /// `pub fn release(self, data: []const u8) void`, which SDL calls once
+        /// it is done with them: when a read of the stream moves on past their
+        /// end, to data put after them or, after a `flush`, to nothing (the
+        /// read that takes their last byte does not release them; a later one
+        /// does), and when the stream is cleared or destroyed. It runs on the
+        /// thread that drains, clears or
+        /// destroys the stream (SDL's audio thread for a bound stream), with
+        /// the stream's lock held. `release` runs exactly once for each call,
+        /// so the context may free itself there: when SDL refuses the data, the
+        /// call runs it before returning the error, and an empty `data` is
+        /// released at once. `context` must stay valid until `release` has run.
+        /// Fails as `putData` does.
+        pub fn putDataNoCopy(self: *Self, data: []const u8, context: anytype) Error!void {
+            const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
+            if (@TypeOf(context) == @TypeOf(null)) {
+                return err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, null, null));
+            }
+            const adapter = callback.view(ReleaseAdapter(@TypeOf(context)), context);
+            // SDL may release the data before it returns (an empty buffer, or
+            // a device draining it at once), so the count starts first.
+            const pending = callback.stored(c.audio.SDL_AudioStreamDataCompleteCallback, "release", adapter).commit();
+            const result = err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, pending.function, pending.userdata));
+            // SDL calls the callback only for data it took.
+            if (result) |_| {} else |_| adapter.release(data.ptr, len);
+            return result;
+        }
 
-    /// Stops the program, in every build, when the stream's input format
-    /// is set and is not `T`'s: SDL reads the caller's buffers at the
-    /// size of the format's samples.
-    fn checkFormatAlways(self: *Stream, comptime T: type) void {
-        const input = self.getFormat().input orelse return;
-        aegis.assert.invariant(
-            input.format == AudioFormat.of(T),
-            "zplatform.audio: putPlanarSamples was given samples of another type than the stream's input format",
-        );
-    }
-};
+        /// Queues one buffer of samples per channel, which SDL interleaves
+        /// into the input format: `channels[i]` is channel `i`'s, and null is
+        /// silence for it. Each buffer holds `samples` samples or more; a
+        /// shorter one stops the program, in every build, since SDL would read
+        /// past it. Channels past the input's count are ignored, and missing
+        /// ones are silent. SDL copies the samples.
+        ///
+        /// `T` must be the input format's sample type (`AudioFormat.of`): SDL
+        /// reads each buffer at the size of the input's samples, so another
+        /// type would have it read past the caller's buffers. The call reads
+        /// the stream's input format first, under its lock, and stops the
+        /// program, in every build, on another. Do not change the format on
+        /// another thread meanwhile.
+        ///
+        /// Fails for a stream with no input or output format, a mono stream
+        /// whose one channel is null (SDL's quirk: UPSTREAM.md), and with
+        /// `error.TooLong` for more samples than SDL's `int` byte count holds
+        /// at the widest format. Up to 1,024 bytes of interleaved data, SDL
+        /// interleaves on its stack; above that it allocates a block on every
+        /// call.
+        pub fn putPlanarSamples(self: *Self, comptime T: type, channels: []const ?[]const T, samples: usize) Error!void {
+            const bytes = std.math.mul(usize, samples, max_frame_size) catch return error.TooLong;
+            _ = aegis.int.cast(c_int, bytes) catch return error.TooLong;
+            const count = aegis.int.cast(c_int, samples) catch return error.TooLong;
+            self.checkFormatAlways(T);
+            // SDL reads one pointer per channel of its input, and the first
+            // even on a mono stream given none: give it every one it may read.
+            var buffers: [max_channels]?*const anyopaque = @splat(null);
+            const given = @min(channels.len, max_channels);
+            for (channels[0..given], buffers[0..given]) |channel, *buffer| {
+                const samples_of = channel orelse continue;
+                aegis.assert.invariant(samples_of.len >= samples, "zplatform.audio: putPlanarSamples was given a channel holding fewer than `samples` samples");
+                buffer.* = samples_of.ptr;
+            }
+            // safe: given is at most max_channels, 8.
+            const channel_count: c_int = @intCast(given);
+            return err.ok(c.audio.SDL_PutAudioStreamPlanarData(self.toRaw(), &buffers, channel_count, count));
+        }
+
+        /// Takes converted data from the front of the stream into `buffer`,
+        /// and returns the part filled: as much as is available, in whole
+        /// sample frames of the output format, up to `buffer.len`. Empty when
+        /// none is available. The stream's get callback runs first, during the
+        /// call. Fails for a stream with no input or output format, and with
+        /// `error.TooLong` past SDL's `int`.
+        pub fn getData(self: *Self, buffer: []u8) Error![]u8 {
+            const len = aegis.int.cast(c_int, buffer.len) catch return error.TooLong;
+            const got = try err.nonNegative(c.audio.SDL_GetAudioStreamData(self.toRaw(), buffer.ptr, len));
+            // safe: SDL returns at most len, which is buffer.len, and is not negative here.
+            return buffer[0..@intCast(got)];
+        }
+
+        /// Takes converted samples as `getData` does, typed: `T` is the sample
+        /// type of the output format, and the result is the samples filled. In
+        /// Debug and ReleaseSafe a stream whose output format is another stops
+        /// the program, naming both; the check is compiled out of ReleaseFast
+        /// and ReleaseSmall. Fails as `getData` does.
+        pub fn getSamples(self: *Self, comptime T: type, buffer: []T) Error![]T {
+            if (format_checks) self.checkFormat(.output, T, "getSamples");
+            const got = try self.getData(std.mem.sliceAsBytes(buffer));
+            // SDL returns whole sample frames, so whole samples of T.
+            return buffer[0 .. got.len / @sizeOf(T)];
+        }
+
+        /// The bytes of output `getData` can take now, without the get
+        /// callback adding more. 0 for a stream with no input or output
+        /// format. The count is cut to SDL's `int`.
+        pub fn getAvailable(self: *Self) usize {
+            // A stream SDL was given never fails, and its count is not negative.
+            return aegis.int.cast(usize, c.audio.SDL_GetAudioStreamAvailable(self.toRaw())) catch 0;
+        }
+
+        /// The bytes of input queued and not yet converted, in the formats they
+        /// were put in: what a playback stream has left to play. A stream that
+        /// resamples holds back the last few input frames for the next put, so
+        /// the count reaches 0 only after `flush`. The count is cut to SDL's
+        /// `int`.
+        pub fn getQueued(self: *Self) usize {
+            // A stream SDL was given never fails, and its count is not negative.
+            return aegis.int.cast(usize, c.audio.SDL_GetAudioStreamQueued(self.toRaw())) catch 0;
+        }
+
+        /// Marks the end of what was put so far, so that SDL converts all of
+        /// it, with no samples held back for resampling: call it once the last
+        /// of a sound is put. Data put after it starts afresh.
+        pub fn flush(self: *Self) Error!void {
+            return err.ok(c.audio.SDL_FlushAudioStream(self.toRaw()));
+        }
+
+        /// Drops everything queued, unconverted and converted, releasing each
+        /// `putDataNoCopy` buffer.
+        pub fn clear(self: *Self) Error!void {
+            return err.ok(c.audio.SDL_ClearAudioStream(self.toRaw()));
+        }
+
+        /// Pauses the device the stream is bound to, as `Device.pause` does,
+        /// with every stream bound to it. Fails for a stream that is not bound.
+        pub fn pauseDevice(self: *Self) Error!void {
+            return err.ok(c.audio.SDL_PauseAudioStreamDevice(self.toRaw()));
+        }
+
+        /// Resumes the device the stream is bound to, as `Device.unpause`
+        /// does: what starts a stream from `openDeviceStream`. Fails for a
+        /// stream that is not bound.
+        pub fn resumeDevice(self: *Self) Error!void {
+            return err.ok(c.audio.SDL_ResumeAudioStreamDevice(self.toRaw()));
+        }
+
+        /// Whether the device the stream is bound to is paused. False also for
+        /// a stream that is not bound.
+        pub fn devicePaused(self: *Self) bool {
+            return c.audio.SDL_AudioStreamDevicePaused(self.toRaw());
+        }
+
+        /// The device the stream is bound to, or null when it is not bound.
+        pub fn getDevice(self: *Self) ?AudioDeviceId {
+            const id = c.audio.SDL_GetAudioStreamDevice(self.toRaw());
+            return if (id == 0) null else @fromBackingInt(id);
+        }
+
+        /// Unbinds the stream from its device, which stops taking data from
+        /// it (or putting data in). A stream that is not bound is left as it
+        /// is. A `DeviceStream` has no `unbind`: calling it does not compile,
+        /// since SDL would half unbind it, leaving its device reading it, and
+        /// reading freed memory once it is destroyed (UPSTREAM.md).
+        pub const unbind = switch (kind) {
+            .app => unbindApp,
+            .device => @compileError(device_stream_unbind),
+        };
+
+        fn unbindApp(self: *Self) void {
+            c.audio.SDL_UnbindAudioStream(self.toRaw());
+        }
+
+        /// Takes the stream's lock, which every stream call takes on its own,
+        /// so that several calls see one state: no device thread reads the
+        /// stream between them, and no callback runs. It nests on one thread.
+        /// Hold it briefly: the device's thread waits on it. The callbacks run
+        /// with it held, so they need not take it.
+        pub fn lock(self: *Self) LockOf(Self) {
+            // SDL fails only for a NULL stream, which a handle is not.
+            _ = c.audio.SDL_LockAudioStream(self.toRaw());
+            return .{ .stream = self, .owner = .current() };
+        }
+
+        /// Has SDL call `context.get(stream, additional, total)` each time
+        /// data is taken from the stream, before SDL converts it: `additional`
+        /// is the bytes of input SDL needs beyond what is queued, and `total`
+        /// the bytes of input the whole request takes. Putting `additional`
+        /// bytes (`putData`) during the call keeps the device fed; putting
+        /// nothing is allowed, and the device plays silence where it runs out.
+        /// Until the returned callback is removed.
+        ///
+        /// `context` points to a value whose type has
+        /// `pub fn get(self, stream: *S, additional: usize, total: usize) void`,
+        /// where `S` is this stream's type (`audio.Stream` or `audio.DeviceStream`).
+        /// It runs on the thread taking the data: SDL's audio thread for a
+        /// stream bound to a playback device, with the stream's and the
+        /// device's locks held, so it must be quick and must not call the
+        /// main-thread functions. `context` must stay valid until the callback
+        /// is removed. A stream has one get callback: setting another replaces
+        /// it, and `remove` clears whichever is set, so set and remove them one
+        /// at a time, and remove it before destroying the stream.
+        pub fn setGetCallback(self: *Self, context: anytype) CallbackOf(Self) {
+            const adapter = callback.view(StreamAdapter(@TypeOf(context), Self), context);
+            const pending = callback.stored(c.audio.SDL_AudioStreamCallback, "get", adapter);
+            // SDL fails only for a NULL stream, which a handle is not.
+            _ = c.audio.SDL_SetAudioStreamGetCallback(self.toRaw(), pending.function, pending.userdata);
+            return .{ .stream = self, .side = .get, .token = pending.commit() };
+        }
+
+        /// Has SDL call `context.put(stream, additional, total)` each time data
+        /// is put in the stream, after SDL queued it: `additional` and `total`
+        /// are both the bytes of output the put made available. Getting them
+        /// (`getData`) during the call takes what a recording device recorded
+        /// as it arrives. Until the returned callback is removed.
+        ///
+        /// `context` points to a value whose type has
+        /// `pub fn put(self, stream: *S, additional: usize, total: usize) void`,
+        /// with `S` as for `setGetCallback`.
+        /// It runs on the thread putting the data: SDL's audio thread for a
+        /// stream bound to a recording device, with the stream's and the
+        /// device's locks held, so it must be quick and must not call the
+        /// main-thread functions. `context` must stay valid until the callback
+        /// is removed. A stream has one put callback, as it has one get
+        /// callback (`setGetCallback`).
+        pub fn setPutCallback(self: *Self, context: anytype) CallbackOf(Self) {
+            const adapter = callback.view(StreamAdapter(@TypeOf(context), Self), context);
+            const pending = callback.stored(c.audio.SDL_AudioStreamCallback, "put", adapter);
+            // SDL fails only for a NULL stream, which a handle is not.
+            _ = c.audio.SDL_SetAudioStreamPutCallback(self.toRaw(), pending.function, pending.userdata);
+            return .{ .stream = self, .side = .put, .token = pending.commit() };
+        }
+
+        /// Stops the program when the stream's `side` format is set and is not
+        /// `T`'s, naming both. Called only where `format_checks` holds.
+        fn checkFormat(self: *Self, comptime side: Side, comptime T: type, comptime function: []const u8) void {
+            const formats = self.getFormat();
+            const spec = @field(formats, @tagName(side)) orelse return;
+            if (spec.format == AudioFormat.of(T)) return;
+            wrongFormat(function, @typeName(T), @tagName(side), spec.format);
+        }
+
+        /// Stops the program, in every build, when the stream's input format
+        /// is set and is not `T`'s: SDL reads the caller's buffers at the
+        /// size of the format's samples.
+        fn checkFormatAlways(self: *Self, comptime T: type) void {
+            const input = self.getFormat().input orelse return;
+            aegis.assert.invariant(
+                input.format == AudioFormat.of(T),
+                "zplatform.audio: putPlanarSamples was given samples of another type than the stream's input format",
+            );
+        }
+    };
+}
 
 /// The formats of a stream's two ends, as `Stream.getFormat` reads them.
 pub const StreamFormat = struct {
@@ -870,62 +933,84 @@ pub const StreamFormat = struct {
 
 /// A stream's lock, held from `Stream.lock` until `unlock`, which must be
 /// called on the thread that locked.
-pub const StreamLock = struct {
-    /// The stream locked.
-    stream: *Stream,
-    /// The thread that holds the lock.
-    owner: thread_class.Owner,
+pub const StreamLock = LockOf(Stream);
 
-    /// Releases the lock. Called off the thread that locked, it stops the
-    /// program in safe builds, naming both threads: SDL requires the
-    /// locking thread, and the OS would refuse another's unlock.
-    pub fn unlock(self: StreamLock) void {
-        self.owner.check();
-        // SDL fails only for a NULL stream, which a *Stream is not.
-        _ = c.audio.SDL_UnlockAudioStream(self.stream.toRaw());
-    }
-};
+/// A `DeviceStream`'s lock, as `StreamLock` is a `Stream`'s.
+pub const DeviceStreamLock = LockOf(DeviceStream);
+
+/// The lock of a stream of type `S`, `Stream` or `DeviceStream`.
+fn LockOf(comptime S: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The stream locked.
+        stream: *S,
+        /// The thread that holds the lock.
+        owner: thread_class.Owner,
+
+        /// Releases the lock. Called off the thread that locked, it stops
+        /// the program in safe builds, naming both threads: SDL requires
+        /// the locking thread, and the OS would refuse another's unlock.
+        pub fn unlock(self: Self) void {
+            self.owner.check();
+            // SDL fails only for a NULL stream, which a handle is not.
+            _ = c.audio.SDL_UnlockAudioStream(self.stream.toRaw());
+        }
+    };
+}
 
 /// Which end of a stream a callback watches.
 const Side = enum { input, output, get, put };
 
 /// A stream's get or put callback, set with `Stream.setGetCallback` or
 /// `setPutCallback`. `remove` clears it.
-pub const StreamCallback = struct {
-    /// The stream it is set on.
-    stream: *Stream,
-    /// Which of the stream's callbacks it is.
-    side: enum { get, put },
-    /// The pair SDL holds.
-    token: callback.Token(c.audio.SDL_AudioStreamCallback),
+pub const StreamCallback = CallbackOf(Stream);
 
-    /// Clears the callback. Once it returns SDL makes no further call to
-    /// the context: SDL changes it under the stream's lock, which its calls
-    /// hold. Remove it before destroying the stream.
-    pub fn remove(self: StreamCallback) void {
-        const raw = self.stream.toRaw();
-        // SDL fails only for a NULL stream, which a *Stream is not.
-        _ = switch (self.side) {
-            .get => c.audio.SDL_SetAudioStreamGetCallback(raw, null, null),
-            .put => c.audio.SDL_SetAudioStreamPutCallback(raw, null, null),
-        };
-        self.token.release();
-    }
-};
+/// A `DeviceStream`'s get or put callback, as `StreamCallback` is a
+/// `Stream`'s.
+pub const DeviceStreamCallback = CallbackOf(DeviceStream);
+
+/// The get or put callback of a stream of type `S`, `Stream` or
+/// `DeviceStream`.
+fn CallbackOf(comptime S: type) type {
+    return struct {
+        const Self = @This();
+
+        /// The stream it is set on.
+        stream: *S,
+        /// Which of the stream's callbacks it is.
+        side: enum { get, put },
+        /// The pair SDL holds.
+        token: callback.Token(c.audio.SDL_AudioStreamCallback),
+
+        /// Clears the callback. Once it returns SDL makes no further call
+        /// to the context: SDL changes it under the stream's lock, which
+        /// its calls hold. Remove it before destroying the stream.
+        pub fn remove(self: Self) void {
+            const raw = self.stream.toRaw();
+            // SDL fails only for a NULL stream, which a handle is not.
+            _ = switch (self.side) {
+                .get => c.audio.SDL_SetAudioStreamGetCallback(raw, null, null),
+                .put => c.audio.SDL_SetAudioStreamPutCallback(raw, null, null),
+            };
+            self.token.release();
+        }
+    };
+}
 
 /// SDL's view of a stream callback's context: SDL's amounts, which SDL
-/// never passes negative, as sizes, and its stream as a handle.
-fn StreamAdapter(comptime Context: type) type {
+/// never passes negative, as sizes, and its stream as a handle of type `S`.
+fn StreamAdapter(comptime Context: type, comptime S: type) type {
     return opaque {
         const Self = @This();
 
         /// SDL's get callback.
-        pub fn get(self: *Self, stream: ?*Stream, additional: c_int, total: c_int) void {
+        pub fn get(self: *Self, stream: ?*S, additional: c_int, total: c_int) void {
             callback.contextOf(Context, self).get(stream orelse return, amount(additional), amount(total));
         }
 
         /// SDL's put callback.
-        pub fn put(self: *Self, stream: ?*Stream, additional: c_int, total: c_int) void {
+        pub fn put(self: *Self, stream: ?*S, additional: c_int, total: c_int) void {
             callback.contextOf(Context, self).put(stream orelse return, amount(additional), amount(total));
         }
 
@@ -999,44 +1084,32 @@ pub fn createStream(input: ?AudioSpec, output: ?AudioSpec) Error!*Stream {
 /// Opens device `id` and a stream bound to it in one call: a new logical
 /// device, paused, whose one stream takes `spec` at the app's end (null
 /// for the device's own format) and the device's format at the other.
-/// `Stream.resumeDevice` starts it; set the stream's callback
+/// `DeviceStream.resumeDevice` starts it; set the stream's callback
 /// (`setGetCallback` for playback, `setPutCallback` for recording) before
-/// that. Destroying the stream closes the device, and its binding cannot
-/// change: `Stream.unbind` leaves it, and binding another stream to its
-/// device fails. The stream's properties carry a mark that says so
-/// (`Stream.unbind` has why). Fails as `AudioDeviceId.open` does, and when
-/// SDL cannot allocate the stream's properties.
-pub fn openDeviceStream(id: AudioDeviceId, spec: ?AudioSpec) Error!*Stream {
-    const stream: *Stream = .fromRaw(try err.nonNull(c.audio.SDL_OpenAudioDeviceStream(@backingInt(id), rawSpec(&spec), null, null)));
-    errdefer stream.destroy();
-    const props = try stream.getProperties();
-    try err.ok(c.properties.SDL_SetBooleanProperty(@backingInt(props), device_stream_mark, true));
-    return stream;
+/// that. Destroying the stream closes the device. The stream is a
+/// `DeviceStream`, whose binding cannot change: it has no `unbind`, and
+/// `Device.bindStream`, `bindStreams` and `unbindStreams` do not take it
+/// (`DeviceStream` has why). Fails as `AudioDeviceId.open` does.
+pub fn openDeviceStream(id: AudioDeviceId, spec: ?AudioSpec) Error!*DeviceStream {
+    return .fromRaw(try err.nonNull(c.audio.SDL_OpenAudioDeviceStream(@backingInt(id), rawSpec(&spec), null, null)));
 }
-
-/// The property `openDeviceStream` sets on its stream, which
-/// `Stream.unbind` reads.
-const device_stream_mark = "zplatform.audio.device_stream";
 
 /// Unbinds every stream of `streams` from its device, as `Stream.unbind`
-/// does each (a stream from `openDeviceStream` left as it is), taking
-/// each device's lock once for every 64 streams.
+/// does each, taking each device's lock once. A `DeviceStream` does not
+/// compile here.
 pub fn unbindStreams(streams: []const *Stream) void {
-    var part: [64]*Stream = undefined;
-    var len: usize = 0;
-    for (streams, 0..) |stream, index| {
-        if (!stream.isDeviceStream()) {
-            part[len] = stream;
-            len += 1;
-        }
-        if (len == part.len or (index == streams.len - 1 and len != 0)) {
-            const raw = mirror.cast([]const *c.audio.SDL_AudioStream, @as([]const *Stream, part[0..len]));
-            // safe: len is at most 64.
-            c.audio.SDL_UnbindAudioStreams(ownership.nullablePointers(c.audio.SDL_AudioStream, raw), @intCast(len));
-            len = 0;
-        }
+    var rest = streams;
+    while (rest.len > 0) {
+        const part = rest[0..@min(rest.len, max_streams)];
+        const raw = mirror.cast([]const *c.audio.SDL_AudioStream, part);
+        // safe: part.len is at most max_streams, SDL's int.
+        c.audio.SDL_UnbindAudioStreams(ownership.nullablePointers(c.audio.SDL_AudioStream, raw), @intCast(part.len));
+        rest = rest[part.len..];
     }
 }
+
+/// The most streams one SDL call takes: its count is an `int`.
+const max_streams = std.math.maxInt(c_int);
 
 /// Audio data loaded from a WAV file, with its format. Free it with
 /// `deinit`.
@@ -1064,11 +1137,10 @@ pub fn loadWav(path: [:0]const u8) Error!Wav {
 }
 
 /// Loads a WAV file from `stream`, as `loadWav` does. SDL closes `stream`
-/// before returning when `close_io` is true, even when it fails. `stream`
-/// is SDL's raw I/O stream, until zplatform wraps `SDL_iostream.h`.
+/// before returning when `close_io` is true, even when it fails.
 pub fn loadWavIo(stream: *IoStream, close_io: bool) Error!Wav {
     var wav: RawWav = .{};
-    try err.ok(c.audio.SDL_LoadWAV_IO(stream, close_io, &wav.spec, &wav.data, &wav.len));
+    try err.ok(c.audio.SDL_LoadWAV_IO(stream.toRaw(), close_io, &wav.spec, &wav.data, &wav.len));
     return wav.adopt();
 }
 

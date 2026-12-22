@@ -99,7 +99,8 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/video/SDL_stb.c:488`), so a memory stream too small for the image, or
   a disk that fills up, leaves a cut file and returns true. `SDL_SavePNG` ends
   in the same line. `Surface.savePngIo` and `savePng` have SDL encode into a
-  memory stream, write that, and fail unless all of it was taken.
+  memory stream, and write that with `iostream.saveFileIo`, all of it or a
+  failure.
 - **`SDL_SaveBMP_IO` can return with the stream still open.** When it cannot
   prepare the surface (a 4-bit one, or a conversion that fails) it returns
   before the code that honours `closeio` (`src/video/SDL_bmp.c:917`), and the
@@ -116,7 +117,18 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   put `VK_ERROR_DEVICE_LOST` (`src/gpu/vulkan/SDL_gpu_vulkan.c:1262`) and
   `DXGI_ERROR_DEVICE_REMOVED` (`src/gpu/d3d12/SDL_gpu_d3d12.c:1272`) into
   the error string only. The 2D renderer, by contrast, sends
-  `SDL_EVENT_RENDER_DEVICE_LOST`.
+  `SDL_EVENT_RENDER_DEVICE_LOST`. Some calls do not even fail:
+  - Metal counts a command buffer in the error state as finished
+    (`src/gpu/metal/SDL_gpu_metal.m:3584-3589`), and its waits and submits
+    return true (`:3591-3621`, `:4133`, `:4166-4194`).
+  - `SDL_QueryGPUFence` stays false. On Vulkan it sets the error
+    (`src/gpu/vulkan/SDL_gpu_vulkan.c:9757-9763`), which its result does not
+    tell from "not yet". On D3D12 a removed device's fences read as
+    `UINT64_MAX` (Microsoft's documentation), and SDL compares with 1
+    (`src/gpu/d3d12/SDL_gpu_d3d12.c:1563`); `SDL_WaitForGPUFences` may then
+    return true (`:8288-8320`).
+
+  `gpu.Device`'s doc gives the rule per backend.
 - **On macOS, a window that asks for no graphics API gets OpenGL, on every
   video driver.** `SDL_DefaultGraphicsBackends` (`src/video/SDL_video.c:287`)
   returns `SDL_WINDOW_OPENGL` whenever the video driver has a
@@ -129,13 +141,15 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   The documented way around it is
   `SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN = true`, which
   skips the default. `tests/smoke.c` uses it.
-- **The Windows IoRing async I/O backend is never built.**
+- **The Windows IoRing async I/O backend is not built.**
   `src/io/windows/SDL_asyncio_windows_ioring.c:29` compiles only under
-  `HAVE_IORINGAPI_H`, and neither `CMakeLists.txt` nor
-  `include/build_config/SDL_build_config.h.cmake` ever defines it. Windows
-  builds therefore use the generic thread-pool async I/O
-  (`src/io/generic/SDL_asyncio_generic.c`). zplatform follows CMake: the file
-  is compiled, and it is empty.
+  `HAVE_IORINGAPI_H`. Neither `CMakeLists.txt` nor
+  `include/build_config/SDL_build_config.h.cmake` defines it;
+  `src/io/SDL_sysasyncio.h:27-31` does when `NTDDI_WIN10_NI` is visible, but
+  SDL includes that header before `windows.h`, and none of MinGW's C headers
+  included until then defines the name. Windows builds therefore use the
+  generic thread-pool async I/O (`src/io/generic/SDL_asyncio_generic.c`).
+  zplatform follows CMake: the file is compiled, and it is empty.
 - **`-fobjc-weak` for the MFi joystick is a no-op.** `CMakeLists.txt:2574`
   appends it to the sources in `${MFI_JOYSTICK_SOURCES}`, a variable that is
   never set. The MFi joystick (`src/joystick/apple/SDL_mfijoystick.m`) is
@@ -256,6 +270,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   `kmsdrm`, `offscreen`, `openvr`, `uikit`, `vivante`, `wayland`, `windows`
   and `x11`). The call crashes before `SDL_Init(SDL_INIT_VIDEO)`, and on the
   dummy video driver.
+- **`SDL_Vulkan_GetPresentationSupport` crashes on Windows with no loader
+  loaded.** `WIN_Vulkan_GetPresentationSupport` calls `vkGetInstanceProcAddr`
+  before it checks the loader
+  (`src/video/windows/SDL_windowsvulkan.c:175-185`). A driver with no such
+  function, as cocoa, answers true whether or not a loader is loaded
+  (`src/video/SDL_video.c:6404-6411`). `vulkan.getPresentationSupport` asks
+  for `vkGetInstanceProcAddr` first, and is false without one.
 - **"The thread that created the window" means the main thread.**
   `include/SDL3/SDL_gpu.h:4128`, `:4141`, `:4276`, `:4305` and `:4351` bind
   swapchain functions to the window's creating thread. Windows can only be
@@ -291,6 +312,161 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   NULL check.** `src/gpu/d3d12/SDL_gpu_d3d12.c:9685` reads
   `device->driverData` before `:9687` checks `device`, and Resume does the
   same at `:9704`.
+- **A GPU bind's slot check wraps.** `SDL_BindGPUVertexBuffers` refuses
+  `first_binding + num_bindings > MAX_VERTEX_BUFFERS` in `Uint32`
+  (`src/gpu/SDL_gpu.c:2062`), and every other bind does the same against its
+  limit. A first slot near `UINT32_MAX` wraps the sum below the limit, and
+  the backend writes its slot arrays from the first slot on (Metal:
+  `src/gpu/metal/SDL_gpu_metal.m:2466-2486`). zplatform asserts the slot
+  range itself, in every build.
+- **A GPU uniform push longer than a uniform buffer overflows it.**
+  `SDL_PushGPUVertexUniformData` and its siblings check the slot, not the
+  length (`src/gpu/SDL_gpu.c:1702-1730`). Metal copies the length rounded up
+  to 256 into a 32,768-byte buffer (`src/gpu/metal/SDL_gpu_metal.m:3000-3030`,
+  `UNIFORM_BUFFER_SIZE`, `src/gpu/SDL_sysgpu.h:35`); Vulkan copies it into
+  its buffer but binds only a 4,096-byte range per draw
+  (`MAX_UBO_SECTION_SIZE`, `src/gpu/vulkan/SDL_gpu_vulkan.c:71`, `:5310`,
+  `:7826-7876`), so a push between 4 KiB and 32 KiB is silently cut on
+  Vulkan. The header names no limit. zplatform asserts 32,768, in every
+  build.
+- **SDL's GPU debug checks are release assertions.** With debug mode on,
+  a misuse (a missing binding, a pass recorded out of order, a pipeline
+  with more vertex buffers, attributes or color targets than SDL's limits)
+  calls `SDL_assert_release` (for example `src/gpu/SDL_gpu.c:540-590`,
+  `:1037-1120`), which prompts or aborts. With debug mode off those limits
+  are not checked at all. `SDL_CalculateGPUTextureFormatSize` and
+  `SDL_GPUTextureFormatTexelBlockSize` assert on an unknown format whatever
+  the mode (`:913`).
+- **`SDL_SetGPUAllowedFramesInFlight` clamps.** A value outside 1 to 3
+  asserts in debug mode and is otherwise clamped and accepted
+  (`src/gpu/SDL_gpu.c:3315-3330`), returning true.
+- **SDL's Metal GPU backend needs a video driver that makes Metal views.**
+  `METAL_PrepareDriver` refuses a device when the video driver has no
+  `Metal_CreateView` (`src/gpu/metal/SDL_gpu_metal.m:4357-4368`), even for
+  a device that never touches a window. On macOS the `offscreen` driver has
+  none, so headless GPU work on Metal needs the cocoa driver (it can run as
+  a background app with no window shown).
+- **On Metal a fence outlives its release.** A command buffer holds its
+  fence until a later submit, or `SDL_WaitForGPUIdle`, cleans the buffer
+  (`src/gpu/metal/SDL_gpu_metal.m:4119-4126`); waiting on the fence does
+  not (`:3591-3621`). A loop that submits with a fence, waits and releases
+  it each frame therefore keeps two fences, and its second frame allocates
+  the second.
+- **On Vulkan and D3D12 a fence released before it is signalled is reused
+  in flight.** The caller of `SDL_SubmitGPUCommandBufferAndAcquireFence`
+  holds the only reference, and the release returns the fence to the pool
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:9785-9793`,
+  `src/gpu/d3d12/SDL_gpu_d3d12.c:1545-1555`) while the submitted command
+  buffer still points at it. The next submit resets and takes it (Vulkan
+  `:10458-10464`, D3D12 `:7382-7384`), so the first submission's signal
+  counts for the second, whose uniform buffers, released resources and
+  D3D12 command allocator SDL recycles while the GPU uses them (Vulkan
+  `:10915-10925`, D3D12 `:8150-8158`). Metal's command buffer holds a
+  reference of its own (`src/gpu/metal/SDL_gpu_metal.m:4087`).
+  `Device.release` says to release a fence only once it is signalled.
+- **On D3D12 a signalled fence does not mean a texture download has
+  arrived.** Without unrestricted buffer pitch, a download whose rows are not
+  a multiple of 256 bytes, or whose offset is not one of 512, goes through a
+  temporary buffer (`src/gpu/d3d12/SDL_gpu_d3d12.c:6380-6433`). The copy to
+  the caller's runs when SDL cleans the command buffer (`:7868-7877`), in a
+  submit or a wait; `SDL_QueryGPUFence` only reads the fence (`:1558-1564`).
+  `CopyPass.downloadFromTexture` says to wait on the fence, which returns at
+  once when it is signalled.
+- **A 3D texture downloaded through that buffer is misread.** The source
+  offset of each depth slice is `sliceIndex * download->height`, rows where
+  bytes are meant (`src/gpu/d3d12/SDL_gpu_d3d12.c:7841`).
+- **`pixels_per_row` and `rows_per_layer` work on Vulkan only.** The header
+  documents both for uploads and downloads. Metal's upload reads neither
+  (`src/gpu/metal/SDL_gpu_metal.m:1813-1823`), and its download drops both
+  when either is 0 (`:1957-1960`, `include/SDL3/SDL_gpu.h:1397-1400`). D3D12
+  without unrestricted pitch sizes its temporary buffer from the region's
+  width (`src/gpu/d3d12/SDL_gpu_d3d12.c:6050-6051`, `:6071-6076`) and copies
+  the caller's full row into each of its rows (`:6084-6090`): 64 RGBA8
+  pixels a row with `pixels_per_row` 128 writes 256 bytes past its end. It
+  also steps between depth slices by texel rows where a block-compressed
+  image has block rows (`:6043`, `:6088`). No wrapper can tell a wrong pitch
+  from a right one: that takes the backend and the texture's format, which
+  SDL does not report, and Vulkan does what the header says. So
+  `TextureTransferInfo` says to pack uploads tightly.
+- **On D3D12 an unaligned texture upload reads the transfer buffer when it
+  is recorded** (`src/gpu/d3d12/SDL_gpu_d3d12.c:6070-6091`, `:6116-6131`), and
+  makes a GPU buffer each time; the other backends read it when the command
+  buffer runs. `CopyPass` says to write the data first.
+- **Cancelling a command buffer that acquired a swapchain texture is refused
+  only in debug mode** (`src/gpu/SDL_gpu.c:3504-3509`). Otherwise Vulkan drops
+  the acquired image and its semaphore
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:10628-10630`, `:10960-10980`), and a later
+  acquire, which has no timeout (`:10207-10213`), can wait for ever. D3D12
+  keeps its reference to the back buffer
+  (`src/gpu/d3d12/SDL_gpu_d3d12.c:7686-7690`, released at `:8138`).
+  `CommandBuffer.cancel` shows the frame that avoids it, and `gpu_test.zig`
+  runs it.
+- **Claiming a window, releasing it and changing its swapchain race other
+  threads' work.** On Metal the last two call `METAL_Wait`
+  (`src/gpu/metal/SDL_gpu_metal.m:3814`, `:4024`), which walks the submitted
+  list with no lock (`:4177-4180`) while a submit may move it (`:4109-4117`).
+  Making a swapchain fills the unlocked blit cache (Metal `:3698-3713`,
+  `src/gpu/d3d12/SDL_gpu_d3d12.c:7131-7146`). `gpu/device.zig` lists the calls
+  that need the device to themselves.
+- **A failed D3D12 present sets no error.** `Present`'s result only turns the
+  submit's into false (`src/gpu/d3d12/SDL_gpu_d3d12.c:8130-8136`), so
+  `SDL_GetError` holds an older message, and
+  `SDL_SubmitGPUCommandBufferAndAcquireFence` returns NULL for work that was
+  submitted, losing its fence (`:8175-8185`).
+- **Some D3D12 failures keep the submit lock.**
+  `CHECK_D3D12_ERROR_AND_RETURN` returns without unlocking when closing the
+  command list fails (`src/gpu/d3d12/SDL_gpu_d3d12.c:8039`) and when setting a
+  fence's event does (`:8235`, `:8283`). Every other thread's submit then
+  blocks for ever. `CommandBuffer.submit` says to destroy the device after a
+  failure, on the same thread.
+- **`SDL_WaitForGPUFences` has limits on D3D12 the header does not name.** The
+  list goes whole to `WaitForMultipleObjects`
+  (`src/gpu/d3d12/SDL_gpu_d3d12.c:8288-8297`), which takes 1 to 64 distinct
+  handles. The submit lock is held for the whole wait (`:8274-8318`).
+- **On D3D12 a wait for any of several fences spoils later waits.** Each
+  fence has one auto-reset event (`src/gpu/d3d12/SDL_gpu_d3d12.c:7379`). The
+  wait arms every fence's (`:8276-8286`) and consumes one; the others stay
+  set, and once such a fence is reused, the next wait on it, that of
+  `SDL_WaitForGPUIdle` included (`:8228-8237`), returns at once and reports
+  success. `Device.waitForFences` says to poll instead.
+- **Metal hides a failed buffer.** `METAL_INTERNAL_CreateBuffer` logs and
+  returns NULL (`src/gpu/metal/SDL_gpu_metal.m:1594-1598`), the container is
+  returned all the same (`:1644-1652`), and the first map reads through it
+  (`:1767-1768`). When a cycle cannot make its buffer, Metal stores the NULL
+  (`:1744-1751`), and Vulkan and D3D12 go on with the one in use
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:5989-5991`,
+  `src/gpu/d3d12/SDL_gpu_d3d12.c:4359-4361`). D3D12 does not check the `Map`
+  of a download buffer, and on a failure returns an uninitialised pointer
+  (`:5948-5955`).
+- **Metal's shader, compute pipeline and texture failures set no error.**
+  A library that does not compile, a missing entry point
+  (`src/gpu/metal/SDL_gpu_metal.m:884-903`) and a refused texture
+  (`:1474-1478`) are only logged. The wrappers' docs say so, and a test pins
+  it for a shader.
+- **SDL does not fall back to a lower sample count**, though the header says
+  it does (`include/SDL3/SDL_gpu.h:2795`): each backend passes the count on
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:5799`,
+  `src/gpu/d3d12/SDL_gpu_d3d12.c:3491`,
+  `src/gpu/metal/SDL_gpu_metal.m:1452`).
+- **Vulkan's `SDL_GenerateMipmapsForGPUTexture` leaves levels of a texture
+  that is not square empty.** It shifts each size without a floor of 1
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:9239-9248`), so once the shorter side
+  reaches 0 the blit is empty. D3D12 clamps
+  (`src/gpu/d3d12/SDL_gpu_d3d12.c:6561-6570`).
+- **On Vulkan `SDL_BeginGPURenderPass` hides a failure.** When the render pass
+  or the framebuffer cannot be made, the backend returns with only the error
+  set (`src/gpu/vulkan/SDL_gpu_vulkan.c:7995-8010`), and SDL still returns the
+  pass.
+- **D3D12 and Vulkan reallocate the submitted list on most submits.** Its
+  growth test is `count + 1 >= capacity` and the new capacity `count + 1`
+  (`src/gpu/d3d12/SDL_gpu_d3d12.c:8082-8088`,
+  `src/gpu/vulkan/SDL_gpu_vulkan.c:10769-10775`), so with 3 or more command
+  buffers in flight on D3D12, and 15 on Vulkan, every submit reallocates.
+- **A missing `debug_mode` property means debug mode on.**
+  `SDL_CreateGPUDeviceWithProperties` reads
+  `SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN` with a default of true
+  (`src/gpu/SDL_gpu.c:724`). `DeviceOptions.apply` writes false unless the
+  caller asks for it.
 - **Most haptic functions take no lock.** `SDL_haptic.h` states no thread
   rule. In `src/haptic/SDL_haptic.c`, only `SDL_IsJoystickHaptic` holds the
   joystick lock throughout (`:303-322`). `SDL_OpenHapticFromJoystick` links
@@ -379,9 +555,10 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reports `heap-use-after-free` in `SDL_strcmp` from `SDL_GetGamepadName`
   and in `SDL_strlen` from `CreateMappingString`, on memory freed by
   `SDL_QuitGamepadMappings` (`:4390`), for both an app-added and an
-  automatic mapping. zplatform's `gamepad.reloadMappings` stops the program
-  while a gamepad it opened is open, and a death test pins the raw
-  behaviour over a memory seam that poisons what SDL frees
+  automatic mapping. zplatform's `gamepad.reloadMappings` returns
+  `error.GamepadsOpen`, without calling SDL, while a gamepad it opened is
+  open (the remedy is close, reload, reopen), and a death test pins the
+  raw behaviour over a memory seam that poisons what SDL frees
   (`src/testing/buffer_death.zig`, `gamepad-reload-raw-reads-freed`), so
   that an upstream fix shows.
 - **The haptic mouse is a device index where an ID is wanted, and on macOS
@@ -415,10 +592,12 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reading it, while `SDL_GetAudioStreamDevice` reports it unbound; then
   `SDL_DestroyAudioStream`, finding no device, skips the close that would
   take it out of the list (`src/audio/SDL_audiocvt.c:1524-1532`) and frees
-  it under the running device. zplatform's `Stream.unbind` and
-  `unbindStreams` skip a stream `openDeviceStream` made, by a mark in its
-  properties; a test pins the half unbind through the raw layer, closing
-  the device before destroying the stream.
+  it under the running device. zplatform's `openDeviceStream` returns an
+  `audio.DeviceStream`, a type of its own with no `unbind`, which neither
+  `Device.bindStream`, `bindStreams` nor `unbindStreams` takes, so the
+  misuse does not compile (the build's `device-stream-misuse-*` checks);
+  a test pins the half unbind through the raw layer, closing the device
+  before destroying the stream.
 - **Binding a bound stream trips one of SDL's own assertions.**
   `SDL_BindAudioStreams` checks each stream with
   `SDL_assert((stream->bound_device == NULL) == ((stream->prev_binding == NULL) || (stream->next_binding == NULL)))`
@@ -426,8 +605,17 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   either end of its device's list, before it fails the call with "Stream
   #%d is already bound". With `SDL_assert` compiled in (SDL built
   without optimisation) the documented failure first raises the
-  assertion prompt. The test of that failure ignores it through an
-  assertion handler and counts it.
+  assertion prompt. zplatform's `Device.bindStream` and `bindStreams`
+  read each stream's device first (`SDL_GetAudioStreamDevice`) and return
+  `error.AlreadyBound` without calling SDL.
+- **Binding one stream twice in one call links it to itself.**
+  `SDL_BindAudioStreams` checks each stream for a device before it chains
+  any (`src/audio/SDL_audio.c:2084-2110`), so a stream listed twice passes
+  both checks; chaining the second entry then sets its `next_binding` to
+  the list's head, which the first entry made the stream itself
+  (`:2125-2131`), and the device's thread would walk the list forever.
+  Read from the source, not run, since the run would hang. zplatform's
+  `bindStreams` returns `error.AlreadyBound` for a stream listed twice.
 - **A planar put's length can wrap.** `SDL_PutAudioStreamPlanarData`
   computes `SDL_AUDIO_FRAMESIZE(spec) * num_samples` in an `int`
   (`src/audio/SDL_audiocvt.c:1019`) and interleaves that many bytes into a
@@ -476,6 +664,831 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **SDL's dummy camera driver has no camera.** It lists none and opens
   none (`src/camera/dummy/SDL_camera_dummy.c`), and no virtual camera
   exists, so no frame can be captured headless.
+- **`SDL_SaveFile_IO` can write the wrong bytes and return true.** Its loop
+  goes on from the last write's count, not from the total
+  (`src/io/SDL_iostream.c:1350`): right after one short write, wrong after a
+  second, and back at byte 0 after a wait. It also drops `SDL_CloseIO`'s
+  result (`:1369`), where a buffered file's full disk first shows.
+  `SDL_SaveFile` inherits both. On Windows, where a write's size is cut to
+  32 bits (`:296`), it writes the wrong bytes for data of more than 4 GiB,
+  and for a multiple of 4 GiB it writes nothing and never returns.
+  `iostream.saveFileIo` and `saveFile` do the loop and the close
+  themselves; a test pins SDL's behaviour, so that a fix shows.
+- **`SDL_LoadFile_IO` returns a part as the whole.** A read that fails midway
+  ends its loop, and it returns what it had with no failure; the stream's
+  status says so only while the stream is open, which it is not after
+  `closeio` or `SDL_LoadFile`. `iostream.loadFileIo` has SDL leave the stream
+  open, checks the status and closes it. A test pins it.
+  `SDL_AddGamepadMappingsFromIO` loads this way
+  (`src/joystick/SDL_gamepad.c:2420`), so it adds the mappings before a failed
+  read and reports nothing: So does `SDL_AddGamepadMappingsFromFile`, which
+  calls it (`:2467-2470`). `gamepad.addMappingsFromIo` and
+  `addMappingsFromFile` load the whole text first, with `iostream.loadFileIo`
+  and `loadFile`, and give SDL that.
+- **`SDL_LoadFile_IO` can wait for ever.** It waits while the status is
+  `SDL_IO_STATUS_NOT_READY` (`src/io/SDL_iostream.c:1300`), and a read of no
+  bytes leaves an earlier status in place (`:1452`), so an empty stream
+  whose last transfer was not ready never returns. `iostream.loadFileIo`
+  refuses it with `error.NotReady`. A file whose size the system reports as
+  0 though it has contents loads as empty.
+- **Windows cuts a transfer to 32 bits.** `windows_file_read` and
+  `windows_file_write` cast the size to a `DWORD`
+  (`src/io/SDL_iostream.c:248`, `:296`): a read of a whole multiple of 4 GiB
+  reports the end of the file, and an async one completes with no bytes.
+  `IoStream.read` and `write` pass at most 1 GiB (`iostream.max_transfer`).
+  `loadFileIo` refuses a file there when more is left to read than
+  `SDL_LoadFile_IO` gets before it asks for such a multiple, which is any
+  whole file of 4 GiB or more. `asyncio.File.read` and `File.write` refuse a
+  size past 32 bits there with `error.TooLong`; `asyncio.Queue.loadFile`
+  cannot know it beforehand, and its doc says to read such a file in parts.
+- **A failed read on Windows loses SDL's read-ahead.** `windows_file_read`
+  copies what it had buffered, and returns 0 when the read after it fails
+  (`src/io/SDL_iostream.c:238`, `:262`, both marked FIXME). The bytes are
+  gone; `IoStream.read` reports the failure.
+- **Taking a dynamic stream's memory leaves the stream using it.** Clearing
+  `SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER`, as SDL's header says to,
+  makes only the close skip the free: a later write still goes to, and
+  reallocates, the block (`src/io/SDL_iostream.c:1142`).
+  `iostream.DynamicMem.take` detaches and closes in one call. Also, when
+  setting the property fails after the reallocation (`:1153`, out of
+  memory), it keeps the freed address, which the close frees again; the
+  package cannot see that, and `DynamicMem`'s doc says not to use a stream
+  whose write failed so.
+- **A memory stream's seek adds before it checks.** `mem_seek` clamps
+  `base + offset` after computing it (`src/io/SDL_iostream.c:790`), so an
+  offset large enough to wrap lands at the wrong end. `IoStream.seek` says
+  to check an offset read from a file.
+- **An update stream needs a step between a read and a write.** On Linux
+  and macOS a file stream is a `FILE`. C requires a seek or a flush before a
+  read that follows a write, and a seek, for which a flush does not do,
+  before a write that follows a read short of the end. SDL adds neither, and
+  skips a seek of 0 from the current position (`src/io/SDL_iostream.c:642`),
+  which therefore does not count.
+- **Some streams fail to flush with nothing wrong.** For a pipe opened by its
+  path, `stdio_flush` reports the EINVAL that a pipe answers a sync with
+  (`src/io/SDL_iostream.c:711`), which `fd_flush` forgives (`:513`). On
+  Windows a file open only for reading fails too, since `FlushFileBuffers`
+  needs write access (`:306-313`): `asyncio.File.close` says to pass `flush`
+  only for a file open to writing.
+- **Android reads a freed path.** On the "is a directory" failure
+  `SDL_IOFromFile` formats the path it freed four lines before
+  (`src/io/SDL_iostream.c:921`, `:925`). SDL's message is garbage; no
+  wrapper can prevent it.
+- **Closing an async file on another queue frees that queue too early.**
+  `SDL_CloseAsyncIO` holds the close back while the file has other tasks
+  (`src/io/SDL_asyncio.c:176-188`) and does not count it on the queue it was
+  given. Destroying that queue then frees it, and collecting the file's last
+  outcome from the first queue hands it the close (`:233-236`), a use after
+  free. zplatform's `asyncio.File` carries one queue for all its tasks.
+- **An async file's size call moves the position its tasks share.**
+  `SDL_GetAsyncIOSize` takes no lock on the generic backend
+  (`src/io/generic/SDL_asyncio_generic.c:271-275`), and a stream with no size
+  function of its own, as on Linux and macOS, is measured by seeking to its
+  end and back (`src/io/SDL_iostream.c:1404-1414`). A task running then may
+  read or write at the wrong offset and report success. `File.getSize` says
+  to call it with no task under way, and from one thread at a time: two
+  calls at once move the position for each other.
+- **An async file's size is read from a freed stream once it is closing.**
+  `SDL_ReadAsyncIO` and `SDL_WriteAsyncIO` refuse a closing file
+  (`src/io/SDL_asyncio.c:121-124`), but `SDL_GetAsyncIOSize` does not look.
+  Between the worker's `SDL_CloseIO`
+  (`src/io/generic/SDL_asyncio_generic.c:83`) and the collection of the
+  close's outcome it uses a freed `SDL_IOStream`. `File.close` marks the
+  `File`, and any later call on it stops the program; death tests pin it.
+- **An async write's failure can land on another task.** Each task starts
+  with a seek (`src/io/generic/SDL_asyncio_generic.c:85`), and on Linux and
+  macOS that `fseek` is what writes out the C library's buffer
+  (`src/io/SDL_iostream.c:644`). When it fails, the next task is the
+  `SDL_ASYNCIO_FAILURE`, and the write before it was already
+  `SDL_ASYNCIO_COMPLETE`; the close may succeed after. `asyncio`'s doc says
+  a file is saved only when all its outcomes are complete.
+- **A failed async read marks the file.** `stdio_read` asks `ferror`
+  (`src/io/SDL_iostream.c:660-667`), and nothing clears it, so a later read
+  that stops at the end of the file is a failure too. `File.read` says so.
+- **On Windows an async read across the end of a file fails.**
+  `windows_file_read` returns a short count and sets no status
+  (`src/io/SDL_iostream.c:199-265`); the generic backend asserts that a
+  short read has one, and reports `SDL_ASYNCIO_FAILURE`
+  (`src/io/generic/SDL_asyncio_generic.c:92-100`). The header documents such
+  a read as complete, and it is on Linux and macOS. `File.read` cuts the
+  request to the file's size on Windows.
+- **Async outcomes come newest first.** `SDL_GetAsyncIOResult` says
+  "in order of completion"; the generic backend starts tasks and hands out
+  results from the head of its lists, where it also puts new ones
+  (`src/io/generic/SDL_asyncio_generic.c:58`, `:124`, `:190`, `:321`).
+- **Async outcomes carry no reason.** A failed task's message is set on the
+  worker's thread, where the program cannot read it. `asyncio.Result.failure`
+  says so.
+- **A loaded file's close reads as "no result".** `SDL_LoadFileAsync` closes
+  its file with a task of its own, and `SDL_GetAsyncIOResult` and
+  `SDL_WaitAsyncIOResult` return false when they collect it
+  (`src/io/SDL_asyncio.c:247-248`), even with other results ready or a wait
+  without end. A test pins it.
+- **A short async load leaves bytes unset.** `SDL_LoadFileAsync` puts its 0
+  after the size it asked for, not after what was read
+  (`src/io/SDL_asyncio.c:328-331`). `asyncio.Load.data` ends at what was
+  read, with a 0 written there.
+- **An async queue destroyed after `SDL_Quit` can wait for ever.**
+  `SDL_Quit` ends the generic backend's workers
+  (`src/io/generic/SDL_asyncio_generic.c:233-266`). A close still held back
+  for its file's outcomes is then queued with nothing to run it, and
+  `SDL_DestroyAsyncIOQueue` waits for it (`src/io/SDL_asyncio.c:284-303`).
+  Destroy queues before `init.quit`.
+- **`SDL_ReadProcess` hides failures in its exit code.** It gives -1 when
+  its wait fails, the code of a process ended by signal 1 on POSIX, and a
+  read that broke off looks like the end of the output
+  (`src/process/SDL_process.c:90-117`, `src/io/SDL_iostream.c:1249-1318`).
+  `Process.read` asks `SDL_WaitProcess` for the code instead.
+- **A signal ends SDL's wait for a child.** `waitpid` is not tried again on
+  `EINTR` (`src/process/posix/SDL_posixprocess.c:485-494`), in
+  `SDL_ReadProcess` too, which does not say so. `Process.read` waits again,
+  so that the output it read is not lost; `Process.wait` reports it.
+- **Processes started at once inherit each other's pipes.** On Windows SDL
+  makes both ends of a pipe inheritable and keeps the child's end so until
+  the child has started
+  (`src/process/windows/SDL_windowsprocess.c:341-354`, `:467`, `:508-516`).
+  On POSIX a pipe is inheritable between `pipe` and `fcntl`
+  (`src/process/posix/SDL_posixprocess.c:93-99`). Another process started
+  in between keeps the pipe open, and `SDL_ReadProcess` waits for it too.
+  zplatform starts processes one at a time; it cannot hold back those
+  started by other code.
+- **Processes outlive `SDL_Quit` badly.** It destroys every properties group
+  (`src/SDL.c:747`), and `SDL_DestroyProcess` finds a process's streams
+  through its group (`src/process/posix/SDL_posixprocess.c:514-534`), so
+  their pipes stay open. Destroy processes before `init.quit`.
+- **`SDL_WaitProcess` returns false for "running" and for "failed".** It
+  clears the message for a running child but not for a background one
+  (`src/process/posix/SDL_posixprocess.c:477-481`, `:497-500`).
+  `Process.poll` clears it first and reads it after.
+- **Destroying a running process leaves a zombie on POSIX.**
+  `SDL_DestroyProcess` tries one wait that does not block
+  (`src/process/SDL_process.c:196-199`) and forgets the child.
+- **The first process with a pipe, or in the background, ignores `SIGPIPE`
+  for the whole program**, when it had the default action
+  (`src/process/posix/SDL_posixprocess.c:76-102`, `:345`). It does so before
+  the spawn, so that child inherits it as well.
+- **A background process that changes user reads as ended.** SDL asks
+  `kill(pid, 0)` on POSIX and takes any failure for the end, `EPERM` too
+  (`src/process/posix/SDL_posixprocess.c:471-483`).
+- **`SDL_KillProcess` without force may signal the caller on Windows.** It
+  sends Ctrl+Break to the child's ID as a process group
+  (`src/process/windows/SDL_windowsprocess.c:557`), and SDL does not start
+  the child as a group (`:285`). `Process.kill` says so.
+- **A process's output given to another as its input stays non-blocking on
+  POSIX** (`src/process/posix/SDL_posixprocess.c:64`, `:240-247`), so the
+  second child's read fails while the pipe is empty. Windows resets the mode
+  (`src/process/windows/SDL_windowsprocess.c:77-83`).
+- **Windows arguments with runs of backslashes are quoted wrongly.**
+  `join_arguments` does not double every backslash of a run before a `"` or
+  before the closing quote
+  (`src/process/windows/SDL_windowsprocess.c:121-124`, `:170-175`), and does
+  not escape `%` for a `.bat` or `.cmd` file. For such a file it also puts
+  `^` before spaces and `& | < > ^` inside the quotes it adds (`:157-158`,
+  `:176-191`), where `cmd.exe` keeps the `^`. `process.Options.args` says
+  what not to pass.
+- **An empty command line replaces the arguments on Windows**, and then
+  fails (`src/process/windows/SDL_windowsprocess.c:299`).
+  `Options.cmdline` treats an empty one as none.
+- **Faults in the async backends zplatform does not build.** For a program
+  that replaces SDL with its own build: a failed submit leaves the prepared
+  ring entry pointing at a freed task
+  (`src/io/io_uring/SDL_asyncio_liburing.c:194`,
+  `src/io/windows/SDL_asyncio_windows_ioring.c:149-153`,
+  `src/io/SDL_asyncio.c:131-137`); after `SDL_Quit` the function table is
+  zeroed and still called (`SDL_asyncio_liburing.c:104-111`,
+  `SDL_asyncio_windows_ioring.c:86-93`); and IoRing takes
+  `INVALID_HANDLE_VALUE` for an open file (`:491-495`).
+- **A file copied onto itself is emptied.** `SDL_CopyFile` off Windows opens
+  the source for reading and then the target for writing, which truncates it,
+  copies nothing and returns true
+  (`src/filesystem/posix/SDL_sysfsops.c:241-273`). On Windows SDL leaves it to
+  the system's `CopyFileExW` (`src/filesystem/windows/SDL_sysfsops.c:169`). A
+  storage's copy goes the same way. zplatform's `copyFile`s return
+  `error.SamePath` for two spellings of one path that need no look at the
+  disk: other separators, and `.` parts. A link, a `..`, an absolute path
+  beside a relative one, and a name in another case or Unicode form are the
+  caller's to avoid, and the doc says so. A test pins the raw behaviour.
+- **A case-insensitive glob uses one string's length in another.**
+  `GlobDirectoryCallback` folds the case of an entry's full path and then
+  skips `basedirlen` bytes of it, the length of the path before folding
+  (`src/filesystem/SDL_filesystem.c:331`). 129 code points fold to UTF-8 of
+  another length (the Kelvin sign takes 3 bytes, its folding 1): in the
+  directory's path they make the glob match the wrong part, and, where
+  folding shrinks it, read past the end of a buffer cut to size (`:281`).
+  Folding also reads up to two bytes past the end of a string that ends
+  inside a UTF-8 sequence, since `SDL_StepUTF8` without a length assumes
+  four (`src/stdlib/SDL_string.c:224-241`, `:262`). Before SDL is asked,
+  `globDirectory` refuses a path whose length changes
+  (`error.FoldChangesLength`), and a path that is not UTF-8 or a pattern that
+  ends inside a sequence (`error.InvalidUtf8`). A file name on disk that ends
+  inside a sequence, possible on Linux, still reaches SDL, and the doc says
+  so.
+- **Path information on Windows is the link's, not its target's.**
+  `GetFileAttributesExW` (`src/filesystem/windows/SDL_sysfsops.c:210`) does
+  not follow a symbolic link: one to a file has size 0, and one that leads
+  nowhere exists. Elsewhere SDL calls `stat`. A storage's file size comes
+  from the same call, so a storage cannot read a file through a link there. A
+  file marked offline is `SDL_PATHTYPE_OTHER` (`:219`). The docs of
+  `getPathInfo`, `PathType` and `Storage.getFileSize` say so.
+- **A glob of a storage's root depends on the backend's word for it.** The
+  glob skips one byte of each entry's path when it is given "/", and none
+  for "" (`src/filesystem/SDL_filesystem.c:432`). SDL's own backend calls
+  the root "" in its entries (`src/storage/generic/SDL_genericstorage.c:65`),
+  so "/" costs every result its first letter; the Steam one calls it "/"
+  (`src/storage/steam/SDL_steamstorage.c:83-107`, `:118`), so with "" no pattern
+  matches anything. `Storage.globDirectory` looks at the root's first entry
+  to learn which it is, and `Storage.enumerateDirectory` always reports "".
+- **A storage read cut short succeeds.** `SDL_ReadStorageFile` asks for the
+  file's exact size, but the generic backend checks only that it read as
+  much as it was asked for (`src/storage/generic/SDL_genericstorage.c:130`),
+  so a short buffer gets the file's start and true. `Storage.readFile` asks
+  for the size first and returns `error.WrongLength`.
+- **A storage write does not report its last flush.** The generic backend
+  ignores `SDL_CloseIO`'s result
+  (`src/storage/generic/SDL_genericstorage.c:157-162`), where buffered bytes
+  reach the disk, so a full disk can look like a success. The doc of
+  `Storage.writeFile` says so.
+- **Closing a storage frees it even when it fails**
+  (`src/storage/SDL_storage.c:204-215`). `Storage.close` returns the error and
+  says the handle is gone.
+- **A storage's space of 0 is full or a failure**, and only the message
+  tells (`src/storage/SDL_storage.c:416`); the generic backend's unknown is
+  the largest `Uint64` (`src/storage/generic/SDL_genericstorage.c:226-230`).
+  `Storage.getSpaceRemaining` clears the message first, and returns null for
+  unknown.
+- **Opening a title or user storage hides why it failed.** SDL replaces the
+  backend's message with "No available ... storage driver"
+  (`src/storage/SDL_storage.c:121-129`, `:165-173`).
+- **An enumeration ends quietly on a read error.** `readdir` and
+  `FindNextFile` failing look like the end
+  (`src/filesystem/posix/SDL_sysfsops.c:104`,
+  `src/filesystem/windows/SDL_sysfsops.c:99`), and `SDL_ENUM_FAILURE` from
+  the callback returns false with no message (`:116`, `:105`). A Zig error
+  the callback returns comes back as itself instead.
+- **Smaller filesystem surprises.** `SDL_PathInfo.create_time` is `st_ctime`
+  off Windows, the last status change
+  (`src/filesystem/posix/SDL_sysfsops.c:389`, `:394`). `SDL_GetBasePath`
+  returns NULL without a message when `/proc` cannot say
+  (`src/filesystem/unix/SDL_sysfilesystem.c:243-246`) or the bundle has no
+  path (`src/filesystem/cocoa/SDL_sysfilesystem.m:54-62`). The unix
+  `SDL_GetPrefPath` takes an `XDG_DATA_HOME` that is set but empty as a
+  path, reads the byte before it, and makes the directory at the root
+  (`src/filesystem/unix/SDL_sysfilesystem.c:283-304`); the Cocoa one ignores
+  a failure to create it (`src/filesystem/cocoa/SDL_sysfilesystem.m:131-135`).
+  `SDL_FOLDER_TEMPLATES`, which SDL's header lists for macOS, fails there
+  (`:201-203`).
+- **Destroying a file dialog's parent is not refused.** On macOS SDL calls
+  `Cocoa_SetWindowHasModalDialog` on the parent once the callback has
+  returned (`src/dialog/cocoa/SDL_cocoadialog.m:206`), which writes through
+  `window->internal` (`src/video/cocoa/SDL_cocoawindow.m:454-458`) whether or
+  not the window still exists: destroying it while the dialog is open, or
+  inside the callback, is a use after free. On Windows the dialog's thread
+  looks the parent up (`src/dialog/windows/SDL_windowsdialog.c:622`, `:817`,
+  `:1086`), which races with a destruction. On Linux both dialogs read it
+  only before `SDL_Show*Dialog` returns. Destroying a window destroys its
+  children too (`src/video/SDL_video.c:4525`), so a window above the parent
+  is the same. `Window.destroy` stops the program instead, in every build.
+  `SDL_QuitSubSystem` destroys windows without passing there.
+- **An empty dialog filter pattern reads out of bounds.** SDL's check reads
+  `list[strlen(list) - 1]` (`src/dialog/SDL_dialog_utils.c:261`), and follows
+  a NULL pattern or name. The `show` functions return `error.EmptyFilter`.
+- **A dialog's callback may never come.** The Linux portal drops an answer it
+  cannot parse (`src/dialog/unix/SDL_portaldialog.c:297`); misses one that
+  arrives before it listens, as its own comment says (`:539-543`); and loses
+  one still to come when SDL quits, which closes the connection
+  (`src/SDL.c:723`, `src/core/linux/SDL_dbus.c:192-222`). It reports some
+  failures with no message (`:196`), and waits for the portal's reply with no
+  limit before `SDL_Show*Dialog` returns (`:482`). `SDL_Show*Dialog` also
+  ignores a failure to create its property group
+  (`src/dialog/SDL_dialog.c:76`), and shows a dialog without its options;
+  `showFileWithProperties` returns an error.
+- **Starting a thread makes the caller SDL's main thread.**
+  `SDL_CreateThreadWithPropertiesRuntime` calls `SDL_InitMainThread`
+  (`src/thread/SDL_thread.c:377`), which records the calling thread as the
+  main one when none is recorded (`src/SDL.c:296-299`), and nothing ever
+  resets it. So where another thread than the program's main one starts a
+  thread before `SDL_Init`, `SDL_IsMainThread` is false on the real one, and
+  with SDL's assertions on, starting video there fails one on macOS
+  (`src/SDL.c:405-407`). SDL's own threads do the same: the first timer
+  (`src/timer/SDL_timer.c:230`), the asynchronous I/O pool
+  (`src/io/generic/SDL_asyncio_generic.c:169`), the file dialogs of Windows
+  and Zenity, and on Linux `SDL_hid_init`, for libusb's events
+  (`src/hidapi/libusb/hid.c:688`). `thread.create`, `timer.add` and `addNs`,
+  `asyncio.Queue.create`, `hid.init` and the `dialog` functions fail with
+  `error.MainNotReady` until SDL has its main thread.
+- **The lookup of a thread's handle can be turned off.** With
+  `SDL_HINT_INVALID_PARAM_CHECKS` at "0" or "1", `SDL_ObjectValid` is true
+  for every pointer but NULL (`src/SDL_utils.c:184-199`,
+  `src/SDL_utils_c.h:89-91`), and each call on an ended `SDL_Thread` uses
+  freed memory. `SDL_SetObjectValid` also reports nothing when it has no
+  memory for the record (`src/SDL_utils.c:216-227`), which leaves a running
+  thread SDL does not know. `Thread`'s doc says both.
+- **Freeing a thread's storage leaves its slots pointing at freed memory.**
+  `SDL_CleanupTLS` runs each slot's destructor over the storage and clears
+  none of them (`src/thread/SDL_thread.c:130-138`). SDL's error message is
+  one of the slots (`:275-317`), so a destructor of a later slot that sets
+  or reads the message uses the freed buffer. A destructor that calls
+  `SDL_SetTLS` for a slot past the storage's end reallocates it (`:102`)
+  under the loop, which then reads the old block and frees it again
+  (`:138`); one that calls `SDL_CleanupTLS` runs every destructor again.
+  In a `thread.Tls` value's `cleanup`, `cleanupTls` and a `set` on a slot
+  the thread has no value in stop the program. SDL does not say whether the
+  storage has room for the slot, so a `set` that would have fitted stops it
+  too. Reading a slot, and replacing or removing its value, work.
+- **`SDL_CleanupTLS` calls a destructor for a NULL value.**
+  `src/thread/SDL_thread.c:133-134` tests the destructor alone, where
+  pthreads skip a NULL value. `Tls.set(null)` passes no destructor.
+- **`SDL_CreateThread` can start a thread with a NULL context.**
+  `SDL_CreateThreadRuntime` ignores the result of each property it sets
+  (`src/thread/SDL_thread.c:419-424`), so when memory runs out between them
+  the thread runs with `userdata` NULL. `thread.create` sets the properties
+  itself and checks each.
+- **A stack size the system refuses is dropped in silence.**
+  `pthread_attr_setstacksize`'s result is ignored
+  (`src/thread/pthread/SDL_systhread.c:111`), and Windows cuts the size to
+  an `unsigned int` (`src/thread/windows/SDL_systhread.c:77`). The first is
+  in `CreateOptions.stack_size`'s doc; the second is `error.TooLong`.
+- **A thread that waits for itself frees its own record.** `pthread_join`
+  refuses, its result is ignored
+  (`src/thread/pthread/SDL_systhread.c:289`), and `SDL_WaitThread` frees the
+  thread it runs on (`src/thread/SDL_thread.c:482-484`), whose end then
+  writes to it (`:339-345`). On Windows and with musl the wait never ends.
+  `Thread.wait` stops the program instead.
+- **`SDL_Quit` forgets running threads.** It invalidates every object
+  (`src/SDL.c:733`, `src/SDL_utils.c:294`), after which `SDL_WaitThread`
+  returns -1 at once for a thread that still runs
+  (`src/thread/SDL_thread.c:471-476`). `Thread.wait` stops the program for a
+  handle SDL does not know, as long as SDL looks (see above).
+- **`SDL_THREAD_DETACHED` is seen only during a detach.**
+  `SDL_DetachThread` invalidates the handle first
+  (`src/thread/SDL_thread.c:509`), so once it returns the state is
+  `SDL_THREAD_UNKNOWN`.
+- **`SDL_WaitCondition` hides a wait that did not happen.** On Windows a
+  mutex held twice, or not by the caller, returns false at once with the
+  mutex still held (`src/thread/windows/SDL_syscond_cv.c:113-116`), and
+  `SDL_WaitCondition` drops the result (`src/thread/SDL_thread.c:552`), so
+  the loop around it spins. `Condition.wait` makes the same wait with
+  `SDL_WaitConditionTimeout(-1)` and stops the program on false. A timed
+  wait's false cannot be told from a timeout, and its doc says so.
+  `SDL_WaitSemaphore` drops the result in the same way (`:528-531`), and
+  Windows can answer false with nothing taken
+  (`src/thread/windows/SDL_syssem.c:119-121`, `:254-255`): `Semaphore.wait`
+  checks it too.
+- **A wait with a mutex that is not held returns at once.** Pthreads that
+  report it answer `EPERM`, which SDL turns into true, "not a timeout"
+  (`src/thread/pthread/SDL_syscond.c:137-139`); Windows answers false.
+- **A semaphore past its most goes wrong in silence.** On macOS its `Uint32`
+  wraps to 0 (`src/thread/generic/SDL_syssem.c:179`), and Windows' kernel
+  semaphores stop at 32,768 (`src/thread/windows/SDL_syssem.c:212`).
+- **A contended spinlock allocates on Windows.** After 32 tries
+  `SDL_LockSpinlock` calls `SDL_Delay(0)`
+  (`src/atomic/SDL_spinlock.c:155-161`), and a thread's first delay there
+  makes a timer and stores it with `SDL_SetTLS`
+  (`src/timer/windows/SDL_systimer.c:84-122`). A spinlock that guards SDL's
+  own allocator comes back to itself. `SpinLock.lock`'s doc says so.
+- **Destroying a held lock frees it.** `pthread_mutex_destroy`'s and
+  `pthread_rwlock_destroy`'s refusals are ignored
+  (`src/thread/pthread/SDL_sysmutex.c:57`,
+  `src/thread/pthread/SDL_sysrwlock.c:51`). `Mutex.destroy` and
+  `RwLock.destroy` take the lock without waiting first, and stop the program
+  when they cannot. A `Mutex` the destroying thread holds itself is not
+  seen, since it can take that one again.
+- **A reader-writer lock that was refused counts as taken.** Where the
+  system reports a deadlock (`EDEADLK`), only `SDL_assert` sees it
+  (`src/thread/pthread/SDL_sysrwlock.c:59-60`, `:67-68`), and the caller
+  goes on without the lock. On Windows, an unlock by a thread that is not
+  the writer releases a write lock as a read lock
+  (`src/thread/windows/SDL_sysrwlock_srw.c:125-130`).
+- **The first lock of each kind is created unguarded on Windows.** Each
+  create function fills a table of function pointers on first use with no
+  lock, `Create` first (`src/thread/windows/SDL_sysmutex.c:184-203`,
+  `SDL_syscond_cv.c:159-190`, `SDL_sysrwlock_srw.c:159-182`,
+  `SDL_syssem.c:302-327`), so a second thread can find `Create` set and the
+  rest still NULL. `mutex.zig` says to create one of each before starting
+  threads.
+- **An `SDL_InitState` left in the middle waits for ever.** Without
+  `SDL_SetInitialized`, each later `SDL_ShouldInit` and `SDL_ShouldQuit`
+  sleeps in a loop (`src/thread/SDL_thread.c:569-592`), the same thread's
+  included. `mutex.InitState` stops the program in that last case.
+- **Timed waits read the wall clock on some targets.** A clock set as such a
+  wait starts, or as it goes on after a signal handler ran, changes its
+  length; musl turns the time into a span as it enters the wait, so a later
+  change does not matter there. Condition waits do on macOS, which has no
+  `pthread_condattr_setclock` (`src/thread/pthread/SDL_syscond.c:31-35`), and
+  semaphore waits do with musl and with glibc before 2.30, which have no
+  `sem_clockwait`
+  (`src/thread/pthread/SDL_syssem.c:36-40`).
+- **SDL's copy of the environment is made with no lock.**
+  `SDL_GetEnvironment` tests and sets a global
+  (`src/stdlib/SDL_getenv.c:66-72`), so two threads that come first together
+  make two copies: one leaks, with any change made through it. The header says the copy is made at application
+  start; it is made at first use, `SDL_Init` at the latest. `environment.get`
+  says to call it, or `init.init`, before starting threads.
+- **`SDL_GetEnvironment`'s result dies with `SDL_Quit`**
+  (`src/stdlib/SDL_getenv.c:79-87`), with every change made to it. The next
+  use makes a new copy, which a test pins. The quit takes no lock, so an
+  `SDL_getenv` on another thread may lock a destroyed mutex. `environment`
+  says both, and to keep other threads out.
+- **`SDL_setenv_unsafe` and `SDL_unsetenv_unsafe` fail with no message**, and
+  have by then changed SDL's own copy, whose failure they ignore
+  (`src/stdlib/SDL_getenv.c`). On Windows they, and `SDL_getenv_unsafe`, use
+  the ANSI functions, so text that is not ASCII changes, while SDL's copy
+  holds UTF-8. The names in SDL's copy are case-sensitive there too, unlike
+  the system's.
+- **`SDL_setenv_unsafe` does not reach the C runtime on Windows.** It changes
+  the system's variables (`src/stdlib/SDL_getenv.c:392`), and the runtime's
+  `getenv` reads a table of its own, made at start. `environment` says who
+  reads what.
+- **`SDL_unsetenv_unsafe` fails on Windows for a name that is not set**
+  (`src/stdlib/SDL_getenv.c:508`), where Linux and macOS succeed.
+  `environment.unsetenvUnsafe` succeeds on all three, and a test pins it.
+- **`SDL_qsort_r` has no bounds in its partition step.** `Partition` steps
+  while the comparison is negative (`src/stdlib/SDL_qsort.c:299`). A
+  comparison that gives a negative number for two equal items walks out of
+  the array and swaps items there, or, stopped by a greater item in the part
+  already sorted, repeats one range until its stack of ranges overflows. With
+  an answer that never changes and 0 for an item and itself, every walk stops
+  inside its range. `sort.qsort` checks the second before it calls SDL, and
+  stops the program at a comparison of two items outside the array.
+- **`SDL_qsort_r` does not report a failed allocation.** It takes one item's
+  memory for its pivot and only asserts that it got it
+  (`src/stdlib/SDL_qsort.c:410`, `:442`, `:474`), then writes to it. zplatform
+  cannot see this coming; `sort.qsort` says so.
+- **`SDL_aligned_alloc` fails with no message when the size overflows**
+  (`src/stdlib/SDL_stdlib.c`). `memory.allocator` gives
+  `error.OutOfMemory` for it.
+- **`SDL_iconv_string` succeeds on bad input.** It skips one byte after an
+  invalid sequence (`src/stdlib/SDL_iconv.c:842`), which in UTF-16 or UTF-32
+  shifts all the text after it, and treats an incomplete end, and any other
+  failure, as the end of the text. That is on Linux; SDL's own converter
+  replaces invalid text instead. It returns no length, and does not write
+  the sequence that ends a text in an encoding with shift states.
+  `iconv.string` says so; `iconv.Converter` reports each problem, and its
+  `reset` ends the text.
+- **`SDL_iconv_open` and `SDL_iconv_string` fail with no message** for an
+  encoding they do not know.
+- **SDL's own iconv drops the character after half a UTF-16 pair.** It has
+  read both units when it finds that the second is no low surrogate, and
+  gives one U+FFFD for the two (`src/stdlib/SDL_iconv.c:461-471`, `:501-510`).
+  It also reads U+FFFE and U+FFFF in UTF-8 as invalid (`:429-435`). `iconv`
+  says so.
+- **SDL's own iconv takes a locale without a `.` as an encoding's name**
+  (`src/stdlib/SDL_iconv.c:180-192`), so an empty name fails under
+  `LANG=en_US`. `iconv.open` says so.
+- **SDL's own iconv loses the byte-order mark.** For a `UTF-16` or `UTF-32`
+  target it writes the mark, notes it as written, and then may find no room
+  for the first character, in which case it returns without moving the output
+  (`src/stdlib/SDL_iconv.c:308-330`), so the next call writes over it.
+  `SDL_iconv_string` does this for a short text, since its first buffer is as
+  long as the input. It also writes the mark through an integer pointer,
+  aligned or not. `iconv` says to name the byte order.
+- **An empty encoding name means two things.** `SDL_iconv_open` takes it for
+  the locale's, `SDL_iconv_string` for UTF-8
+  (`src/stdlib/SDL_iconv.c:790-804`). So the header's `SDL_iconv_utf8_locale`
+  converts UTF-8 to UTF-8.
+- **`SDL_StepUTF8` returns values that are not Unicode.** Its 4-byte case
+  checks the lower bound and not the upper (`src/stdlib/SDL_string.c:247`),
+  so F4 90 80 80 is 0x110000, where its header promises
+  `SDL_INVALID_UNICODE_CODEPOINT`. `text.step` gives such bytes no code
+  point. A test pins it.
+- **SDL's UTF-8 functions read past the terminator of cut text.** With no
+  length, `SDL_StepUTF8` takes 4 bytes to be readable (`:262`), and reads all
+  of a 3- or 4-byte sequence before it checks any of it (`:225`, `:239`): up
+  to two bytes past the 0 when the text ends inside one, and one byte past
+  it after F0 to F7 and any one byte. `SDL_utf8strlen`, `SDL_strcasecmp`
+  (`:1383`), `SDL_strncasecmp` with a limit past the end, and
+  `SDL_strcasestr` do it too. `text`'s case functions look at the last 3
+  bytes and refuse such a text with `error.CutSequence`, unless a 0 comes
+  before the cut sequence, where SDL stops.
+- **`SDL_StepBackUTF8` does not undo `SDL_StepUTF8`.** It goes back over
+  every continuation byte at once (`src/stdlib/SDL_string.c:283`), so from
+  the end of "a", 0x80 it returns "a", and the invalid byte is never
+  reported. `text.stepBack` steps forward again from where SDL stopped, and
+  reports it. A test pins it.
+- **`SDL_utf8strlcpy` splits a first character that does not fit.** Its walk
+  back stops before byte 0 (`src/stdlib/SDL_string.c:956`), so "€" into 3
+  bytes writes E2 82. `text.copy` writes an empty text, and says it cut. A
+  test pins it.
+- **`SDL_strcasestr` and `SDL_strncasecmp` miss matches of another length.**
+  Both take one byte count for both texts (`src/stdlib/SDL_string.c:1138`,
+  `:1390`), though case folding can change a text's length: "strasse" is not
+  found in "STRAẞE". `text.findIgnoreCase` and `startsWithIgnoreCase` call
+  them, and say so. A test pins each.
+- **`SDL_wcsncasecmp` ignores its limit on Windows.** `StepUTF16` does not
+  use the length it is given (`src/stdlib/SDL_string.c:291`), so the call
+  compares up to the terminators, and reads on where there is none. It is
+  not wrapped. A test pins it.
+- **SDL's number parsers are the C library's.** `SDL_strtol` and its family
+  return 0 for no number and the nearest value for one out of range, and
+  `SDL_strtod` and `SDL_atof` read the locale's decimal point
+  (`src/stdlib/SDL_string.c:1275`, `:1331`): "1.5" is 1 in a program that
+  set a locale with a comma. `text.scanInt` reports both, and
+  `text.scanFloat` always reads ".".
+- **SDL's number printers differ by platform.** `SDL_itoa` and its family
+  write capitals from SDL's own table, but on Windows call `_ltoa` and the
+  like (`src/stdlib/SDL_string.c:1173`), which write small letters, and a
+  negative number in a base other than 10 as two's complement. None takes
+  the buffer's size. `std.fmt.printInt` is the same everywhere.
+- **`SDL_vswprintf` leaks and writes to an empty buffer.** It sets the first
+  character whatever `maxlen` is (`src/stdlib/SDL_string.c:2358`), and does
+  not free its text when the second formatting is longer than the first
+  (`:2398`).
+- **SDL's process-wide random generator has no lock.** `SDL_rand`,
+  `SDL_randf`, `SDL_rand_bits` and `SDL_srand` read and write one static
+  `Uint64` (`src/stdlib/SDL_random.c:25`, `:28-62`), so two threads that draw
+  at once can get the same number, and a seed no longer gives one sequence. A
+  first draw that has found the generator unseeded (`:39`) can also replace
+  the seed another thread's `SDL_srand` has just set with the clock's. SDL's
+  header asks for a single thread. `random.srand` says so, and `random.State`,
+  over the `_r` functions, is the way to draw on several.
+- **The first random number follows the seed.** The generator multiplies the
+  seed by 0xff1cd035, adds 5 and returns the top 32 bits
+  (`src/stdlib/SDL_random.c:85-88`), so the first `SDL_rand(6)` is 0 for every
+  seed below 700 million but 0, which `SDL_srand` takes for the clock; a state
+  of 0 gives 0 as well. `random` gives an expression that spreads any seed,
+  and tests pin both.
+- **`SDL_rand` answers 0 for a negative count**, with no error and without
+  moving the generator (`src/stdlib/SDL_random.c:97-103`). The wrappers take a
+  `u31`.
+- **Outside a long's range, `SDL_lround` gives what the C library gives**,
+  which C leaves open (`src/stdlib/SDL_stdlib.c:406-422`). On musl that
+  library's `lround` is Zig's own `@round`, for which such a value is illegal
+  behaviour, so the call may stop the program. Its verdict names `@round`,
+  whose range is checked in safe builds, and `std.math.lossyCast`, which
+  takes any value.
+- **`SDL_OpenURL` checks nothing, and each system takes it differently.** On
+  macOS SDL passes what `CFURLCreateWithBytes` returns to `LSOpenCFURLRef`
+  and `CFRelease` unchecked (`src/misc/macos/SDL_sysurl.m:32-34`), and a
+  NULL stops the program. Measured on macOS 27.2.1 (arm64), it is NULL for
+  invalid UTF-8, and for no other text tried: a space, a letter beyond ASCII,
+  brackets, a "%" with no digits, a control character, a text with no scheme
+  and an empty one all give a URL, encoded where it must be. Windows hands the
+  text to `ShellExecuteW`, which runs a program given by its path
+  (`src/misc/windows/SDL_sysurl.c:54`), and Linux makes it an argument of
+  `xdg-open`, which reads a leading "-" as an option
+  (`src/misc/unix/SDL_sysurl.c:72`). `misc.openUrl` fails with
+  `error.InvalidUrl`, before SDL is called, for: text that does not start with
+  a scheme as RFC 3986 defines one, a scheme of one letter (a Windows drive),
+  invalid UTF-8, an ASCII control character, and "%00" in a `file:` URL (next
+  entry). It takes everything else, and judges no scheme: a URL opens whatever
+  program the system has for it, so a program that opens text from strangers
+  needs its own list of schemes. `tool.exe:x` passes, as "tool.exe" is a
+  well-formed scheme; SDL gives it to `ShellExecuteW` unchanged, and whether
+  Windows takes it for a scheme or for a file's alternate stream has not been
+  tried.
+- **`SDL_OpenURL` cuts a `file:` URL at "%00" on Linux.** With a session bus
+  it decodes the URL to a path (`src/core/linux/SDL_dbus.c:508`), and
+  `SDL_URIDecode` writes the NUL (`src/SDL_utils.c:350-353`), so what is
+  opened is the path before it (`src/core/linux/SDL_dbus.c:516-525`):
+  "run.sh%00.pdf" opens "run.sh". `misc.openUrl` refuses it.
+- **`SDL_OpenURL` can wait with no limit under Wayland.** SDL asks the
+  compositor for an activation token and dispatches until it answers
+  (`src/video/wayland/SDL_waylandutil.c:104-106`). Its D-Bus call waits as
+  long as libdbus does by default. `misc.openUrl`'s doc says both.
+- **The X11 event hook misses events SDL takes itself.** `SDL_ShowWindow`
+  waits for the `MapNotify` and `SDL_HideWindow` for the `UnmapNotify` with
+  `XIfEvent` (`src/video/x11/SDL_x11window.c:1568`, `:1651`), which takes them
+  from the queue before the dispatcher that calls the hook. So do a change of
+  the border (`:1479-1480`), the `ReparentNotify` and `MapNotify` after a
+  window manager's `UnmapNotify` (`src/video/x11/SDL_x11events.c:1672-1673`)
+  and SDL's message box (`src/video/x11/SDL_x11toolkit.c:1810`). SDL's header
+  says the hook runs for every X11 event. `system.setX11EventHook`'s doc lists
+  them.
+- **A message hook can leave SDL in a modal loop.** In one, a hook that
+  returns false ends the window procedure before SDL handles the message
+  (`src/video/windows/SDL_windowsevents.c:1199-1203`). Dropping
+  `WM_EXITSIZEMOVE` or `WM_EXITMENULOOP` leaves SDL's count raised and its
+  timer running (`:1947-1954`), and dropping the `WM_ENTER` one (`:1901-1908`)
+  leaves the count short. `system.setWindowsMessageHook`'s doc says to return
+  true for all four.
+- **`SDL_GetPowerInfo` gives a failed query as "no battery".** Over UPower it
+  sets that state before it asks (`src/power/linux/SDL_syspower.c:638`,
+  `:649`), returns with it when a battery's properties do not come
+  (`:539-551`), and calls the answer final (`:637`); each query is given up
+  after 300 ms (`src/core/linux/SDL_dbus.c:356`). `/sys` does the same
+  (`src/power/linux/SDL_syspower.c:431`, `:447-448`), and so does macOS for a
+  source with no state (`src/power/macos/SDL_syspower.c:53-55`, `:166-167`).
+  There is no message, so `power.getInfo` cannot tell, and its doc says that
+  one `no_battery` proves nothing.
+- **`SDL_SetX11EventHook` without X11 does nothing and says nothing.** The
+  stub for builds without the X11 driver is empty
+  (`src/core/SDL_core_unsupported.c:27-30`), where the stub of
+  `SDL_SetWindowsMessageHook` sets a message. `system.setX11EventHook` fails
+  with `error.NotSupported` off Linux.
+- **The hooks outlive SDL.** `SDL_SetWindowsMessageHook`
+  (`src/video/windows/SDL_windowsevents.c:190`) and `SDL_SetX11EventHook`
+  (`src/video/x11/SDL_x11events.c:233`) keep their pair in globals that
+  neither video's end nor `SDL_Quit` clears, and there is no function to
+  read them. `system` keeps the pair it set, so that removing a hook puts
+  back the one before it.
+- **`SDL_GetPreferredLocales` counts locales it did not make.** Its count is
+  one more than the commas (`src/locale/SDL_locale.c:45-50`), but an empty
+  entry takes the comma after it as its first letter (`:73`), so "en,,fr"
+  gives two locales, the second named ",fr", and a count of 3 with a NULL in
+  it. A comma at the end leaves a last locale whose language is NULL, which
+  the header does not mention; macOS's list can end so when it is cut.
+  `locale.getPreferred` reads to the NULL, drops a last entry with no
+  language, and `Locale.language` leaves the comma out.
+- **`SDL_GetPreferredLocales` cuts a long list.** It has 128 bytes for all
+  of it (`src/locale/SDL_locale.c:103`), so the last locale can be cut short,
+  "en_US" to "e". It returns NULL both when there is nothing to report and
+  when memory runs out. `locale.getPreferred`'s doc says both.
+- **A locale's country can be something else.** SDL takes what follows the
+  last separator (`src/locale/SDL_locale.c:76-78`), so Windows'
+  "ca-ES-valencia" (`src/locale/windows/SDL_syslocale.c:84-85`) has the
+  country "valencia", and "zh-Hans" has "Hans". `Locale.country`'s doc says
+  so.
+- **Finding the processor's features is a race.** `SDL_GetCPUFeatures`
+  stores 0 features and a pointer's size as the SIMD alignment, and then
+  adds to both (`src/cpuinfo/SDL_cpuinfo.c:984-987`), with no lock, though
+  the header says any thread may ask. A thread that asks meanwhile reads
+  "no" for a feature the machine has, or an alignment too small. Two that
+  both begin can store the wrong answer: the one before has marked `cpuid` as
+  read before its results are there (`:294-295`), and the hint's mask is
+  applied to what is stored (`:1044`). It then stays until `SDL_Quit`, which
+  resets the features (`:1049`), so it can happen again after each. The doc
+  of `cpu_info` says to ask once before other threads start.
+- **The processor's maker is found by a race too, for good.**
+  `SDL_GetCPUType` fills a static string with no lock and can store "Unknown"
+  (`src/cpuinfo/SDL_cpuinfo.c:683-723`), which nothing resets, and
+  `SDL_GetCPUCacheLineSize` goes by it. `cpu_info.getCacheLineSize`'s doc
+  says so.
+- **A cache line of 0 bytes.** `SDL_GetCPUCacheLineSize` returns what
+  `cpuid` reports with no check (`src/cpuinfo/SDL_cpuinfo.c:871-875`), which
+  can be 0 on a virtual processor. `cpu_info.getCacheLineSize` is null then.
+- **`SDL_GetDirect3D9AdapterIndex` answers 0 when it finds nothing.** Its
+  result starts as `D3DADAPTER_DEFAULT` and stays so when no adapter has the
+  display's name (`src/video/windows/SDL_windowsvideo.c:784`), with no
+  message. It also ignores a failed `GetAdapterIdentifier` (`:795`) and then
+  compares an uninitialised name. `system.getDirect3D9AdapterIndex`'s doc
+  says that 0 may mean either; it cannot tell.
+- **A realtime request changes the process even when it fails.** For
+  `SCHED_RR` and `SCHED_FIFO`, `SDL_SetLinuxThreadPriorityAndPolicy` sets
+  `RLIMIT_RTTIME` to what RealtimeKit allows, or to 0.2 seconds when it does
+  not say (`src/core/linux/SDL_threadprio.c:63`, `:126-129`), hard limit
+  included and the soft one at half (`:170-172`), and `SCHED_RESET_ON_FORK` on
+  the calling thread, before it asks for the priority
+  (`src/core/linux/SDL_threadprio.c:132-189`, `:234`), and undoes neither. A
+  process cannot raise the hard limit again, and at the soft one SIGXCPU ends
+  a program that does not handle it. SDL marks the thread that calls, not the
+  one it was asked about.
+- **`SDL_SetLinuxThreadPriorityAndPolicy` sets no policy.** It reads the
+  policy only to choose between a nice value and a RealtimeKit request that
+  does not name it (`src/core/linux/SDL_threadprio.c:284-343`), so
+  `SCHED_FIFO` gives `SCHED_RR`, and `SCHED_BATCH` or `SCHED_IDLE` succeeds
+  with only the nice value changed. `system.setLinuxThreadPriorityAndPolicy`
+  takes `.nice` or `.realtime` in its place.
+- **Two lifecycle calls walk the windows with no lock.**
+  `SDL_OnApplicationWillEnterBackground` and
+  `SDL_OnApplicationDidEnterForeground` go through the video device's window
+  list and move the keyboard focus (`src/video/SDL_video.c:6227-6243`,
+  `:6255-6274`), and SDL's header lets any thread call them. The wrappers
+  check for the main thread. The second also clears a window's maximized
+  flag, as `SDL_EVENT_WINDOW_RESTORED` does.
+- **The lifecycle events carry no timestamp.** `SDL_SendAppEvent` sets it to
+  0, leaves the rest of the event uninitialised, and calls the event watches
+  without queueing it (`src/events/SDL_events.c:2006-2031`).
+- **A tray's menus and entries are not object-checked.** `SDL_DestroyTray`
+  frees every menu and entry under the tray, and `SDL_RemoveTrayEntry` an
+  entry's submenu with it (`DestroySDLMenu`: `src/tray/cocoa/SDL_tray.m:61`,
+  `src/tray/windows/SDL_tray.c:155`, `src/tray/unix/SDL_tray.c:214`). Only a
+  tray is looked up in SDL's table of live objects, and not under the hint
+  `SDL_HINT_INVALID_PARAM_CHECKS` at "0" or "1" (`src/SDL_utils.c:179-201`); a
+  menu or an entry that ended is read after it was freed. `zplatform.tray` records
+  each one it makes and stops the program, in every build, for a handle that
+  ended, unless a new object has its address.
+- **Destroying a tray, or an entry with a submenu, leaves items in the
+  system's menu.** SDL frees the entries of the tray's menu, or of the
+  submenu, and takes none of their items out (`DestroySDLMenu`, above). On
+  macOS the menu object and its items live on, and an item still leads to its
+  freed entry (`src/tray/cocoa/SDL_tray.m:382` through
+  `src/video/cocoa/SDL_cocoaevents.m:378`), so a click in a menu that is still
+  open reads it. On Linux an item is wired to its entry the same way
+  (`src/tray/unix/SDL_tray.c:569`). Windows finds a click by its identifier
+  among the entries alive (`src/tray/windows/SDL_tray.c:132`). `Tray.destroy`
+  and `Entry.remove` first remove every entry below, deepest first, each with
+  `SDL_RemoveTrayEntry`, which takes its item out. `SDL_Quit`, which destroys
+  every tray left (`src/SDL.c:720`), does not.
+- **`SDL_GetTrayEntryEnabled` is false for every entry on Windows.** It tests
+  `fState & MFS_ENABLED`, and `MFS_ENABLED` is 0
+  (`src/tray/windows/SDL_tray.c:664`). A test pins it. `Entry.getEnabled`
+  answers from the record, so the function is `superseded`.
+- **On macOS only a checkbox can be enabled or disabled.**
+  `SDL_SetTrayEntryEnabled` does nothing for any other entry, and its getter
+  says false (`src/tray/cocoa/SDL_tray.m:436`, `:445`). zplatform inserts
+  buttons and submenus there with `SDL_TRAYENTRY_CHECKBOX` beside their own
+  flag, though the header asks for exactly one, and clears the tick that a
+  click then puts on them (`:468`) before the app's callback runs. The flag is
+  read nowhere else in that file. Check this again with each new SDL.
+- **`SDL_CreateTray` reads through a NULL tooltip on Windows**, which its
+  header allows: `WIN_UTF8ToStringW(NULL)` takes its length
+  (`src/tray/windows/SDL_tray.c:300`). `tray.create` passes "".
+- **A submenu on Windows is inserted by command, not by position.** `MF_POPUP`
+  replaces `MF_BYPOSITION` in the flags (`src/tray/windows/SDL_tray.c:562`),
+  so Win32 reads the position as the identifier of an entry, and the submenu
+  shows somewhere other than where SDL's list has it. `Menu.insertSubmenuAt`
+  allows only the last place there.
+- **A click on Windows names its entry by 16 bits.** SDL counts identifiers up
+  for the life of the process (`src/tray/windows/SDL_tray.c:67-71`) and looks
+  a click up by `LOWORD(wParam)` (`:132`), so from the 65,536th on it runs
+  another entry's callback, or none. `zplatform.tray` counts them and refuses
+  the insertion.
+- **A separator's label is not NULL.** The header says it is; it is "" on
+  Windows (`src/tray/windows/SDL_tray.c:515`, `:616`) and whatever title
+  AppKit gives a separator on macOS (`src/tray/cocoa/SDL_tray.m:413`).
+  `Entry.getLabel` returns null from the record. The header also says that a
+  label cannot be set on a separator, and every backend sets it;
+  `Entry.setLabel` stops the program.
+- **A label that is not UTF-8 ends the program on macOS**: the `NSString` is
+  nil, which AppKit refuses with an exception
+  (`src/tray/cocoa/SDL_tray.m:379`, `:403`). `error.InvalidUtf8` on every
+  system.
+- **A second menu loses the first.** `SDL_CreateTrayMenu` replaces the tray's
+  menu without freeing it or its entries (`src/tray/cocoa/SDL_tray.m:221`,
+  `src/tray/windows/SDL_tray.c:377`, `src/tray/unix/SDL_tray.c:371`). A second
+  `SDL_CreateTraySubmenu` fails, but on Windows returns the submenu that the
+  insertion made. `createMenu` and `createSubmenu` return the one there is,
+  and `getSubmenu` is null until `createSubmenu` on every system.
+- **On Windows an entry can be missing from its menu.** SDL ignores the result
+  of `InsertMenuW` (`src/tray/windows/SDL_tray.c:558`, `:573`) and of
+  `CreatePopupMenu` (`:383`, `:525`), and returns the entry or menu as if it
+  had worked. The docs say so. `SDL_SetTrayEntryLabel` stores the new label
+  before Windows takes it (`:587`, `:602`), so after a failure
+  `SDL_GetTrayEntryLabel` gives a label the menu does not show.
+- **A failed icon is silent.** `SDL_SetTrayIcon` returns nothing: it drops the
+  icon when the conversion fails (`src/tray/cocoa/SDL_tray.m:161`), shows
+  Windows' generic one (`src/tray/windows/SDL_tray.c:340`), or names a file it
+  could not write (`src/tray/unix/SDL_tray.c:345`); `SDL_CreateTray` ignores
+  that too (`src/tray/unix/SDL_tray.c:293`). zplatform converts the icon
+  first, and `Tray.setIcon` reads SDL's message after the call.
+- **On Linux a tray without an icon deletes a file named " ".** SDL keeps " "
+  as the icon's path and hands it to `SDL_RemovePath` with the next icon, or
+  at the end (`src/tray/unix/SDL_tray.c:296`, `:337`, `:743`): a file, or an
+  empty directory, of that name in the working directory is gone. zplatform
+  gives it a transparent icon instead.
+- **`SDL_CreateTray` can fail with no message on Linux**: the hint
+  `SDL_ENABLE_GTK` at "0", a set-user-ID program, or GTK having failed before
+  (`src/core/unix/SDL_gtk.c:151`, `:241`). `tray.create` then sets one. It
+  checks nowhere that video runs, which its header requires; `tray.create`
+  does.
+- **Destroying the last tray sends `SDL_EVENT_QUIT`** when no window without a
+  parent is shown, unless `SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE` is "0"
+  (`src/tray/SDL_tray_utils.c:35-63`), and while a tray is alive closing the
+  last window does not (`src/events/SDL_windowevents.c:307`). The header says
+  neither.
+- **Smaller tray leaks.** On macOS SDL frees the C struct that holds an item,
+  a menu or the status item, without releasing them, so each entry, menu and
+  tray leaks its object (`src/tray/cocoa/SDL_tray.m:67`, `:78`, `:335`,
+  `:521`; the file is compiled with ARC). On Windows a tray leaks when its
+  window class cannot be registered (`src/tray/windows/SDL_tray.c:284-287`),
+  and a failed list allocation reads the entry it just freed (`:538-542`).
+- **SDL's Android functions use the JNI environment without looking.**
+  `Android_JNI_GetEnv` returns NULL for a thread it cannot attach, and logs
+  that without setting an error (`src/core/android/SDL_android.c:481-510`).
+  Every function `SDL_system.h` has for Android but
+  `SDL_GetAndroidJNIEnv`, `SDL_GetAndroidActivity` and
+  `SDL_GetAndroidSDKVersion` then reads through it. `system.android` asks for
+  the environment first and sets the message.
+- **Two of the three Android paths do not look for the activity.**
+  `SDL_GetAndroidInternalStoragePath` fails when SDL has none
+  (`src/core/android/SDL_android.c:2939-2943`);
+  `SDL_GetAndroidExternalStoragePath` and `SDL_GetAndroidCachePath` pass the
+  null to JNI (`:3032`, `:3078`), which ends the app. `system.android` gets
+  the internal path before either.
+- **An Android message or toast fails without a message.**
+  `SDL_SendAndroidMessage` and `SDL_ShowAndroidToast` return what Java
+  returned (`src/core/android/SDL_android.c:2684-2697`, `:3242-3250`), and
+  Java's false sets no error. `SDL_GetAndroidActivity` returns NULL without
+  one too (`:2827-2838`). `system.android` sets one for each. The header does
+  not say that the activity is a local reference either, which the caller
+  deletes; `android.getActivity`'s doc does.
+- **A permission request can be answered by another.** SDL finds a request by
+  its number, counted up from 0 (`src/core/android/SDL_android.c:3222-3223`),
+  and `SDLActivity.onRequestPermissionsResult` hands it every answer the
+  activity gets. One the app's Java code asked for under the same number ends
+  SDL's request with that answer. Nothing ends a request whose answer never
+  comes. `android.requestPermission`'s doc says both.
+- **`SDL_SetiOSAnimationCallback` trusts the window.** It reads any window's
+  driver data as UIKit's (`src/video/uikit/SDL_uikitwindow.m:535-549`), and
+  the `offscreen` and `dummy` drivers exist on iOS too.
+  `ios.setAnimationCallback` fails unless the driver is `uikit`.
+- **`SDL_OnApplicationDidChangeStatusBarOrientation` is no call for any
+  thread**, nor for any platform, though its header says both
+  (`include/SDL3/SDL_system.h:774-791`). It is declared for iOS alone, asks
+  UIKit for the interface's orientation, and changes the primary display's
+  modes with no lock (`src/video/uikit/SDL_uikitmodes.m:488`). On tvOS and
+  visionOS the header declares it and SDL has a stub. `system.ios` has it on
+  iOS, and checks the main thread.
+- **The first GDK task queue handle is SDL's own.** `SDL_GetGDKTaskQueue`
+  gives its first caller the handle it keeps in `GDK_GlobalTaskQueue`, and
+  every later one a duplicate (`src/core/gdk/SDL_gdk.cpp:38-61`), with no lock
+  around the first. The header tells every caller to close what it got. Closed
+  by the first, the handle stays in SDL's variable, which the event pump
+  dispatches (`:64-74`) and later calls duplicate. `gdk.getTaskQueue` takes
+  one handle to keep before it gives any out, one thread at a time.
+- **`SDL_GetGDKDefaultUser` waits in a busy loop** with no limit, through the
+  sign-in dialog when there is one (`src/core/gdk/SDL_gdk.cpp:142-159`).
+  `gdk.getDefaultUser`'s doc says so.
 
 ## Headers the toolchains lack
 

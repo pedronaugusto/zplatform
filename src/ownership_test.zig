@@ -111,3 +111,56 @@ test "an owned string reads as a 0-terminated slice and goes back to SDL's alloc
     try expectEqualStrings("owned by the caller", string.items);
     try expectEqual(@as(u8, 0), string.items.ptr[string.items.len]);
 }
+
+fn addTwo(a: c_int, b: c_int) callconv(.c) c_int {
+    return a + b;
+}
+
+test "a library's function comes back as the type it has" {
+    try headless.setUp();
+    const Add = *const fn (c_int, c_int) callconv(.c) c_int;
+    // safe: what SDL_LoadFunction does to every function's address; the call below is through the real type.
+    const unnamed: *const fn () callconv(.c) void = @ptrCast(&addTwo);
+    try std.testing.expectEqual(@as(c_int, 5), ownership.functionPointer(Add, unnamed)(2, 3));
+}
+
+test "a list, a read-only buffer and an object keep their address" {
+    try headless.setUp();
+    const list: [:null]const ?[*:0]const u8 = &.{ "one", "two" };
+    try std.testing.expectEqual(@intFromPtr(list.ptr), @intFromPtr(ownership.listPointer(list)));
+    const data = "bytes";
+    try std.testing.expectEqual(@intFromPtr(data), @intFromPtr(ownership.readOnly(data)));
+    const stream = c.iostream.SDL_IOFromConstMem(data, data.len) orelse return error.SdlFailed;
+    defer _ = c.iostream.SDL_CloseIO(stream);
+    try std.testing.expectEqual(stream, ownership.objectPointer(c.iostream.SDL_IOStream, stream));
+}
+
+test "terminatedText ends at the first zero unit, not the first zero byte" {
+    try headless.setUp();
+    const block = c.stdinc.SDL_calloc(4, 4) orelse return error.SdlFailed;
+    defer c.stdinc.SDL_free(block);
+    const bytes: [*]u8 = @ptrCast(block); // safe: a 16-byte block, read as bytes
+    bytes[0] = 'a';
+    bytes[5] = 'b';
+    // The bytes are a 0 0 0, 0 b 0 0 and zeros: one byte, one u16 and two
+    // u32 come before the first zero of each.
+    try expectEqual(@as(usize, 1), ownership.terminatedText(u8, bytes).len);
+    try expectEqual(@as(usize, 1), ownership.terminatedText(u16, bytes).len);
+    try expectEqual(@as(usize, 2), ownership.terminatedText(u32, bytes).len);
+}
+
+test "load reads a value at any address" {
+    try headless.setUp();
+    var bytes: [12]u8 = @splat(0xff);
+    const value: u64 = 0x0102_0304_0506_0708;
+    @memcpy(bytes[3..11], std.mem.asBytes(&value));
+    try expectEqual(value, ownership.load(u64, &bytes[3]));
+}
+
+test "an array of pointers reaches SDL at its own address" {
+    try headless.setUp();
+    var a: u8 = 1;
+    var items = [_]*u8{ &a, &a };
+    try expectEqual(@intFromPtr(&items), @intFromPtr(ownership.itemsPointer(*u8, &items)));
+    try expectEqual(@intFromPtr(&items), @intFromPtr(ownership.constItemsPointer(*u8, &items)));
+}

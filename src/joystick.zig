@@ -39,8 +39,9 @@ const err = @import("error.zig");
 const guid = @import("guid.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
+const power = @import("power.zig");
 const properties = @import("properties.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
 const usb = @import("usb.zig");
 
@@ -199,32 +200,8 @@ pub const ConnectionState = enum(c.joystick.SDL_JoystickConnectionState) {
     pub const raw_omitted = .{"SDL_JOYSTICK_CONNECTION_INVALID"};
 };
 
-/// A battery's state, as SDL's `SDL_PowerState`. SDL's
-/// `SDL_POWERSTATE_ERROR` is its failure value, which a wrapper reports as
-/// an error. The enum is open: a battery event (`events.JoyBatteryEvent`)
-/// holds the state a driver, or the app, put in it, which may be a value
-/// SDL does not name.
-pub const PowerState = enum(c.power.SDL_PowerState) {
-    /// Not known.
-    unknown = c.power.SDL_POWERSTATE_UNKNOWN,
-    /// Not plugged in, running on the battery.
-    on_battery = c.power.SDL_POWERSTATE_ON_BATTERY,
-    /// Plugged in, with no battery.
-    no_battery = c.power.SDL_POWERSTATE_NO_BATTERY,
-    /// Plugged in, charging the battery.
-    charging = c.power.SDL_POWERSTATE_CHARGING,
-    /// Plugged in, the battery full.
-    charged = c.power.SDL_POWERSTATE_CHARGED,
-    _,
-
-    /// SDL's type, which this one mirrors value for value.
-    pub const Raw = c.power.SDL_PowerState;
-    /// The prefix of the SDL constants that name the values.
-    pub const raw_prefix = "SDL_POWERSTATE_";
-    /// SDL's constants with the prefix and no field here: the failure
-    /// value, reported as an error.
-    pub const raw_omitted = .{"SDL_POWERSTATE_ERROR"};
-};
+/// A battery's state, which the system's own battery shares.
+pub const PowerState = power.PowerState;
 
 /// A device's battery, as one of the power queries reads it.
 pub const PowerInfo = struct {

@@ -144,7 +144,7 @@ test "a device taken over by another thread is that thread's" {
     thread.join();
     try expect(current);
     // Off the thread that has it, in a safe build the check would stop a call.
-    if (@import("thread_class.zig").enabled) try expect(!device.owner.isCurrent());
+    if (@import("thread/class.zig").enabled) try expect(!device.owner.isCurrent());
 }
 
 test "wide strings convert to UTF-8, invalid units as U+FFFD, cut at a whole sequence" {

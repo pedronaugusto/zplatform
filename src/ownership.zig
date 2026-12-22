@@ -129,6 +129,17 @@ pub fn writableBytes(data: *anyopaque, size: usize) []u8 {
     return many[0..size];
 }
 
+/// The first `len` items of type `T` in memory SDL mapped for the caller
+/// (a GPU transfer buffer), writable, at the length the caller gives: SDL
+/// reports no size beside the mapping. The address's alignment for `T` is
+/// checked in safe builds. The slice views SDL's mapping and copies
+/// nothing.
+pub fn mapped(comptime T: type, data: *anyopaque, len: usize) []T {
+    // safe: the caller sizes the mapping, SDL's mappings start at the buffer's base (64-byte-aligned at least on Vulkan and Direct3D 12; Metal documents no alignment), and @alignCast checks it in safe builds.
+    const many: [*]T = @ptrCast(@alignCast(data));
+    return many[0..len];
+}
+
 /// The `count` items at `array`, an array SDL keeps beside its own count of
 /// them (a palette's colors). The slice views SDL's array and copies
 /// nothing.
@@ -157,6 +168,89 @@ pub fn cStrings(strings: []const [*:0]const u8) [*]const ?[*:0]const u8 {
 pub fn nullablePointers(comptime T: type, pointers: []const *T) [*]const ?*T {
     // safe: ?*T has *T's layout, NULL being no valid object pointer.
     return @ptrCast(pointers.ptr);
+}
+
+/// The text at `data`, which SDL returned as a `char *` for text of any
+/// encoding, as `Unit`s up to its first zero one. The slice views SDL's
+/// buffer and copies nothing. `data` must be an SDL_malloc block that holds
+/// whole units and a zero unit after them (`SDL_iconv_string` ends its text
+/// with four zero bytes).
+pub fn terminatedText(comptime Unit: type, data: [*]u8) [:0]const Unit {
+    switch (Unit) {
+        u8, u16, u32 => {},
+        else => @compileError("a text's unit is u8, u16 or u32, not " ++ @typeName(Unit)),
+    }
+    // safe: an SDL_malloc block is aligned for any of the three, and the caller says a zero unit ends the text.
+    const units: [*:0]const Unit = @ptrCast(@alignCast(data));
+    return std.mem.span(units);
+}
+
+/// `items` as SDL takes an array it changes in place through a `void *`
+/// (`SDL_qsort_r`), beside their count and size.
+pub fn itemsPointer(comptime T: type, items: []T) *anyopaque {
+    // safe: SDL moves the items as bytes, by the size it is given beside them.
+    return @ptrCast(items.ptr);
+}
+
+/// `items` as SDL takes an array it reads through a `const void *`
+/// (`SDL_bsearch_r`), beside their count and size.
+pub fn constItemsPointer(comptime T: type, items: []const T) *const anyopaque {
+    // safe: SDL only finds an item's address in them, by the size it is given beside them.
+    return @ptrCast(items.ptr);
+}
+
+/// A copy of the `T` at `pointer`, which SDL passes as a `const void *` with
+/// no promise of its alignment (a comparison's argument).
+pub fn load(comptime T: type, pointer: *const anyopaque) T {
+    // safe: SDL passes the address of a T, or of a byte copy of one, and align(1) asks nothing of it.
+    const unaligned: *align(1) const T = @ptrCast(pointer);
+    return unaligned.*;
+}
+
+/// `data` as SDL takes a buffer it only reads through a non-const
+/// `void *` (an asynchronous write's bytes). SDL writes nothing to it.
+pub fn readOnly(data: []const u8) *anyopaque {
+    // safe: the wrapper that calls this says SDL only reads the buffer, so removing its constness changes nothing.
+    return @ptrCast(@constCast(data.ptr));
+}
+
+/// `list`, a NULL-terminated list of C strings (`const char *const *`), as
+/// the pointer an SDL property holds. SDL reads it as the list it is.
+pub fn listPointer(list: [:null]const ?[*:0]const u8) *anyopaque {
+    // safe: SDL casts the property's pointer back to const char *const * and only reads through it.
+    return @ptrCast(@constCast(list.ptr));
+}
+
+/// The SDL object of opaque type `T` at `pointer`, which an SDL property
+/// holds as `void *` and SDL documents as a `T *` (a process's error
+/// stream).
+pub fn objectPointer(comptime T: type, pointer: *anyopaque) *T {
+    if (@typeInfo(T) != .@"opaque") @compileError("objectPointer takes SDL's opaque type, not " ++ @typeName(T));
+    // safe: SDL documents the property as a T *, and an opaque type has no alignment to keep.
+    return @ptrCast(pointer);
+}
+
+/// `function`, which SDL found by name in a shared library, as the function
+/// pointer type `Function` the caller says it has. `Function` must name its
+/// calling convention, since a library's functions never have Zig's own.
+pub fn functionPointer(comptime Function: type, function: *const fn () callconv(.c) void) Function {
+    comptime {
+        const wanted = "a library's function is a *const fn (...) callconv(.c) R (or the convention it was built with), not ";
+        const info = switch (@typeInfo(Function)) {
+            .pointer => |pointer| if (pointer.size == .one and pointer.attrs.@"const") @typeInfo(pointer.child) else @compileError(wanted ++ @typeName(Function)),
+            else => @compileError(wanted ++ @typeName(Function)),
+        };
+        const convention = switch (info) {
+            .@"fn" => |f| f.attrs.@"callconv",
+            else => @compileError(wanted ++ @typeName(Function)),
+        };
+        switch (convention) {
+            .auto, .@"inline", .async, .naked => @compileError(wanted ++ @typeName(Function)),
+            else => {},
+        }
+    }
+    // safe: the library's function has the type the caller names; nothing at run time can check it.
+    return @ptrCast(function);
 }
 
 /// A copy of `items` with `terminator` after them, in memory from SDL's

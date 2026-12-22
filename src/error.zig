@@ -5,15 +5,16 @@
 //! function, and leaves a message in a string that belongs to the calling
 //! thread. `ok`, `nonNull`, `nonZero` and `nonNegative` turn each of those
 //! return shapes into `Error`. `lastError` and `copyLastError` read the
-//! message. A wrapper makes no other SDL call between the call that failed
-//! and its return, so the message is still the failed call's. `setError`,
+//! message. After a wrapper that failed it is still the failed call's: the
+//! wrapper makes no other SDL call before it returns, or only one that leaves
+//! the message as it was, unless its doc comment says otherwise. `setError`,
 //! `outOfMemory` and `clearError` write it, for Zig code that SDL calls and
 //! that reports a failure the way SDL's own functions do.
 //!
 //! Some failures are states an engine recovers from. They never arrive as
 //! `error.SdlFailed`:
 //!
-//! - the swapchain is unavailable (a minimised window): the call returns
+//! - no swapchain texture is free this frame: the call returns
 //!   an optional, and null is not an error;
 //! - a device handle's device was unplugged: the call returns
 //!   `error.Disconnected` (`Disconnected`), decided by SDL's own
@@ -46,7 +47,22 @@ pub const Disconnected = error{Disconnected};
 /// `init.init` on a target that must enter through SDL first (iOS, tvOS,
 /// Android: `app.main_needed`), before `app.runMain`, an exported main
 /// (`app.exportMain`) or `app.setMainReady` has run. SDL was not called.
+///
+/// `thread.create`, `timer.add` and `addNs`, `asyncio.Queue.create`,
+/// `hid.init` and the functions of `dialog` return it on every target until
+/// `init.init` or `app.setMainReady` has run.
 pub const MainNotReady = error{MainNotReady};
+
+/// `gamepad.reloadMappings` while a gamepad the program opened through
+/// `gamepad.open` is still open: SDL's reload would free the mapping the
+/// open gamepad reads its name and mapping from. Close every gamepad,
+/// reload, and open them again. SDL was not called.
+pub const GamepadsOpen = error{GamepadsOpen};
+
+/// `audio.Device.bindStream` or `bindStreams` given a stream that is bound
+/// already, to this device or another, or listed twice in one call.
+/// Unbind it first. SDL was not called.
+pub const AlreadyBound = error{AlreadyBound};
 
 /// A recoverable state that SDL reports as an event. Each tag's value is
 /// the SDL event type that reports it; `events.Event.recoverable` reads it

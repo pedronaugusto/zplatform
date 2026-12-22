@@ -15,12 +15,13 @@ const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
 const callback = @import("../callback.zig");
+const dialog_parent = @import("../dialog/parent.zig");
 const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
 const ownership = @import("../ownership.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
-const thread_class = @import("../thread_class.zig");
+const thread_class = @import("../thread/class.zig");
 const display = @import("display.zig");
 
 const Error = err.Error;
@@ -285,8 +286,15 @@ pub const Window = opaque {
     /// Destroys the window, its children and popups, its surface and its
     /// renderer. The pointer is invalid afterwards, and so is every
     /// pointer to one of its children.
+    ///
+    /// In every build this stops the program for a window that is the parent
+    /// of a file dialog, or has the parent among its children, while SDL may
+    /// still use it: until the dialog's `chosen` has returned (on Linux only
+    /// inside `chosen`, and inside the `show` function). Destroy it after
+    /// that.
     pub fn destroy(self: *Window) void {
         thread_class.main();
+        aegis.assert.invariant(!dialog_parent.holds(self.toRaw()), "zplatform.video: Window.destroy was given the parent of a file dialog that is not over, or a window above it");
         c.video.SDL_DestroyWindow(self.toRaw());
     }
 

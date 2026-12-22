@@ -14,7 +14,7 @@ const mirror = @import("../mirror.zig");
 const ownership = @import("../ownership.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
-const thread_class = @import("../thread_class.zig");
+const thread_class = @import("../thread/class.zig");
 
 const Error = err.Error;
 const Properties = properties.Properties;

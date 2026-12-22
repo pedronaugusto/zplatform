@@ -1,11 +1,16 @@
 //! Reads SDL's headers, translate-c's rendering of them, and the macro shim
 //! `abi_macros.c`, and writes the lists the ABI check needs as a Zig file: the
 //! functions each header exports, the names translate-c could not render,
-//! each function's `va_list` parameters, and the shim's wrappers with the raw
-//! file of each. All are text scans that cost minutes at compile time and
+//! each function's `va_list` parameters, what each header declares for
+//! Android, iOS or the GDK alone, and the shim's wrappers with the raw file of
+//! each. All are text scans that cost minutes at compile time and
 //! milliseconds here.
 //!
-//! Usage: abi_lists <translated SDL.zig> <include/SDL3 directory> <abi_macros.c> <output .zig>
+//! Usage: abi_lists <translated SDL.zig> <include/SDL3 directory> <abi_macros.c> <output .zig> [<platform define>]
+//!
+//! The platform define (`SDL_PLATFORM_ANDROID`) is the one the header was
+//! translated with, where it was read as another system than the target
+//! (`abi_platform.zig`).
 
 const std = @import("std");
 const Io = std.Io;
@@ -14,8 +19,8 @@ pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(a);
-    if (args.len != 5) {
-        std.debug.print("usage: {s} <translated SDL.zig> <include/SDL3> <abi_macros.c> <output.zig>\n", .{args[0]});
+    if (args.len != 5 and args.len != 6) {
+        std.debug.print("usage: {s} <translated SDL.zig> <include/SDL3> <abi_macros.c> <output.zig> [<platform define>]\n", .{args[0]});
         std.process.exit(2);
     }
     const limit: Io.Limit = .limited(64 << 20);
@@ -63,6 +68,24 @@ pub fn main(init: std.process.Init) !void {
     }
     try w.writeAll("};\n\n");
 
+    try w.writeAll("/// What SDL's headers declare for one platform alone, by the define they test.\n");
+    try w.writeAll("pub const platform_only = struct {\n");
+    for (platform_defines) |define| {
+        var functions: std.ArrayList([]const u8) = .empty;
+        var constants: std.ArrayList([]const u8) = .empty;
+        for (headers.items) |header| {
+            const block = try platformBlocks(a, try dir.readFileAlloc(io, header, a, limit), define);
+            try functions.appendSlice(a, try exportedFunctions(a, block));
+            try constants.appendSlice(a, try definedConstants(a, block));
+        }
+        try w.print("    pub const {s} = struct {{\n", .{define});
+        try writeNames(w, "functions", functions.items);
+        try writeNames(w, "constants", constants.items);
+        try w.writeAll("    };\n");
+    }
+    try w.writeAll("};\n\n");
+    if (args.len == 6) try w.print("/// The define this translation was made with.\npub const platform = \"{s}\";\n\n", .{args[5]});
+
     // The shim's wrappers, with the raw file each names, so that the check
     // can pair each `inline fn` with its wrapper in both directions.
     const shim = try Io.Dir.cwd().readFileAlloc(io, args[3], a, limit);
@@ -72,6 +95,12 @@ pub fn main(init: std.process.Init) !void {
     try w.writeAll("};\n");
 
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = args[4], .data = out.written() });
+}
+
+fn writeNames(w: *Io.Writer, name: []const u8, names: []const []const u8) !void {
+    try w.print("        pub const {s} = [_][]const u8{{", .{name});
+    for (names, 0..) |n, i| try w.print("{s}\"{s}\"", .{ if (i == 0) "" else ", ", n });
+    try w.writeAll("};\n");
 }
 
 fn lessThan(_: void, x: []const u8, y: []const u8) bool {
@@ -105,6 +134,54 @@ fn exportedFunctions(a: std.mem.Allocator, text: []const u8) ![]const []const u8
         const first = i;
         while (i < end and (std.ascii.isAlphanumeric(text[i]) or text[i] == '_')) i += 1;
         if (i > first) try names.append(a, text[first..i]);
+    }
+    return names.items;
+}
+
+/// The defines SDL's headers test before what only one platform has, and
+/// which no target of this package's sets.
+const platform_defines = [_][]const u8{ "SDL_PLATFORM_ANDROID", "SDL_PLATFORM_IOS", "SDL_PLATFORM_GDK" };
+
+/// The text of each `#ifdef <define>` block of `text`, to its `#else` or its
+/// `#endif`, with the blocks nested in it.
+fn platformBlocks(a: std.mem.Allocator, text: []const u8, define: []const u8) ![]const u8 {
+    var found: std.ArrayList(u8) = .empty;
+    // The `#if`s open since the block's own, and none outside one.
+    var depth: usize = 0;
+    // Whether the block's `#else` or `#elif` was passed.
+    var past = false;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        var words = std.mem.tokenizeAny(u8, line, " \t\r");
+        const directive = words.next() orelse "";
+        if (depth == 0) {
+            if (std.mem.eql(u8, directive, "#ifdef") and std.mem.eql(u8, words.next() orelse "", define)) {
+                depth = 1;
+                past = false;
+            }
+            continue;
+        }
+        if (std.mem.startsWith(u8, directive, "#if")) depth += 1;
+        if (std.mem.startsWith(u8, directive, "#endif")) depth -= 1;
+        if (depth == 1 and (std.mem.startsWith(u8, directive, "#else") or std.mem.startsWith(u8, directive, "#elif"))) past = true;
+        if (depth == 0 or past) continue;
+        try found.appendSlice(a, line);
+        try found.append(a, '\n');
+    }
+    return found.items;
+}
+
+/// Each `NAME` of a line `#define NAME value`: a macro with parameters, or
+/// without a value, is no constant.
+fn definedConstants(a: std.mem.Allocator, text: []const u8) ![]const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        var words = std.mem.tokenizeAny(u8, line, " \t\r");
+        if (!std.mem.eql(u8, words.next() orelse "", "#define")) continue;
+        const name = words.next() orelse continue;
+        if (std.mem.findScalar(u8, name, '(') != null or words.next() == null) continue;
+        try names.append(a, name);
     }
     return names.items;
 }
@@ -228,4 +305,36 @@ test "an exported function is found past its attributes, and a typedef is not" {
     try std.testing.expectEqual(2, names.len);
     try std.testing.expectEqualStrings("SDL_calloc", names[0]);
     try std.testing.expectEqualStrings("SDL_GetHint", names[1]);
+}
+
+test "what one platform alone has is read from its blocks, past its #else and no further" {
+    const text =
+        \\#ifdef SDL_PLATFORM_ANDROID
+        \\#define SDL_ANDROID_READ 0x01
+        \\#ifdef SOMETHING
+        \\#define SDL_NESTED(x) (x)
+        \\#else
+        \\extern SDL_DECLSPEC int SDLCALL SDL_GetNested(void);
+        \\#endif
+        \\extern SDL_DECLSPEC int SDLCALL SDL_GetAndroid(void);
+        \\#else
+        \\#define SDL_ELSEWHERE 1
+        \\#endif /* SDL_PLATFORM_ANDROID */
+        \\extern SDL_DECLSPEC int SDLCALL SDL_GetEverywhere(void);
+        \\#ifdef SDL_PLATFORM_ANDROID
+        \\#define SDL_ANDROID_FLAG
+        \\extern SDL_DECLSPEC int SDLCALL SDL_GetMore(void);
+        \\#endif
+    ;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const block = try platformBlocks(a, text, "SDL_PLATFORM_ANDROID");
+    const functions = try exportedFunctions(a, block);
+    try std.testing.expectEqual(3, functions.len);
+    for ([_][]const u8{ "SDL_GetNested", "SDL_GetAndroid", "SDL_GetMore" }, functions) |want, name| try std.testing.expectEqualStrings(want, name);
+    const constants = try definedConstants(a, block);
+    try std.testing.expectEqual(1, constants.len);
+    try std.testing.expectEqualStrings("SDL_ANDROID_READ", constants[0]);
+    try std.testing.expectEqualStrings("", try platformBlocks(a, text, "SDL_PLATFORM_IOS"));
 }

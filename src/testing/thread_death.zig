@@ -1,10 +1,10 @@
 //! The death tests of the thread checks: a main-thread-only call made on
 //! another thread, an object used off the thread that created it (or last
-//! took it over), and the joystick lock or an audio stream's lock released
-//! off the thread that took it, must stop the
-//! process in Debug and ReleaseSafe, naming what happened. In
-//! ReleaseFast and ReleaseSmall the same calls must run through, since the
-//! checks are compiled out there.
+//! took it over), a child process among them, and the joystick lock or an
+//! audio stream's lock released off the thread that took it, must stop the
+//! process in Debug and ReleaseSafe, naming what happened. In ReleaseFast
+//! and ReleaseSmall the same calls must run through, since the checks are
+//! compiled out there.
 //!
 //! Run with no argument, the program spawns itself once per case and passes
 //! only when each child ended as its build mode requires. Run with a case
@@ -40,6 +40,8 @@ const cases = [_]Case{
     .{ .name = "audio-stream-unlock-on-owner", .message = "", .fires = false },
     .{ .name = "hid-device-off-thread", .message = "was used on thread", .fires = checks_enabled },
     .{ .name = "hid-device-taken-over", .message = "", .fires = false },
+    .{ .name = "process-off-thread", .message = "was used on thread", .fires = checks_enabled },
+    .{ .name = "process-taken-over", .message = "", .fires = false },
     .{ .name = "haptic-off-thread", .message = "was used on thread", .fires = checks_enabled },
 } ++ if (checks_enabled) [_]Case{
     // Only where the check stops it. Without the check, the OS refuses the
@@ -114,6 +116,14 @@ fn child(name: []const u8) !void {
         var device = notOpenDevice();
         const thread = try std.Thread.spawn(.{}, useDevice, .{ &device, true });
         thread.join();
+    } else if (std.mem.eql(u8, name, "process-off-thread")) {
+        var process = try startedProcess();
+        const thread = try std.Thread.spawn(.{}, waitFor, .{ &process, false });
+        thread.join();
+    } else if (std.mem.eql(u8, name, "process-taken-over")) {
+        var process = try startedProcess();
+        const thread = try std.Thread.spawn(.{}, waitFor, .{ &process, true });
+        thread.join();
     } else if (std.mem.eql(u8, name, "haptic-off-thread")) {
         // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
         const device: zplatform.haptic.Haptic = .fromRaw(@ptrFromInt(@alignOf(usize)));
@@ -138,6 +148,23 @@ fn useDevice(device: *zplatform.hid.Device, take_over: bool) void {
         error.SdlFailed => {},
         else => unreachable, // unreachable: setNonblocking fails only with SdlFailed
     };
+}
+
+/// A process that ends at once, owned by the calling thread. A real one:
+/// SDL keeps no table of its processes, so it reads any pointer it is given.
+fn startedProcess() !zplatform.process.Process {
+    return zplatform.process.create(if (builtin.target.os.tag == .windows)
+        &.{ "cmd.exe", "/c", "exit 0" }
+    else
+        &.{ "/bin/sh", "-c", "exit 0" }, false);
+}
+
+/// Waits for `process` on this thread, after taking it over when
+/// `take_over`, and ends the program with 1 when it did not end with 0.
+fn waitFor(process: *zplatform.process.Process, take_over: bool) void {
+    if (take_over) process.takeOver();
+    const exit = process.wait() catch std.process.exit(1);
+    if (exit != .code or exit.code != 0) std.process.exit(1);
 }
 
 /// Pauses `device`, which checks its owner first.

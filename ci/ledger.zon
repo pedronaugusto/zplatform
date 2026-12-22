@@ -173,7 +173,7 @@
             .borrowed = true,
             .since = "3.2.0",
             .family = "cmdbuf-acquire",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AcquireGPUSwapchainTexture",
@@ -183,7 +183,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AddAtomicInt",
@@ -192,7 +192,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(c_int).fetchAdd(n, .seq_cst) wraps and returns the old value, as SDL does; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_AddAtomicU32",
@@ -201,7 +201,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(u32).fetchAdd or fetchSub wraps and returns the old value, as SDL does; SDL's addend is a signed int, whose bits are the same u32; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_AddEventWatch",
@@ -228,7 +228,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.gamepad.addMappingsFromFile", .text = "SDL_AddGamepadMappingsFromFile adds the mappings before a read that fails and reports no failure; addMappingsFromFile loads the file with iostream.loadFile, and adds none unless it was read to its end" } },
         },
         .{
             .name = "SDL_AddGamepadMappingsFromIO",
@@ -293,7 +293,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_AttachVirtualJoystick",
@@ -330,7 +330,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BeginGPUCopyPass",
@@ -340,7 +340,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BeginGPURenderPass",
@@ -350,7 +350,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindAudioStream",
@@ -378,7 +378,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUComputeSamplers",
@@ -388,7 +388,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUComputeStorageBuffers",
@@ -398,7 +398,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUComputeStorageTextures",
@@ -408,7 +408,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUFragmentSamplers",
@@ -418,7 +418,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUFragmentStorageBuffers",
@@ -428,7 +428,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUFragmentStorageTextures",
@@ -438,7 +438,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUGraphicsPipeline",
@@ -448,7 +448,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUIndexBuffer",
@@ -458,7 +458,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUVertexBuffers",
@@ -468,7 +468,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUVertexSamplers",
@@ -478,7 +478,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUVertexStorageBuffers",
@@ -488,7 +488,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BindGPUVertexStorageTextures",
@@ -498,7 +498,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitGPUTexture",
@@ -508,7 +508,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "blit-cache",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_BlitSurface",
@@ -587,7 +587,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CalculateGPUTextureFormatSize",
@@ -597,7 +597,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "pure-format",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CancelGPUCommandBuffer",
@@ -607,7 +607,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-submit",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CaptureMouse",
@@ -626,7 +626,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CleanupTLS",
@@ -635,7 +635,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ClearAudioStream",
@@ -700,7 +700,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseAsyncIO",
@@ -710,7 +710,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseAudioDevice",
@@ -758,7 +758,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CloseJoystick",
@@ -787,7 +787,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CompareAndSwapAtomicInt",
@@ -796,7 +796,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(c_int).cmpxchgStrong(old, new, .seq_cst, .seq_cst) == null is SDL's result, and a failure also gives the value found; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_CompareAndSwapAtomicPointer",
@@ -805,7 +805,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(?*T).cmpxchgStrong(old, new, .seq_cst, .seq_cst) == null is SDL's result, and a failure also gives the value found; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_CompareAndSwapAtomicU32",
@@ -814,7 +814,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(u32).cmpxchgStrong(old, new, .seq_cst, .seq_cst) == null is SDL's result, and a failure also gives the value found; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_ComposeCustomBlendMode",
@@ -891,7 +891,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CopyGPUBufferToBuffer",
@@ -901,7 +901,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CopyGPUTextureToTexture",
@@ -911,7 +911,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CopyProperties",
@@ -931,7 +931,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateAnimatedCursor",
@@ -949,7 +949,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateAudioStream",
@@ -976,7 +976,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateCursor",
@@ -994,7 +994,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateEnvironment",
@@ -1004,7 +1004,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUBuffer",
@@ -1014,7 +1014,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUComputePipeline",
@@ -1024,7 +1024,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUDevice",
@@ -1034,7 +1034,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUDeviceWithProperties",
@@ -1044,7 +1044,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUGraphicsPipeline",
@@ -1054,7 +1054,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPURenderState",
@@ -1084,7 +1084,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUShader",
@@ -1094,7 +1094,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUTexture",
@@ -1104,7 +1104,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateGPUTransferBuffer",
@@ -1114,7 +1114,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-create",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateHapticEffect",
@@ -1133,7 +1133,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreatePalette",
@@ -1160,7 +1160,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateProcessWithProperties",
@@ -1169,7 +1169,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateProperties",
@@ -1187,7 +1187,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateRenderer",
@@ -1214,7 +1214,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSoftwareRenderer",
@@ -1233,7 +1233,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateSurface",
@@ -1306,7 +1306,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.thread.create", .text = "it sets the thread's properties and ignores a failure (src/thread/SDL_thread.c:419-424), so without memory it can start the thread with a NULL context; thread.create sets the same properties, checks each, and takes the stack size too" } },
         },
         .{
             .name = "SDL_CreateThreadWithPropertiesRuntime",
@@ -1315,7 +1315,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTray",
@@ -1324,7 +1324,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTrayMenu",
@@ -1334,7 +1334,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateTraySubmenu",
@@ -1344,7 +1344,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_CreateWindow",
@@ -1426,7 +1426,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyAudioStream",
@@ -1444,7 +1444,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyCursor",
@@ -1463,7 +1463,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyGPUDevice",
@@ -1473,7 +1473,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "device-destroy",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyGPURenderState",
@@ -1502,7 +1502,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyPalette",
@@ -1522,7 +1522,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyProperties",
@@ -1541,7 +1541,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyRenderer",
@@ -1559,7 +1559,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroySurface",
@@ -1588,7 +1588,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DestroyWindow",
@@ -1615,7 +1615,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DetachVirtualJoystick",
@@ -1643,7 +1643,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DispatchGPUComputeIndirect",
@@ -1653,7 +1653,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DownloadFromGPUBuffer",
@@ -1663,7 +1663,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DownloadFromGPUTexture",
@@ -1673,7 +1673,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DrawGPUIndexedPrimitives",
@@ -1683,7 +1683,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DrawGPUIndexedPrimitivesIndirect",
@@ -1693,7 +1693,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DrawGPUPrimitives",
@@ -1703,7 +1703,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DrawGPUPrimitivesIndirect",
@@ -1713,7 +1713,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_DuplicateSurface",
@@ -1788,7 +1788,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EndGPUCopyPass",
@@ -1798,7 +1798,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EndGPURenderPass",
@@ -1808,7 +1808,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EnterAppMainCallbacks",
@@ -1827,7 +1827,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EnumerateProperties",
@@ -1846,7 +1846,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_EventEnabled",
@@ -1940,7 +1940,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_FlushRenderer",
@@ -1959,7 +1959,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "gdk-suspend-resume",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GDKSuspendComplete",
@@ -1979,7 +1979,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "gdk-suspend-resume",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GL_CreateContext",
@@ -2129,7 +2129,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GPUSupportsShaderFormats",
@@ -2139,7 +2139,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "backend-select-global",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GPUTextureFormatTexelBlockSize",
@@ -2149,7 +2149,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "pure-format",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GPUTextureSupportsFormat",
@@ -2159,7 +2159,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "format-support",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GPUTextureSupportsSampleCount",
@@ -2169,7 +2169,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "format-support",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GUIDToString",
@@ -2242,7 +2242,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "blit-cache",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAndroidActivity",
@@ -2251,7 +2251,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidCachePath",
@@ -2261,7 +2262,8 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "android-paths",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidExternalStoragePath",
@@ -2271,7 +2273,8 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "android-paths",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidExternalStorageState",
@@ -2281,7 +2284,8 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "android-paths",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidInternalStoragePath",
@@ -2291,7 +2295,8 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "android-paths",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidJNIEnv",
@@ -2300,7 +2305,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAndroidSDKVersion",
@@ -2309,7 +2315,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_GetAppMetadataProperty",
@@ -2347,7 +2354,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAsyncIOSize",
@@ -2356,7 +2363,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetAtomicInt",
@@ -2365,7 +2372,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(c_int).load(.seq_cst) reads the same value; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order; a weaker order may be chosen where it serves" } },
         },
         .{
             .name = "SDL_GetAtomicPointer",
@@ -2374,7 +2381,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(?*T).load(.seq_cst) reads the same value; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order; a weaker order may be chosen where it serves" } },
         },
         .{
             .name = "SDL_GetAtomicU32",
@@ -2383,7 +2390,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(u32).load(.seq_cst) reads the same value; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order; a weaker order may be chosen where it serves" } },
         },
         .{
             .name = "SDL_GetAudioDeviceChannelMap",
@@ -2560,7 +2567,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetBooleanProperty",
@@ -2578,7 +2585,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCameraDriver",
@@ -2722,7 +2729,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentDisplayMode",
@@ -2758,7 +2765,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetCurrentTime",
@@ -2795,7 +2802,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "windows-display",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDateTimeLocalePreferences",
@@ -2887,7 +2894,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "windows-display",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetDisplayBounds",
@@ -2977,7 +2984,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetEnvironmentVariable",
@@ -2986,7 +2993,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetEnvironmentVariables",
@@ -2995,7 +3002,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetError",
@@ -3051,7 +3058,8 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/core/gdk/SDL_gdk.cpp:142-160 holds no SDL state (XUserAddAsync, then a poll of its result), and SDL itself calls it from SDL_GetPrefPath (src/filesystem/gdk/SDL_sysfilesystem.cpp:80), which is any-thread (include/SDL3/SDL_filesystem.h:158).",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .gdk,
         },
         .{
             .name = "SDL_GetGDKTaskQueue",
@@ -3062,7 +3070,8 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/core/gdk/SDL_gdk.cpp:38-61 creates the global task queue on the first call, with no lock, and SDL_RunApp makes that first call at startup on the main thread (src/main/gdk/SDL_sysmain_runapp.cpp:50); every later call only duplicates the handle with XTaskQueueDuplicateHandle.",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .gdk,
         },
         .{
             .name = "SDL_GetGPUDeviceDriver",
@@ -3072,7 +3081,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "device-info",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPUDeviceProperties",
@@ -3081,7 +3090,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPUDriver",
@@ -3091,7 +3100,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "driver-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPURendererDevice",
@@ -3110,7 +3119,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "device-info",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPUSwapchainTextureFormat",
@@ -3120,7 +3129,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "window-query",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGPUTextureFormatFromPixelFormat",
@@ -3130,7 +3139,7 @@
             .borrowed = false,
             .since = "3.4.0",
             .family = "pure-format",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetGamepadAppleSFSymbolsNameForAxis",
@@ -3669,7 +3678,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetIOSize",
@@ -3679,7 +3688,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetIOStatus",
@@ -3689,7 +3698,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetJoystickAxis",
@@ -4091,7 +4100,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetMice",
@@ -4154,7 +4163,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumAudioDrivers",
@@ -4182,7 +4191,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "driver-list",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumGamepadTouchpadFingers",
@@ -4255,7 +4264,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetNumRenderDrivers",
@@ -4291,7 +4300,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPathInfo",
@@ -4300,7 +4309,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPenDeviceType",
@@ -4355,7 +4364,7 @@
             .borrowed = false,
             .since = "3.4.0",
             .family = "pure-format",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPixelFormatName",
@@ -4393,7 +4402,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPrefPath",
@@ -4402,7 +4411,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPreferredLocales",
@@ -4412,7 +4421,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPrimaryDisplay",
@@ -4439,7 +4448,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetProcessOutput",
@@ -4448,7 +4457,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetProcessProperties",
@@ -4457,7 +4466,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetPropertyType",
@@ -4801,7 +4810,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSandbox",
@@ -4812,7 +4821,7 @@
             .since = "3.2.0",
             .thread_assigned = .any,
             .evidence = "src/SDL.c:890-899 detects once and caches the answer in two function-local statics with no lock; racing first calls compute the same value from the environment (src/SDL.c:864-888), so the race can only repeat the detection.",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetScancodeFromKey",
@@ -4851,7 +4860,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSensorData",
@@ -4980,7 +4989,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetStoragePathInfo",
@@ -4990,7 +4999,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetStorageSpaceRemaining",
@@ -5000,7 +5009,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetStringProperty",
@@ -5104,7 +5113,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.4.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSystemRAM",
@@ -5113,7 +5122,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetSystemTheme",
@@ -5131,7 +5140,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTextInputArea",
@@ -5230,7 +5239,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetThreadName",
@@ -5239,7 +5248,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetThreadState",
@@ -5248,7 +5257,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTicks",
@@ -5316,7 +5325,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayEntryChecked",
@@ -5326,7 +5335,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayEntryEnabled",
@@ -5336,7 +5345,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.tray.Entry.getEnabled", .text = "SDL answers false for every entry on Windows, where it tests a flag whose value is 0 (src/tray/windows/SDL_tray.c:664), and for every entry inserted without SDL_TRAYENTRY_CHECKBOX on macOS (src/tray/cocoa/SDL_tray.m:445). The wrapper answers with the state the entry was inserted with or last given." } },
         },
         .{
             .name = "SDL_GetTrayEntryLabel",
@@ -5346,7 +5355,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayEntryParent",
@@ -5356,7 +5365,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayMenu",
@@ -5366,7 +5375,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayMenuParentEntry",
@@ -5376,7 +5385,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTrayMenuParentTray",
@@ -5386,7 +5395,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetTraySubmenu",
@@ -5396,7 +5405,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetUserFolder",
@@ -5405,7 +5414,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GetVersion",
@@ -5702,7 +5711,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_GlobStorageDirectory",
@@ -5712,7 +5721,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HapticEffectSupported",
@@ -5741,7 +5750,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasAVX",
@@ -5750,7 +5759,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasAVX2",
@@ -5759,7 +5768,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasAVX512F",
@@ -5768,7 +5777,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasAltiVec",
@@ -5777,7 +5786,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasClipboardData",
@@ -5849,7 +5858,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasLSX",
@@ -5858,7 +5867,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasMMX",
@@ -5867,7 +5876,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasMouse",
@@ -5885,7 +5894,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasPrimarySelectionText",
@@ -5930,7 +5939,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasSSE2",
@@ -5939,7 +5948,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasSSE3",
@@ -5948,7 +5957,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasSSE41",
@@ -5957,7 +5966,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasSSE42",
@@ -5966,7 +5975,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_HasScreenKeyboardSupport",
@@ -6002,7 +6011,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOFromDynamicMem",
@@ -6011,7 +6020,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOFromFile",
@@ -6020,7 +6029,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOFromMem",
@@ -6029,7 +6038,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOprintf",
@@ -6039,7 +6048,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IOvprintf",
@@ -6049,7 +6058,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.iostream.IoStream.print", .text = "a va_list function: zplatform.iostream.IoStream.print formats with Zig into a stack buffer and passes it as one %s, and IoStream.writer prints text of any length" } },
         },
         .{
             .name = "SDL_Init",
@@ -6087,7 +6096,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_InsertTrayEntryAt",
@@ -6097,7 +6106,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsAudioDevicePhysical",
@@ -6124,7 +6133,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_IsDeXMode",
@@ -6133,7 +6143,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_IsGamepad",
@@ -6190,7 +6201,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_IsTablet",
@@ -6199,7 +6210,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_JoystickConnected",
@@ -6227,7 +6238,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadBMP",
@@ -6254,7 +6265,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.iostream.loadFile", .text = "it closes the stream before its status can be read, so a read that fails midway returns the part read as the whole file; zplatform.iostream.loadFile opens and loads through SDL_LoadFile_IO, and fails" } },
         },
         .{
             .name = "SDL_LoadFileAsync",
@@ -6263,7 +6274,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadFile_IO",
@@ -6273,7 +6284,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadFunction",
@@ -6282,7 +6293,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadObject",
@@ -6291,7 +6302,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LoadPNG",
@@ -6372,7 +6383,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockProperties",
@@ -6390,7 +6401,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockRWLockForWriting",
@@ -6399,7 +6410,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockSpinlock",
@@ -6408,7 +6419,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_LockSurface",
@@ -6536,7 +6547,7 @@
             .borrowed = true,
             .since = "3.2.0",
             .family = "transfer-map",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MapRGB",
@@ -6595,7 +6606,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MemoryBarrierReleaseFunction",
@@ -6605,7 +6616,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Metal_CreateView",
@@ -6614,7 +6625,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Metal_DestroyView",
@@ -6623,7 +6634,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Metal_GetLayer",
@@ -6632,7 +6643,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_MinimizeWindow",
@@ -6659,7 +6670,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .ios,
         },
         .{
             .name = "SDL_OnApplicationDidEnterBackground",
@@ -6668,7 +6680,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationDidEnterForeground",
@@ -6677,7 +6689,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationDidReceiveMemoryWarning",
@@ -6686,7 +6698,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationWillEnterBackground",
@@ -6695,7 +6707,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationWillEnterForeground",
@@ -6704,7 +6716,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OnApplicationWillTerminate",
@@ -6713,7 +6725,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenAudioDevice",
@@ -6750,7 +6762,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenGamepad",
@@ -6798,7 +6810,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenJoystick",
@@ -6827,7 +6839,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenTitleStorage",
@@ -6837,7 +6849,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenURL",
@@ -6846,7 +6858,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OpenUserStorage",
@@ -6856,7 +6868,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_OutOfMemory",
@@ -6931,7 +6943,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PremultiplyAlpha",
@@ -6979,7 +6991,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PushGPUDebugGroup",
@@ -6989,7 +7001,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PushGPUFragmentUniformData",
@@ -6999,7 +7011,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PushGPUVertexUniformData",
@@ -7009,7 +7021,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_PutAudioStreamData",
@@ -7049,7 +7061,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "fence",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Quit",
@@ -7086,7 +7098,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadIO",
@@ -7096,7 +7108,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadProcess",
@@ -7106,7 +7118,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS16BE",
@@ -7116,7 +7128,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS16LE",
@@ -7126,7 +7138,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS32BE",
@@ -7136,7 +7148,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS32LE",
@@ -7146,7 +7158,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS64BE",
@@ -7156,7 +7168,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS64LE",
@@ -7166,7 +7178,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadS8",
@@ -7176,7 +7188,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadStorageFile",
@@ -7186,7 +7198,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadSurfacePixel",
@@ -7216,7 +7228,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU16LE",
@@ -7226,7 +7238,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU32BE",
@@ -7236,7 +7248,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU32LE",
@@ -7246,7 +7258,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU64BE",
@@ -7256,7 +7268,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU64LE",
@@ -7266,7 +7278,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReadU8",
@@ -7276,7 +7288,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RegisterApp",
@@ -7314,7 +7326,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUComputePipeline",
@@ -7324,7 +7336,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUFence",
@@ -7334,7 +7346,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "fence",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUGraphicsPipeline",
@@ -7344,7 +7356,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUSampler",
@@ -7354,7 +7366,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUShader",
@@ -7364,7 +7376,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUTexture",
@@ -7374,7 +7386,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseGPUTransferBuffer",
@@ -7384,7 +7396,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "resource-release",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReleaseWindowFromGPUDevice",
@@ -7394,7 +7406,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "window-mutate",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ReloadGamepadMappings",
@@ -7430,7 +7442,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RemoveStoragePath",
@@ -7440,7 +7452,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RemoveSurfaceAlternateImages",
@@ -7469,7 +7481,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenamePath",
@@ -7478,7 +7490,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenameStoragePath",
@@ -7488,7 +7500,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_RenderClear",
@@ -7732,7 +7744,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_ResetAssertionReport",
@@ -7919,7 +7932,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.iostream.saveFile", .text = "it saves through SDL_SaveFile_IO, with its faults; zplatform.iostream.saveFile opens the file the same way and saves through saveFileIo" } },
         },
         .{
             .name = "SDL_SaveFile_IO",
@@ -7929,7 +7942,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.iostream.saveFileIo", .text = "after a wait or a second short write it goes on from the wrong byte and reports success, and it drops a failed close; zplatform.iostream.saveFileIo writes every byte in order and reports both" } },
         },
         .{
             .name = "SDL_SavePNG",
@@ -7987,7 +8000,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SendAndroidBackButton",
@@ -7996,7 +8009,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_SendAndroidMessage",
@@ -8005,7 +8019,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_SendGamepadEffect",
@@ -8068,7 +8083,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(c_int).swap(value, .seq_cst) stores and returns the old value, as SDL does; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_SetAtomicPointer",
@@ -8077,7 +8092,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(?*T).swap(value, .seq_cst) stores and returns the old value, as SDL does; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_SetAtomicU32",
@@ -8086,7 +8101,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.atomic.Value", .text = "std.atomic.Value(u32).swap(value, .seq_cst) stores and returns the old value, as SDL does; SDL's operation is sequentially consistent (__sync_* and __atomic_* with SEQ_CST, or the full-barrier _Interlocked* with the msvc ABI, src/atomic/SDL_atomic.c), so .seq_cst is the same order" } },
         },
         .{
             .name = "SDL_SetAudioDeviceGain",
@@ -8209,7 +8224,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetCursor",
@@ -8236,7 +8251,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetError",
@@ -8291,7 +8306,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "frames-in-flight",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUBlendConstants",
@@ -8301,7 +8316,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUBufferName",
@@ -8311,7 +8326,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPURenderState",
@@ -8341,7 +8356,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUStencilReference",
@@ -8351,7 +8366,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUSwapchainParameters",
@@ -8361,7 +8376,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "window-mutate",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUTextureName",
@@ -8371,7 +8386,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGPUViewport",
@@ -8381,7 +8396,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetGamepadEventsEnabled",
@@ -8473,7 +8488,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetJoystickEventsEnabled",
@@ -8554,7 +8569,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetLinuxThreadPriorityAndPolicy",
@@ -8563,7 +8578,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetLogOutputFunction",
@@ -8619,7 +8634,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetModState",
@@ -8890,7 +8905,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTextInputArea",
@@ -8972,7 +8987,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayEntryChecked",
@@ -8982,7 +8997,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayEntryEnabled",
@@ -8992,7 +9007,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayEntryLabel",
@@ -9002,7 +9017,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayIcon",
@@ -9012,7 +9027,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetTrayTooltip",
@@ -9022,7 +9037,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetWindowAlwaysOnTop",
@@ -9265,7 +9280,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetX11EventHook",
@@ -9274,7 +9289,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SetiOSAnimationCallback",
@@ -9283,7 +9298,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .ios,
         },
         .{
             .name = "SDL_SetiOSEventPump",
@@ -9292,7 +9308,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .ios,
         },
         .{
             .name = "SDL_ShouldInit",
@@ -9301,7 +9318,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShouldQuit",
@@ -9310,7 +9327,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowAndroidToast",
@@ -9319,7 +9336,8 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
+            .platform = .android,
         },
         .{
             .name = "SDL_ShowCursor",
@@ -9338,7 +9356,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowMessageBox",
@@ -9357,7 +9375,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowOpenFolderDialog",
@@ -9367,7 +9385,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowSaveFileDialog",
@@ -9377,7 +9395,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ShowSimpleMessageBox",
@@ -9413,7 +9431,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SignalCondition",
@@ -9422,7 +9440,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SignalSemaphore",
@@ -9431,7 +9449,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StartTextInput",
@@ -9458,7 +9476,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StepUTF8",
@@ -9467,7 +9485,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StopHapticEffect",
@@ -9516,7 +9534,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_StretchSurface",
@@ -9545,7 +9563,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-submit",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SubmitGPUCommandBufferAndAcquireFence",
@@ -9555,7 +9573,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-submit",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_SurfaceHasAlternateImages",
@@ -9601,7 +9619,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TextInputActive",
@@ -9646,7 +9664,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TryLockRWLockForReading",
@@ -9655,7 +9673,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TryLockRWLockForWriting",
@@ -9664,7 +9682,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TryLockSpinlock",
@@ -9673,7 +9691,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_TryWaitSemaphore",
@@ -9682,7 +9700,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UCS4ToUTF8",
@@ -9691,7 +9709,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnbindAudioStream",
@@ -9718,7 +9736,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockAudioStream",
@@ -9748,7 +9766,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockProperties",
@@ -9767,7 +9785,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockSpinlock",
@@ -9776,7 +9794,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnlockSurface",
@@ -9805,7 +9823,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "transfer-map",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UnregisterApp",
@@ -9824,7 +9842,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateGamepads",
@@ -9889,7 +9907,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UpdateWindowSurface",
@@ -9926,7 +9944,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_UploadToGPUTexture",
@@ -9936,7 +9954,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "cmdbuf-record",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_CreateSurface",
@@ -9947,7 +9965,7 @@
             .since = "3.2.0",
             .thread_assigned = .main,
             .evidence = "src/video/SDL_video.c:6336-6373 changes window->flags and may unload the GL library and load the Vulkan one (both documented not thread-safe); on macOS it creates a Metal view and adds it to the window's content view, AppKit work (src/video/cocoa/SDL_cocoavulkan.m:228-266, src/video/cocoa/SDL_cocoametalview.m:137-163).",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_DestroySurface",
@@ -9957,7 +9975,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "vulkan",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_GetInstanceExtensions",
@@ -9967,7 +9985,7 @@
             .borrowed = true,
             .since = "3.2.0",
             .family = "vulkan",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_GetPresentationSupport",
@@ -9977,7 +9995,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "vulkan",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_GetVkGetInstanceProcAddr",
@@ -9987,7 +10005,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "vulkan",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_LoadLibrary",
@@ -9997,7 +10015,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_Vulkan_UnloadLibrary",
@@ -10007,7 +10025,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitAndAcquireGPUSwapchainTexture",
@@ -10017,7 +10035,7 @@
             .frees = false,
             .borrowed = true,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitAsyncIOResult",
@@ -10026,7 +10044,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitCondition",
@@ -10035,7 +10053,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.mutex.Condition.wait", .text = "Condition.wait makes the same wait through SDL_WaitConditionTimeout with -1 (both are SDL_WaitConditionTimeoutNS with -1, src/thread/SDL_thread.c:550-565) and checks the result SDL_WaitCondition drops, so a wait SDL could not make stops the program instead of spinning" } },
         },
         .{
             .name = "SDL_WaitConditionTimeout",
@@ -10044,7 +10062,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitEvent",
@@ -10072,7 +10090,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "fence",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitForGPUIdle",
@@ -10082,7 +10100,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "wait-idle",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitForGPUSwapchain",
@@ -10092,7 +10110,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitProcess",
@@ -10102,7 +10120,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitSemaphore",
@@ -10111,7 +10129,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.mutex.Semaphore.wait", .text = "Semaphore.wait makes the same wait through SDL_WaitSemaphoreTimeout with -1 (both are SDL_WaitSemaphoreTimeoutNS with -1, src/thread/SDL_thread.c:528-547) and checks the result SDL_WaitSemaphore drops, so a wait the system could not make stops the program instead of going on with nothing taken" } },
         },
         .{
             .name = "SDL_WaitSemaphoreTimeout",
@@ -10120,7 +10138,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WaitThread",
@@ -10130,7 +10148,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WarpMouseGlobal",
@@ -10177,7 +10195,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "window-query",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WindowSupportsGPUSwapchainComposition",
@@ -10187,7 +10205,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "window-query",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteAsyncIO",
@@ -10196,7 +10214,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteIO",
@@ -10206,7 +10224,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS16BE",
@@ -10216,7 +10234,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS16LE",
@@ -10226,7 +10244,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS32BE",
@@ -10236,7 +10254,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS32LE",
@@ -10246,7 +10264,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS64BE",
@@ -10256,7 +10274,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS64LE",
@@ -10266,7 +10284,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteS8",
@@ -10276,7 +10294,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteStorageFile",
@@ -10286,7 +10304,7 @@
             .borrowed = false,
             .since = "3.2.0",
             .family = "storage",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteSurfacePixel",
@@ -10316,7 +10334,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU16LE",
@@ -10326,7 +10344,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU32BE",
@@ -10336,7 +10354,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU32LE",
@@ -10346,7 +10364,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU64BE",
@@ -10356,7 +10374,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU64LE",
@@ -10366,7 +10384,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_WriteU8",
@@ -10376,7 +10394,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_abs",
@@ -10385,7 +10403,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@abs", .text = "@abs(x) on an i32 is the magnitude as a u32, so it holds for the lowest i32 too, where SDL_abs, C's abs, overflows" } },
         },
         .{
             .name = "SDL_acos",
@@ -10394,7 +10412,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.acos", .text = "std.math.acos(x) on an f64 gives radians, NaN outside -1 to 1, as SDL_acos does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_acosf",
@@ -10403,7 +10421,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.acos", .text = "std.math.acos(x) on an f32 gives radians, NaN outside -1 to 1, as SDL_acosf does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_aligned_alloc",
@@ -10412,7 +10430,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_aligned_free",
@@ -10421,7 +10439,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_asin",
@@ -10430,7 +10448,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.asin", .text = "std.math.asin(x) on an f64 gives radians, NaN outside -1 to 1, and keeps the sign of a zero, as SDL_asin does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_asinf",
@@ -10439,7 +10457,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.asin", .text = "std.math.asin(x) on an f32 gives radians, NaN outside -1 to 1, and keeps the sign of a zero, as SDL_asinf does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_asprintf",
@@ -10448,7 +10466,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.Allocator.printSentinel", .text = "formats with Zig into a new string that ends with a 0, in memory of the caller's allocator, where SDL's is SDL_free's; out of memory is an error in place of -1" } },
         },
         .{
             .name = "SDL_atan",
@@ -10457,7 +10475,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.atan", .text = "std.math.atan(x) on an f64 gives radians, half pi for an infinity, and keeps the sign of a zero, as SDL_atan does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_atan2",
@@ -10466,7 +10484,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.atan2", .text = "std.math.atan2(y, x) on an f64 takes y first and has the same results for zeros of either sign and infinities as SDL_atan2; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_atan2f",
@@ -10475,7 +10493,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.atan2", .text = "std.math.atan2(y, x) on an f32 takes y first and has the same results for zeros of either sign and infinities as SDL_atan2f; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_atanf",
@@ -10484,7 +10502,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.atan", .text = "std.math.atan(x) on an f32 gives radians, half pi for an infinity, and keeps the sign of a zero, as SDL_atanf does; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_atof",
@@ -10493,7 +10511,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanFloat", .text = "it takes the locale's decimal point, and returns 0 for no number; the point here is always \".\", and no number is an error" } },
         },
         .{
             .name = "SDL_atoi",
@@ -10502,7 +10520,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number, and C leaves one out of range undefined; both are errors here" } },
         },
         .{
             .name = "SDL_bsearch",
@@ -10511,7 +10529,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.sort.bsearch", .text = "SDL_bsearch is SDL_bsearch_r with a comparison that takes no context (src/stdlib/SDL_qsort.c); sort.bsearch calls SDL_bsearch_r with any context, a stateless one included, and gives the item's index" } },
         },
         .{
             .name = "SDL_bsearch_r",
@@ -10520,7 +10538,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_calloc",
@@ -10529,7 +10547,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_ceil",
@@ -10538,7 +10556,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@ceil", .text = "@ceil(x) on an f64 gives the same value as SDL_ceil for every x: -0 for -0.5, and zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_ceilf",
@@ -10547,7 +10565,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@ceil", .text = "@ceil(x) on an f32 gives the same value as SDL_ceilf for every x: -0 for -0.5, and zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_copysign",
@@ -10556,7 +10574,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.copysign", .text = "std.math.copysign(x, y) on an f64 puts the sign bit of y on x, zeros, infinities and NaN included, as SDL_copysign does" } },
         },
         .{
             .name = "SDL_copysignf",
@@ -10565,7 +10583,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.copysign", .text = "std.math.copysign(x, y) on an f32 puts the sign bit of y on x, zeros, infinities and NaN included, as SDL_copysignf does" } },
         },
         .{
             .name = "SDL_cos",
@@ -10574,7 +10592,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@cos", .text = "@cos(x) on an f64 is the cosine of radians, NaN for an infinity, as SDL_cos is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_cosf",
@@ -10583,7 +10601,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@cos", .text = "@cos(x) on an f32 is the cosine of radians, NaN for an infinity, as SDL_cosf is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_crc16",
@@ -10592,7 +10610,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.hash.crc.@\"CRC-16/ARC\"", .text = "std.hash.crc's catalogue entry CRC-16/ARC is the same sum: polynomial 0x8005 reflected (SDL's 0xA001), start 0, no final xor (src/stdlib/SDL_crc16.c). For data in blocks keep the value and call update for each block, or go on from an SDL_crc16 result with .{ .crc = result }; std uses a table where SDL works bit by bit" } },
         },
         .{
             .name = "SDL_crc32",
@@ -10601,7 +10619,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.hash.Crc32", .text = "std.hash.Crc32, the catalogue's CRC-32/ISO-HDLC, is the same sum: polynomial 0x04C11DB7 reflected (SDL's 0xEDB88320), start and final xor 0xFFFFFFFF, which SDL folds into its table so that a new sum starts from 0 (src/stdlib/SDL_crc32.c). For data in blocks keep the value and call update for each block, or go on from an SDL_crc32 result with .{ .crc = ~result }; std uses a table where SDL works bit by bit" } },
         },
         .{
             .name = "SDL_exp",
@@ -10610,7 +10628,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@exp", .text = "@exp(x) on an f64 is e to the power x, 0 for -infinity, as SDL_exp is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_expf",
@@ -10619,7 +10637,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@exp", .text = "@exp(x) on an f32 is e to the power x, 0 for -infinity, as SDL_expf is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_fabs",
@@ -10628,7 +10646,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@abs", .text = "@abs(x) on an f64 clears the sign bit, of a zero, an infinity and NaN too, as SDL_fabs does" } },
         },
         .{
             .name = "SDL_fabsf",
@@ -10637,7 +10655,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@abs", .text = "@abs(x) on an f32 clears the sign bit, of a zero, an infinity and NaN too, as SDL_fabsf does" } },
         },
         .{
             .name = "SDL_floor",
@@ -10646,7 +10664,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@floor", .text = "@floor(x) on an f64 gives the same value as SDL_floor for every x, with zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_floorf",
@@ -10655,7 +10673,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@floor", .text = "@floor(x) on an f32 gives the same value as SDL_floorf for every x, with zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_fmod",
@@ -10664,7 +10682,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@rem", .text = "@rem(x, y) on an f64 is the same exact remainder with the sign of x, for a negative y and for infinities too; both rule out y = 0, for which the C library gives SDL_fmod NaN and @rem is illegal behaviour, so test y first. std.math.rem is not it: it refuses a negative y" } },
         },
         .{
             .name = "SDL_fmodf",
@@ -10673,7 +10691,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@rem", .text = "@rem(x, y) on an f32 is the same exact remainder with the sign of x, for a negative y and for infinities too; both rule out y = 0, for which the C library gives SDL_fmodf NaN and @rem is illegal behaviour, so test y first. std.math.rem is not it: it refuses a negative y" } },
         },
         .{
             .name = "SDL_free",
@@ -10682,7 +10700,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_getenv",
@@ -10691,7 +10709,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_getenv_unsafe",
@@ -10701,7 +10719,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_hid_ble_scan",
@@ -10943,7 +10961,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_iconv_close",
@@ -10952,7 +10970,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_iconv_open",
@@ -10961,7 +10979,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_iconv_string",
@@ -10970,7 +10988,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_isalnum",
@@ -10979,7 +10997,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isAlphanumeric", .text = "std.ascii.isAlphanumeric(byte) is true for the same bytes, A-Z, a-z and 0-9, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isalpha",
@@ -10988,7 +11006,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isAlphabetic", .text = "std.ascii.isAlphabetic(byte) is true for the same bytes, A-Z and a-z, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isblank",
@@ -10997,7 +11015,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.findScalar", .text = "std.mem.findScalar(u8, \" \\t\", byte) != null is true for a space and a tab alone, as SDL_isblank is. std.ascii has no class for the two: isWhitespace adds line breaks, vertical tab and form feed; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_iscntrl",
@@ -11006,7 +11024,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isControl", .text = "std.ascii.isControl(byte) is true for the same bytes, 0 to 31 and 127, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isdigit",
@@ -11015,7 +11033,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isDigit", .text = "std.ascii.isDigit(byte) is true for the same bytes, 0-9, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isgraph",
@@ -11024,7 +11042,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isGraphical", .text = "std.ascii.isGraphical(byte) is true for the same bytes, 33 to 126, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isinf",
@@ -11033,7 +11051,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.isInf", .text = "std.math.isInf(x) on an f64 is true for either infinity, where SDL_isinf is not 0; that value is not always 1, and std.math.isNegativeInf tells the sign" } },
         },
         .{
             .name = "SDL_isinff",
@@ -11042,7 +11060,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.isInf", .text = "std.math.isInf(x) on an f32 is true for either infinity, where SDL_isinff is not 0; that value is not always 1, and std.math.isNegativeInf tells the sign" } },
         },
         .{
             .name = "SDL_islower",
@@ -11051,7 +11069,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isLower", .text = "std.ascii.isLower(byte) is true for the same bytes, a-z, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isnan",
@@ -11060,7 +11078,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.isNan", .text = "std.math.isNan(x) on an f64 is true for every NaN, where SDL_isnan is not 0" } },
         },
         .{
             .name = "SDL_isnanf",
@@ -11069,7 +11087,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.math.isNan", .text = "std.math.isNan(x) on an f32 is true for every NaN, where SDL_isnanf is not 0" } },
         },
         .{
             .name = "SDL_isprint",
@@ -11078,7 +11096,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isPrint", .text = "std.ascii.isPrint(byte) is true for the same bytes, 32 to 126, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_ispunct",
@@ -11087,7 +11105,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isPunctuation", .text = "std.ascii.isPunctuation(byte) is true for the same bytes, 33 to 126 without letters and digits, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isspace",
@@ -11096,7 +11114,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isWhitespace", .text = "std.ascii.isWhitespace(byte) is true for the same bytes, space and 9 to 13, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isupper",
@@ -11105,7 +11123,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isUpper", .text = "std.ascii.isUpper(byte) is true for the same bytes, A-Z, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_isxdigit",
@@ -11114,7 +11132,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.isHex", .text = "std.ascii.isHex(byte) is true for the same bytes, 0-9, A-F and a-f, and for none above 127, whatever the locale; SDL takes an int and answers 0 outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_itoa",
@@ -11123,7 +11141,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there, and a negative number has a \"-\" in every base, where Windows writes two's complement in all but 10. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit, and one for the sign" } },
         },
         .{
             .name = "SDL_lltoa",
@@ -11132,7 +11150,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there, and a negative number has a \"-\" in every base, where Windows writes two's complement in all but 10. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit, and one for the sign" } },
         },
         .{
             .name = "SDL_log",
@@ -11141,7 +11159,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@log", .text = "@log(x) on an f64 is the natural logarithm, -infinity for 0 and NaN for a negative x, as SDL_log is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_log10",
@@ -11150,7 +11168,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@log10", .text = "@log10(x) on an f64 is the base 10 logarithm, -infinity for 0 and NaN for a negative x, as SDL_log10 is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_log10f",
@@ -11159,7 +11177,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@log10", .text = "@log10(x) on an f32 is the base 10 logarithm, -infinity for 0 and NaN for a negative x, as SDL_log10f is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_logf",
@@ -11168,7 +11186,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@log", .text = "@log(x) on an f32 is the natural logarithm, -infinity for 0 and NaN for a negative x, as SDL_logf is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_lround",
@@ -11177,7 +11195,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@round", .text = "@round(x) with a c_long result type rounds halves away from zero and converts, as SDL_lround does. Outside a long's range, and for NaN, SDL's result is whatever the C library gives, which differs between platforms and may be a trap on musl, and @round is safety-checked illegal behaviour: std.math.lossyCast(c_long, @round(x)) clamps instead, and gives 0 for NaN. A long is 32 bits on Windows; @round takes an i64 as well" } },
         },
         .{
             .name = "SDL_lroundf",
@@ -11186,7 +11204,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@round", .text = "@round(x) with a c_long result type rounds halves away from zero and converts, as SDL_lroundf does. Outside a long's range, and for NaN, SDL's result is whatever the C library gives, which differs between platforms and may be a trap on musl, and @round is safety-checked illegal behaviour: std.math.lossyCast(c_long, @round(x)) clamps instead, and gives 0 for NaN. A long is 32 bits on Windows; @round takes an i64 as well" } },
         },
         .{
             .name = "SDL_ltoa",
@@ -11195,7 +11213,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there, and a negative number has a \"-\" in every base, where Windows writes two's complement in all but 10. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit, and one for the sign" } },
         },
         .{
             .name = "SDL_malloc",
@@ -11204,7 +11222,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_memcmp",
@@ -11213,7 +11231,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.order", .text = "std.mem.order(u8, a, b) compares the bytes unsigned, in order, as SDL_memcmp does for two buffers of one length, and gives .lt, .eq or .gt where SDL gives a negative number, 0 or a positive one; for equality alone, std.mem.eql" } },
         },
         .{
             .name = "SDL_memcpy",
@@ -11222,7 +11240,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@memcpy", .text = "@memcpy(dst, src) copies the same bytes for two slices of one length that do not overlap, the rule SDL_memcpy has too; safe builds check the lengths and the overlap, and there is no return value" } },
         },
         .{
             .name = "SDL_memmove",
@@ -11231,7 +11249,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@memmove", .text = "@memmove(dst, src) copies the same bytes for two slices of one length that may overlap, as SDL_memmove does; safe builds check the lengths, and there is no return value" } },
         },
         .{
             .name = "SDL_memset",
@@ -11240,7 +11258,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@memset", .text = "@memset(bytes, value) on a []u8 fills the same bytes; SDL_memset takes the value as an int and uses its low 8 bits, @memset takes a u8, and there is no return value" } },
         },
         .{
             .name = "SDL_memset4",
@@ -11249,7 +11267,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@memset", .text = "@memset(words, value) on a []u32 fills the same words; SDL_memset4's count is in 4-byte words, as the slice's length is, and there is no return value" } },
         },
         .{
             .name = "SDL_modf",
@@ -11258,7 +11276,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_modff",
@@ -11267,7 +11285,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_murmur3_32",
@@ -11276,7 +11294,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.hash.Murmur3_32", .text = "std.hash.Murmur3_32.hashWithSeed(data, seed) gives the same hash for the same seed, reading 4-byte words little-endian on every target as SDL does; its hash(data) uses a seed of std's own. For 4 GiB of data or more they differ, since std hashes only the length's low 32 bits of it" } },
         },
         .{
             .name = "SDL_pow",
@@ -11285,7 +11303,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_powf",
@@ -11294,7 +11312,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_qsort",
@@ -11303,7 +11321,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.sort.qsort", .text = "SDL_qsort is SDL_qsort_r with a comparison that takes no context (src/stdlib/SDL_qsort.c); sort.qsort calls SDL_qsort_r with any context, a stateless one included, and checks the order it is given" } },
         },
         .{
             .name = "SDL_qsort_r",
@@ -11312,7 +11330,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_rand",
@@ -11322,7 +11340,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_rand_bits",
@@ -11332,7 +11350,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_rand_bits_r",
@@ -11342,7 +11360,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_rand_r",
@@ -11352,7 +11370,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_randf",
@@ -11362,7 +11380,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_randf_r",
@@ -11372,7 +11390,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_realloc",
@@ -11381,7 +11399,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_round",
@@ -11390,7 +11408,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@round", .text = "@round(x) on an f64 rounds halves away from zero, as SDL_round does, and gives the same value for every x, -0 for -0.25 included; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_roundf",
@@ -11399,7 +11417,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@round", .text = "@round(x) on an f32 rounds halves away from zero, as SDL_roundf does, and gives the same value for every x, -0 for -0.25 included; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_scalbn",
@@ -11408,7 +11426,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_scalbnf",
@@ -11417,7 +11435,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_setenv_unsafe",
@@ -11427,7 +11445,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_sin",
@@ -11436,7 +11454,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@sin", .text = "@sin(x) on an f64 is the sine of radians, NaN for an infinity, as SDL_sin is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_sinf",
@@ -11445,7 +11463,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@sin", .text = "@sin(x) on an f32 is the sine of radians, NaN for an infinity, as SDL_sinf is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_snprintf",
@@ -11454,7 +11472,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.print", .text = "SDL cuts a long text inside a UTF-8 character and takes a C format string, which the compiler does not check against its arguments; text.print formats with Zig, cuts between characters, ends the text with \"...\", and says that it cut. std.fmt.count gives the length SDL returns" } },
         },
         .{
             .name = "SDL_sqrt",
@@ -11463,7 +11481,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@sqrt", .text = "@sqrt(x) on an f64 is the correctly rounded root, NaN for a negative x and -0 for -0, as SDL_sqrt is" } },
         },
         .{
             .name = "SDL_sqrtf",
@@ -11472,7 +11490,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@sqrt", .text = "@sqrt(x) on an f32 is the correctly rounded root, NaN for a negative x and -0 for -0, as SDL_sqrtf is" } },
         },
         .{
             .name = "SDL_srand",
@@ -11482,7 +11500,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_sscanf",
@@ -11491,7 +11509,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it leaves an integer out of range undefined and writes a %s of any length; text.scanInt and scanFloat read one number each, checked, and std.mem.tokenizeAny splits words" } },
         },
         .{
             .name = "SDL_strcasecmp",
@@ -11500,7 +11518,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_strcasestr",
@@ -11509,7 +11527,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_strchr",
@@ -11518,7 +11536,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.findScalar", .text = "finds the same first byte, as an index in place of a pointer. SDL also finds the terminator when asked for 0; in a slice that is its len" } },
         },
         .{
             .name = "SDL_strcmp",
@@ -11527,7 +11545,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.order", .text = "orders by unsigned bytes, a text before those it begins, as SDL does, and returns std.math.Order in place of a sign; std.mem.orderZ takes C strings. A 0 inside a slice is a byte like any other. std.mem.eql is the test for equality" } },
         },
         .{
             .name = "SDL_strdup",
@@ -11536,7 +11554,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.Allocator.dupeSentinel", .text = "copies into memory of the caller's allocator, which frees it, where SDL's copy is SDL_free's; out of memory is an error in place of NULL" } },
         },
         .{
             .name = "SDL_strlcat",
@@ -11545,7 +11563,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.copy", .text = "it cuts inside a UTF-8 character; text.copy into what is left of the buffer appends" } },
         },
         .{
             .name = "SDL_strlcpy",
@@ -11554,7 +11572,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.copy", .text = "it cuts inside a UTF-8 character" } },
         },
         .{
             .name = "SDL_strlen",
@@ -11563,7 +11581,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.len", .text = "counts the same bytes before the 0; a slice already has its len" } },
         },
         .{
             .name = "SDL_strlwr",
@@ -11572,7 +11590,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.lowerString", .text = "changes the same letters, A to Z, and leaves every other byte; the output may be the input itself, which is SDL's in-place change" } },
         },
         .{
             .name = "SDL_strncasecmp",
@@ -11581,7 +11599,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_strncmp",
@@ -11590,7 +11608,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.order", .text = "std.mem.order over the two slices cut to at most the limit; SDL also stops at a 0, so cut a C buffer with std.mem.sliceTo first. std.mem.boundedOrderZ is no substitute for a buffer without a terminator: it reads the unit at the limit" } },
         },
         .{
             .name = "SDL_strndup",
@@ -11599,7 +11617,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.Allocator.dupeSentinel", .text = "copies into memory of the caller's allocator, which frees it, where SDL's copy is SDL_free's; out of memory is an error in place of NULL. Slice to the limit first; SDL also stops at a 0, as std.mem.sliceTo does" } },
         },
         .{
             .name = "SDL_strnlen",
@@ -11608,7 +11626,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.sliceTo", .text = "std.mem.sliceTo(buffer, 0) is the text before the first 0, or all of the buffer, whose len is what SDL returns" } },
         },
         .{
             .name = "SDL_strnstr",
@@ -11617,7 +11635,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.find", .text = "std.mem.find over the slice cut to the limit finds the same first bytes, as an index. SDL also stops at a 0: cut a C buffer with std.mem.sliceTo first" } },
         },
         .{
             .name = "SDL_strpbrk",
@@ -11626,7 +11644,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.findAny", .text = "finds the first byte that is in the set, as an index in place of a pointer" } },
         },
         .{
             .name = "SDL_strrchr",
@@ -11635,7 +11653,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.findScalarLast", .text = "finds the same last byte, as an index in place of a pointer. SDL also finds the terminator when asked for 0; in a slice that is its len" } },
         },
         .{
             .name = "SDL_strrev",
@@ -11644,7 +11662,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.reverse", .text = "reverses the same bytes in place; both take the bytes of a UTF-8 character apart" } },
         },
         .{
             .name = "SDL_strstr",
@@ -11653,7 +11671,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.find", .text = "finds the same first bytes, as an index in place of a pointer, and an empty needle at 0, as SDL does" } },
         },
         .{
             .name = "SDL_strtod",
@@ -11662,7 +11680,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanFloat", .text = "it takes the locale's decimal point, so \"1.5\" can be 1; the point here is always \".\"" } },
         },
         .{
             .name = "SDL_strtok_r",
@@ -11671,7 +11689,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.tokenizeAny", .text = "skips runs of delimiters and gives the same tokens for one set of delimiters. The state is the iterator, so the text may be const and is not written to, where SDL puts a 0 after each token. To change the delimiters between tokens, set the iterator's delimiter and also add 1 to its index, unless that is the text's length: SDL steps over the delimiter that ended the token, and the iterator does not" } },
         },
         .{
             .name = "SDL_strtol",
@@ -11680,7 +11698,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number and the nearest value for one out of range; both are errors here; for one out of range SDL also gives where it ends, which the error does not" } },
         },
         .{
             .name = "SDL_strtoll",
@@ -11689,7 +11707,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number and the nearest value for one out of range; both are errors here; for one out of range SDL also gives where it ends, which the error does not" } },
         },
         .{
             .name = "SDL_strtoul",
@@ -11698,7 +11716,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number, the nearest value for one too large, and wraps a negative one; each is an error here; for one out of range SDL also gives where it ends, which the error does not" } },
         },
         .{
             .name = "SDL_strtoull",
@@ -11707,7 +11725,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number, the nearest value for one too large, and wraps a negative one; each is an error here; for one out of range SDL also gives where it ends, which the error does not" } },
         },
         .{
             .name = "SDL_strupr",
@@ -11716,7 +11734,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.upperString", .text = "changes the same letters, a to z, and leaves every other byte; the output may be the input itself, which is SDL's in-place change" } },
         },
         .{
             .name = "SDL_swprintf",
@@ -11725,7 +11743,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.toWide", .text = "it takes a C format string and allocates to convert it and the text; text.print formats and text.toWide converts into the caller's buffers" } },
         },
         .{
             .name = "SDL_tan",
@@ -11734,7 +11752,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@tan", .text = "@tan(x) on an f64 is the tangent of radians, NaN for an infinity, as SDL_tan is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_tanf",
@@ -11743,7 +11761,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@tan", .text = "@tan(x) on an f32 is the tangent of radians, NaN for an infinity, as SDL_tanf is; SDL calls the C library, so the last bits of the two can differ, as SDL's own do between platforms" } },
         },
         .{
             .name = "SDL_tolower",
@@ -11752,7 +11770,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.toLower", .text = "std.ascii.toLower(byte) changes A-Z alone, whatever the locale, and gives back any other byte; SDL takes an int and gives back any value outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_toupper",
@@ -11761,7 +11779,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.ascii.toUpper", .text = "std.ascii.toUpper(byte) changes a-z alone, whatever the locale, and gives back any other byte; SDL takes an int and gives back any value outside a byte's range, std takes a u8" } },
         },
         .{
             .name = "SDL_trunc",
@@ -11770,7 +11788,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@trunc", .text = "@trunc(x) on an f64 gives the same value as SDL_trunc for every x: -0 for -0.5, and zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_truncf",
@@ -11779,7 +11797,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "@trunc", .text = "@trunc(x) on an f32 gives the same value as SDL_truncf for every x: -0 for -0.5, and zeros, infinities and NaN unchanged; with an integer result type it converts too" } },
         },
         .{
             .name = "SDL_uitoa",
@@ -11788,7 +11806,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit" } },
         },
         .{
             .name = "SDL_ulltoa",
@@ -11797,7 +11815,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit" } },
         },
         .{
             .name = "SDL_ultoa",
@@ -11806,7 +11824,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.fmt.printInt", .text = "writes the same digits in any base from 2 to 36, without a terminating 0. The case is the caller's choice, where SDL's is capitals off Windows and small letters there. Neither checks the buffer's length in ReleaseFast: base 2 needs a byte for each bit" } },
         },
         .{
             .name = "SDL_unsetenv_unsafe",
@@ -11816,7 +11834,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_utf8strlcpy",
@@ -11825,7 +11843,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.copy", .text = "it splits a first character that does not fit, and does not say that it cut the text" } },
         },
         .{
             .name = "SDL_utf8strlen",
@@ -11834,7 +11852,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.count", .text = "it reads up to two bytes past the terminating 0 of a text that ends inside a sequence; text.count takes a slice" } },
         },
         .{
             .name = "SDL_utf8strnlen",
@@ -11843,7 +11861,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_vasprintf",
@@ -11852,7 +11870,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.Allocator.printSentinel", .text = "a va_list function: std.mem.Allocator.printSentinel formats with Zig into a new string that ends with a 0, in memory of the caller's allocator, where SDL's is SDL_free's; out of memory is an error in place of -1" } },
         },
         .{
             .name = "SDL_vsnprintf",
@@ -11861,7 +11879,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.print", .text = "a va_list function: SDL cuts a long text inside a UTF-8 character and takes a C format string, which the compiler does not check against its arguments; text.print formats with Zig, cuts between characters, ends the text with \"...\", and says that it cut. std.fmt.count gives the length SDL returns" } },
         },
         .{
             .name = "SDL_vsscanf",
@@ -11870,7 +11888,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "a va_list function, which leaves an integer out of range undefined and writes a %s of any length; text.scanInt and scanFloat read one number each, checked, and std.mem.tokenizeAny splits words" } },
         },
         .{
             .name = "SDL_vswprintf",
@@ -11879,7 +11897,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.toWide", .text = "a va_list function, which leaks its text when a second formatting is longer than the first; text.print formats and text.toWide converts into the caller's buffers" } },
         },
         .{
             .name = "SDL_wcscasecmp",
@@ -11888,7 +11906,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .wrapped,
         },
         .{
             .name = "SDL_wcscmp",
@@ -11897,7 +11915,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.order", .text = "orders by the wchar_t values, a text before those it begins, as SDL does, and returns std.math.Order in place of a sign; std.mem.orderZ takes C strings" } },
         },
         .{
             .name = "SDL_wcsdup",
@@ -11906,7 +11924,7 @@
             .frees = true,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.Allocator.dupeSentinel", .text = "copies into memory of the caller's allocator, which frees it, where SDL's copy is SDL_free's; out of memory is an error in place of NULL, for any unit type" } },
         },
         .{
             .name = "SDL_wcslcat",
@@ -11915,7 +11933,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.copyWide", .text = "on Windows it cuts inside a surrogate pair; text.copyWide into what is left of the buffer appends" } },
         },
         .{
             .name = "SDL_wcslcpy",
@@ -11924,7 +11942,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.copyWide", .text = "on Windows it cuts inside a surrogate pair" } },
         },
         .{
             .name = "SDL_wcslen",
@@ -11933,7 +11951,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.len", .text = "counts the same units before the 0, for any unit type; a slice already has its len" } },
         },
         .{
             .name = "SDL_wcsncasecmp",
@@ -11942,7 +11960,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.orderIgnoreCaseWide", .text = "on Windows it ignores its limit and compares up to the terminating 0. Elsewhere the limit works, and the replacement costs a copy: end each text at the limit with text.copyWide, and compare those" } },
         },
         .{
             .name = "SDL_wcsncmp",
@@ -11951,7 +11969,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.order", .text = "std.mem.order over the two slices cut to at most the limit; SDL also stops at a 0, so cut a C buffer with std.mem.sliceTo first. std.mem.boundedOrderZ is no substitute for a buffer without a terminator: it reads the unit at the limit" } },
         },
         .{
             .name = "SDL_wcsnlen",
@@ -11960,7 +11978,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.sliceTo", .text = "std.mem.sliceTo(buffer, 0) is the text before the first 0, or all of the buffer, whose len is what SDL returns, for any unit type" } },
         },
         .{
             .name = "SDL_wcsnstr",
@@ -11969,7 +11987,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.find", .text = "std.mem.find over the slice cut to the limit finds the same first units, as an index. SDL also stops at a 0: cut a C buffer with std.mem.sliceTo first" } },
         },
         .{
             .name = "SDL_wcsstr",
@@ -11978,7 +11996,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.find", .text = "finds the same first units, for any unit type, as an index in place of a pointer, and an empty needle at 0, as SDL does" } },
         },
         .{
             .name = "SDL_wcstol",
@@ -11987,7 +12005,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .open,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.text.scanInt", .text = "it returns 0 for no number and the nearest value for one out of range; convert with hid.wideToUtf8, and both are errors here; for one out of range SDL also gives where it ends, which the error does not" } },
         },
     },
 }

@@ -6,6 +6,7 @@ const err = @import("error.zig");
 const events = @import("events.zig");
 const gamepad = @import("gamepad.zig");
 const init = @import("init.zig");
+const iostream = @import("iostream.zig");
 const joystick = @import("joystick.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
@@ -342,6 +343,29 @@ test "a virtual gamepad's touchpad and sensors read back, with their events" {
     try expect(!gp.sensorEnabled(.accel));
 }
 
+/// A stream that gives its text and then fails.
+const Broken = struct {
+    text: []const u8,
+    at: usize = 0,
+    calls: u32 = 0,
+    closes: u32 = 0,
+
+    pub fn read(self: *Broken, buffer: []u8) iostream.ReadResult {
+        self.calls += 1;
+        const count = @min(buffer.len, self.text.len - self.at);
+        // The bound on the calls ends a load that took the failure for a wait.
+        if (count == 0) return if (self.calls > 1000) .end else .failed;
+        @memcpy(buffer[0..count], self.text[self.at..][0..count]);
+        self.at += count;
+        return .{ .bytes = count };
+    }
+
+    pub fn close(self: *Broken) bool {
+        self.closes += 1;
+        return true;
+    }
+};
+
 test "mappings: added, replaced, refused, listed, read from a stream and a file, set per device and reloaded" {
     try headless.setUp();
     try start();
@@ -373,7 +397,12 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
         \\03000000aaaa0000ffff000000000000,zplatform io five,a:b0,
         \\
     ;
-    const io = try err.nonNull(c.iostream.SDL_IOFromConstMem(lines, lines.len));
+    // A stream that fails after whole lines adds none of them; one it added
+    // would lower the count below.
+    var broken: Broken = .{ .text = lines };
+    try expectError(error.SdlFailed, gamepad.addMappingsFromIo(try iostream.IoStream.open(&broken), true));
+    try expectEqual(@as(u32, 1), broken.closes);
+    const io = try iostream.IoStream.fromConstMem(lines);
     const counted: c_int = switch (builtin.target.os.tag) {
         .macos => 2,
         .linux, .windows => 1,
@@ -382,7 +411,7 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     try expectEqual(counted, try gamepad.addMappingsFromIo(io, true));
     try expectError(error.SdlFailed, gamepad.addMappingsFromFile("zplatform-no-such-mappings.txt"));
     const path = ".zig-cache/zplatform-gamepad-mappings.txt";
-    try err.ok(c.iostream.SDL_SaveFile(path, lines, lines.len));
+    try iostream.saveFile(path, lines);
     defer _ = c.filesystem.SDL_RemovePath(path);
     // Known already, they are replaced, which SDL does not count.
     try expectEqual(@as(c_int, 0), try gamepad.addMappingsFromFile(path));
@@ -409,8 +438,8 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     try expectError(error.SdlFailed, gamepad.setMapping(@fromBackingInt(0x7fff_fff0), swapped));
 
     // Reloading drops what the app added. It needs every gamepad closed:
-    // SDL frees the mapping an open one reads, so the wrapper stops the
-    // program instead (testing/buffer_death.zig, UPSTREAM.md).
+    // SDL frees the mapping an open one reads (UPSTREAM.md), so the
+    // wrapper refuses while one is open (the next test).
     gp.close();
     try gamepad.reloadMappings();
     try expectError(error.SdlFailed, gamepad.getMappingForGuid(guid));
@@ -428,6 +457,47 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     defer none.deinit();
     try expectEqual(@as(usize, 0), none.items.len);
     try expect(!empty.hasButton(.south));
+}
+
+test "reloadMappings refuses while a gamepad is open, and every handle stays as it was" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const virtual = try joystick.attachVirtual(pad, null);
+
+    // An open that fails counts nothing, and neither does a close of a
+    // handle opened through the raw layer: the count stays at 0.
+    try expectError(error.SdlFailed, gamepad.open(@fromBackingInt(0x7fff_fff0)));
+    Gamepad.fromRaw(try err.nonNull(c.gamepad.SDL_OpenGamepad(@backingInt(virtual.id)))).close();
+    try gamepad.reloadMappings();
+
+    var text: [256]u8 = undefined;
+    const guid = virtual.id.getGuid();
+    _ = try gamepad.addMapping(try mappingFor(&text, guid, "zplatform kept", "a:b0,b:b1,leftx:a0,lefty:a1"));
+    const gp = try gamepad.open(virtual.id);
+    try expectError(error.GamepadsOpen, gamepad.reloadMappings());
+    // SDL was not called: the app's mapping, and the name the gamepad
+    // reads from it, are as they were.
+    try expectEqualStrings("zplatform kept", gp.getName().?);
+    (try gamepad.getMappingForGuid(guid)).deinit();
+
+    // Opened twice and closed once, it is still open.
+    const same = try gamepad.open(virtual.id);
+    try expect(same == gp);
+    same.close();
+    try expectError(error.GamepadsOpen, gamepad.reloadMappings());
+    try expectEqualStrings("zplatform kept", gp.getName().?);
+    const mapping = gp.getMapping().?;
+    try expect(std.mem.find(u8, mapping.items, "zplatform kept") != null);
+    mapping.deinit();
+
+    // The remedy: close, reload, open again. The app's mapping is gone, and
+    // the virtual joystick's own takes its place, named as the joystick.
+    gp.close();
+    try gamepad.reloadMappings();
+    const reopened = try gamepad.open(virtual.id);
+    defer reopened.close();
+    try expectEqualStrings("zplatform pad", reopened.getName().?);
 }
 
 test "names convert to and from the strings mappings use" {

@@ -14,14 +14,19 @@
 //!   `since`) that differs from a fresh harvest of the tree, or is missing;
 //! - a verdict outside the closed set: `.open`, `.wrapped`,
 //!   `.{ .raw = .{ .reason = .std | .superseded, .by = "...", .text = "..." } }`,
-//!   `.{ .raw = .{ .reason = .platform, .text = "..." } }`,
 //!   `.{ .exempt = "..." }`, the texts non-empty;
 //! - a raw verdict whose `.by` does not name what replaces the function: a
-//!   `std` verdict's must be a dotted path that starts `std.`; a
-//!   `superseded` verdict's must be `zplatform.` and a path that resolves,
-//!   reading the API sources, from `src/zplatform.zig` through its
-//!   `@import`s, aliases and container declarations to a `pub` declaration
-//!   or field; a `platform` verdict names no replacement, so has no `.by`;
+//!   `std` verdict's must be a dotted path that starts `std.`, or one of the
+//!   language's builtins with its `@` (`@memmove`); a `superseded` verdict's
+//!   must be `zplatform.` and a path that resolves, reading the API sources,
+//!   from `src/zplatform.zig` through its `@import`s, aliases and container
+//!   declarations to a `pub` declaration or field. A part of a path that is
+//!   no identifier is quoted, as in source: `std.hash.crc.@"CRC-16/ARC"`;
+//! - a `.platform` (`.android`, `.ios` or `.gdk`), which says that the
+//!   wrapper exists on that platform alone, on a verdict that is not
+//!   `wrapped`, on a function SDL's header does not declare for that platform
+//!   alone, or on one SDL may implement on a target this package builds:
+//!   `ci/platform.zig` says how that is proven;
 //! - an untagged function without a thread assignment (`.family`, or
 //!   `.thread_assigned` with non-empty `.evidence`), and an assignment on a
 //!   function SDL tags itself;
@@ -46,15 +51,14 @@
 //!
 //! On success it prints one line, the tally; with `--readme`, the tally by
 //! group as the README's table, which preflight's snippets check compares
-//! with the README (`zig build coverage-table`). A `platform` raw verdict
-//! counts as open, not done: those functions are still to be wrapped for
-//! the mobile targets.
+//! with the README (`zig build coverage-table`).
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 const Ast = std.zig.Ast;
 const Zoir = std.zig.Zoir;
 const harvest = @import("harvest");
+const platform = @import("platform.zig");
 
 const ledger_path = "ci/ledger.zon";
 
@@ -71,12 +75,12 @@ pub const Assigned = enum {
     unsafe,
 };
 
-pub const Reason = enum { std, superseded, platform };
+pub const Reason = enum { std, superseded };
 
 pub const Verdict = union(enum) {
     open,
     wrapped,
-    raw: struct { reason: Reason, by: ?[]const u8 = null, text: []const u8 },
+    raw: struct { reason: Reason, by: []const u8, text: []const u8 },
     exempt: []const u8,
 };
 
@@ -101,6 +105,8 @@ const Entry = struct {
     thread_assigned: ?Assigned = null,
     evidence: ?[]const u8 = null,
     verdict: ?Verdict = null,
+    /// The one platform the wrapper exists on, null for every target.
+    platform: ?platform.Only = null,
     /// Already refused while reading; listed, but not checked further.
     refused: bool = false,
 };
@@ -110,9 +116,10 @@ pub const Report = struct {
     problems: u32 = 0,
     names: u32 = 0,
     wrapped: u32 = 0,
+    /// Those of `wrapped` that exist on one platform alone.
+    one_platform: u32 = 0,
     raw_std: u32 = 0,
     raw_superseded: u32 = 0,
-    raw_platform: u32 = 0,
     open: u32 = 0,
     exempt: u32 = 0,
     thread: std.EnumArray(harvest.Thread, u32) = .initFill(0),
@@ -121,12 +128,12 @@ pub const Report = struct {
     by_header: std.array_hash_map.String(Verdicts) = .empty,
 
     pub fn printTally(r: Report, w: *Io.Writer) !void {
-        try w.print("coverage: {d} names: done {d} (wrapped {d}, raw std {d}, raw superseded {d}), open {d} (of which raw platform {d}), exempt {d}; " ++
-            "thread: main {d}, any {d}, conditional {d}, untagged {d} (assigned main {d}, any {d}, object {d}, unsafe {d})\n", .{
-            r.names,               r.wrapped + r.raw_std + r.raw_superseded, r.wrapped,                  r.raw_std,
-            r.raw_superseded,      r.open + r.raw_platform,                  r.raw_platform,             r.exempt,
-            r.thread.get(.main),   r.thread.get(.any),                       r.thread.get(.conditional), r.thread.get(.untagged),
-            r.assigned.get(.main), r.assigned.get(.any),                     r.assigned.get(.object),    r.assigned.get(.unsafe),
+        try w.print("coverage: {d} names: done {d} (wrapped {d}, {d} of them on one platform alone, raw std {d}, raw superseded {d}), open {d}, exempt {d}; ", .{
+            r.names, r.wrapped + r.raw_std + r.raw_superseded, r.wrapped, r.one_platform, r.raw_std, r.raw_superseded, r.open, r.exempt,
+        });
+        try w.print("thread: main {d}, any {d}, conditional {d}, untagged {d} (assigned main {d}, any {d}, object {d}, unsafe {d})\n", .{
+            r.thread.get(.main),   r.thread.get(.any),   r.thread.get(.conditional), r.thread.get(.untagged),
+            r.assigned.get(.main), r.assigned.get(.any), r.assigned.get(.object),    r.assigned.get(.unsafe),
         });
     }
 };
@@ -137,7 +144,6 @@ pub const Verdicts = struct {
     wrapped: u32 = 0,
     raw_std: u32 = 0,
     raw_superseded: u32 = 0,
-    raw_platform: u32 = 0,
     open: u32 = 0,
     exempt: u32 = 0,
 
@@ -149,7 +155,6 @@ pub const Verdicts = struct {
             .raw => |raw| switch (raw.reason) {
                 .std => self.raw_std += 1,
                 .superseded => self.raw_superseded += 1,
-                .platform => self.raw_platform += 1,
             },
             .exempt => self.exempt += 1,
         }
@@ -160,7 +165,6 @@ pub const Verdicts = struct {
         self.wrapped += other.wrapped;
         self.raw_std += other.raw_std;
         self.raw_superseded += other.raw_superseded;
-        self.raw_platform += other.raw_platform;
         self.open += other.open;
         self.exempt += other.exempt;
     }
@@ -229,13 +233,13 @@ pub fn printTable(report: Report, out: *Io.Writer, problems: *Io.Writer) !void {
     if (none.names != 0) try printRow(out, no_header_row, none);
     total.add(none);
     try out.print("| **Total** | **{d}** | **{d}** | **{d}** | **{d}** | **{d}** | **{d}** |\n", .{
-        total.names, total.wrapped, total.raw_std, total.raw_superseded, total.open + total.raw_platform, total.exempt,
+        total.names, total.wrapped, total.raw_std, total.raw_superseded, total.open, total.exempt,
     });
 }
 
 fn printRow(out: *Io.Writer, name: []const u8, row: Verdicts) !void {
     try out.print("| {s} | {d} | {d} | {d} | {d} | {d} | {d} |\n", .{
-        name, row.names, row.wrapped, row.raw_std, row.raw_superseded, row.open + row.raw_platform, row.exempt,
+        name, row.names, row.wrapped, row.raw_std, row.raw_superseded, row.open, row.exempt,
     });
 }
 
@@ -254,10 +258,11 @@ const Reference = struct {
 
 const References = std.StringHashMapUnmanaged(std.ArrayList(Reference));
 
-/// Checks `source` (the ledger's text) against `functions` (a harvest) and
-/// `sources` (the API layer's files), writing each problem to `out` as
+/// Checks `source` (the ledger's text) against `functions` (a harvest),
+/// `sources` (the API layer's files) and `sdl` (what a `.platform` is
+/// proven from), writing each problem to `out` as
 /// `ci/ledger.zon:LINE: NAME: what`.
-pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Function, sources: []const Source, out: *Io.Writer) !Report {
+pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Function, sources: []const Source, sdl: platform.Sdl, out: *Io.Writer) !Report {
     var report: Report = .{};
     var ctx: Context = .{ .a = a, .out = out, .report = &report, .ast = undefined, .zoir = undefined };
     ctx.ast = try Ast.parse(a, source, .{ .mode = .zon });
@@ -308,6 +313,7 @@ pub fn check(a: Allocator, source: [:0]const u8, functions: []const harvest.Func
         try ctx.checkEntry(e, f, &families);
         try ctx.checkCallers(e, f, &families, references.get(e.name));
         try ctx.checkBy(e, &resolver);
+        try ctx.checkPlatform(e, f, sdl);
     }
     for (functions) |f| {
         if (!listed.contains(f.name)) try ctx.problemAt(0, f.name, "exported by SDL (SDL_dynapi.sym) but has no ledger entry", .{});
@@ -482,6 +488,10 @@ const Context = struct {
                 const t = ctx.enumLiteral(val) orelse return ctx.typeProblem(fline, name, field, "an enum literal");
                 e.thread_assigned = std.meta.stringToEnum(Assigned, t) orelse
                     return ctx.typeProblem(fline, name, field, "one of .main, .any, .object, .unsafe");
+            } else if (std.mem.eql(u8, field, "platform")) {
+                const t = ctx.enumLiteral(val) orelse return ctx.typeProblem(fline, name, field, "an enum literal");
+                e.platform = std.meta.stringToEnum(platform.Only, t) orelse
+                    return ctx.typeProblem(fline, name, field, "one of .android, .ios, .gdk");
             } else if (std.mem.eql(u8, field, "verdict")) {
                 e.verdict = (try ctx.readVerdict(val, name)) orelse return .{ .name = name, .line = line, .refused = true };
             } else {
@@ -497,7 +507,7 @@ const Context = struct {
         return .{ .name = name, .line = line, .refused = true };
     }
 
-    const verdict_forms = ".open, .wrapped, .{ .raw = .{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" } }, .{ .raw = .{ .reason = .platform, .text = \"...\" } } or .{ .exempt = \"...\" }";
+    const verdict_forms = ".open, .wrapped, .{ .raw = .{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" } } or .{ .exempt = \"...\" }";
 
     fn readVerdict(ctx: *Context, node: Zoir.Node.Index, name: []const u8) !?Verdict {
         const line = ctx.lineOf(node);
@@ -543,12 +553,12 @@ const Context = struct {
         const s = switch (node.get(&ctx.zoir)) {
             .struct_literal => |s| s,
             else => {
-                try ctx.problemAt(line, name, "verdict .raw is .{{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" }} or .{{ .reason = .platform, .text = \"...\" }}", .{});
+                try ctx.problemAt(line, name, "verdict .raw is .{{ .reason = .std|.superseded, .by = \"...\", .text = \"...\" }}", .{});
                 return null;
             },
         };
         var reason: ?Reason = null;
-        var by: ?[]const u8 = null;
+        var by: []const u8 = "";
         var text: []const u8 = "";
         for (s.names, 0..) |n, i| {
             const field = n.get(&ctx.zoir);
@@ -556,7 +566,7 @@ const Context = struct {
             if (std.mem.eql(u8, field, "reason")) {
                 const r = ctx.enumLiteral(val) orelse "";
                 reason = std.meta.stringToEnum(Reason, r) orelse {
-                    try ctx.problemAt(line, name, "raw reason .{s} is not one of .std, .superseded, .platform", .{r});
+                    try ctx.problemAt(line, name, "raw reason .{s} is not one of .std, .superseded", .{r});
                     return null;
                 };
             } else if (std.mem.eql(u8, field, "by")) {
@@ -576,15 +586,9 @@ const Context = struct {
             try ctx.problemAt(line, name, "verdict .raw needs non-empty .text", .{});
             return null;
         }
-        switch (reason.?) {
-            .std, .superseded => if (isBlank(by orelse "")) {
-                try ctx.problemAt(line, name, "verdict .raw .{t} needs .by, the declaration that replaces the function", .{reason.?});
-                return null;
-            },
-            .platform => if (by != null) {
-                try ctx.problemAt(line, name, "verdict .raw .platform names no replacement: leave out .by", .{});
-                return null;
-            },
+        if (isBlank(by)) {
+            try ctx.problemAt(line, name, "verdict .raw .{t} needs .by, the declaration that replaces the function", .{reason.?});
+            return null;
         }
         return .{ .raw = .{ .reason = reason.?, .by = by, .text = text } };
     }
@@ -602,7 +606,6 @@ const Context = struct {
             .raw => |raw| switch (raw.reason) {
                 .std => r.raw_std += 1,
                 .superseded => r.raw_superseded += 1,
-                .platform => r.raw_platform += 1,
             },
             .exempt => r.exempt += 1,
         }
@@ -716,29 +719,45 @@ const Context = struct {
     }
 
     /// A raw verdict's `.by` names its replacement: `std.` and a dotted
-    /// path, or a `zplatform.` path that resolves in the API sources.
+    /// path, a builtin, or a `zplatform.` path that resolves in the API
+    /// sources.
     fn checkBy(ctx: *Context, e: *const Entry, resolver: *Resolver) !void {
         const raw = switch (e.verdict orelse return) {
             .raw => |raw| raw,
             else => return,
         };
-        const by = raw.by orelse return;
-        const prefix = switch (raw.reason) {
-            .std => "std",
-            .superseded => "zplatform",
-            .platform => return,
+        const by = raw.by;
+        const start = switch (raw.reason) {
+            .std => "std.",
+            .superseded => "zplatform.",
         };
-        var segments = std.mem.splitScalar(u8, by, '.');
-        const root = segments.first();
-        if (!std.mem.eql(u8, root, prefix) or segments.peek() == null)
-            return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a path starting {s}.", .{ raw.reason, by, prefix });
-        while (segments.next()) |segment| {
-            if (!isIdentifier(segment))
-                return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a dotted path of identifiers", .{ raw.reason, by });
+        if (raw.reason == .std and std.mem.startsWith(u8, by, "@")) {
+            if (std.zig.BuiltinFn.list.has(by)) return;
+            return ctx.problemAt(e.line, e.name, "verdict .raw .std names .by \"{s}\", which is not a builtin of the language", .{by});
         }
+        const path = std.mem.cutPrefix(u8, by, start) orelse
+            return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a path starting {s}{s}", .{
+                raw.reason, by, start, if (raw.reason == .std) " or a builtin with its @" else "",
+            });
+        const names = try pathNames(ctx.a, path) orelse
+            return ctx.problemAt(e.line, e.name, "verdict .raw .{t} names .by \"{s}\", which is not a dotted path of identifiers and quoted names (@\"...\")", .{ raw.reason, by });
         if (raw.reason != .superseded) return;
-        if (try resolver.resolve(by["zplatform.".len..])) |why|
+        if (try resolver.resolve(names)) |why|
             try ctx.problemAt(e.line, e.name, "verdict .raw .superseded names .by \"{s}\", which does not resolve: {s}", .{ by, why });
+    }
+
+    /// A `.platform` is a wrapper's, and holds only where SDL is proven to
+    /// declare the function for that platform alone and to have no
+    /// implementation on the targets this package builds.
+    fn checkPlatform(ctx: *Context, e: *const Entry, f: *const harvest.Function, sdl: platform.Sdl) !void {
+        const only = e.platform orelse return;
+        const verdict = e.verdict orelse return;
+        if (verdict != .wrapped)
+            return ctx.problemAt(e.line, e.name, "has .platform, which says where a wrapper exists, but its verdict is not .wrapped", .{});
+        ctx.report.one_platform += 1;
+        const header = f.header orelse return;
+        if (try platform.refusal(ctx.a, e.name, header, sdl, only)) |why|
+            try ctx.problemAt(e.line, e.name, "has .platform = .{t}, but SDL is not shown to have it there alone: {s}", .{ only, why });
     }
 
     fn compareString(ctx: *Context, e: *const Entry, field: []const u8, have: ?[]const u8, want: []const u8) !void {
@@ -789,6 +808,42 @@ pub fn isApiSource(path: []const u8) bool {
     return !std.mem.endsWith(u8, path, "_test.zig");
 }
 
+/// What a `.platform` is proven from: the headers that declare
+/// `functions`, and the sources every target compiles.
+fn readSdl(io: Io, a: Allocator, tree: Io.Dir, functions: []const harvest.Function) !platform.Sdl {
+    var headers: std.ArrayList(platform.File) = .empty;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (functions) |f| {
+        const header = f.header orelse continue;
+        if ((try seen.getOrPut(a, header)).found_existing) continue;
+        const path = try a.print("include/SDL3/{s}", .{header});
+        try headers.append(a, .{ .path = header, .text = try tree.readFileAlloc(io, path, a, .limited(8 << 20)) });
+    }
+    const build = try Io.Dir.cwd().readFileAlloc(io, "build/sdl.zig", a, .limited(1 << 20));
+    var sources: std.ArrayList(platform.File) = .empty;
+    for (try commonSources(a, build)) |name| {
+        const path = try a.print("src/{s}", .{name});
+        try sources.append(a, .{ .path = path, .text = try tree.readFileAlloc(io, path, a, .limited(8 << 20)) });
+    }
+    return .{ .headers = headers.items, .sources = sources.items };
+}
+
+/// The strings of `common_sources` in `build/sdl.zig`'s text, the SDL sources
+/// it compiles for every target.
+fn commonSources(a: Allocator, build: []const u8) ![]const []const u8 {
+    const opening = "const common_sources = [_][]const u8{";
+    const start = std.mem.find(u8, build, opening) orelse return error.NoCommonSources;
+    const end = std.mem.findPos(u8, build, start, "};") orelse return error.NoCommonSources;
+    var names: std.ArrayList([]const u8) = .empty;
+    var pieces = std.mem.splitScalar(u8, build[start..end], '"');
+    _ = pieces.next();
+    while (pieces.next()) |name| {
+        try names.append(a, name);
+        _ = pieces.next();
+    }
+    return names.items;
+}
+
 /// The API layer's sources, read from `src/`.
 fn readSources(io: Io, a: Allocator) ![]const Source {
     var src = try Io.Dir.cwd().openDir(io, "src", .{ .iterate = true });
@@ -821,13 +876,10 @@ const Resolver = struct {
     /// The most aliases and imports one path may cross, against cycles.
     const max_hops = 32;
 
-    /// Null when `path` (the segments after `zplatform.`) resolves, else why
-    /// not.
-    fn resolve(r: *Resolver, path: []const u8) Allocator.Error!?[]const u8 {
-        var segments: std.ArrayList([]const u8) = .empty;
-        var it = std.mem.splitScalar(u8, path, '.');
-        while (it.next()) |segment| try segments.append(r.a, segment);
-        return r.inFile("src/zplatform.zig", segments.items, 0);
+    /// Null when the path of `names` (those after `zplatform.`) resolves,
+    /// else why not.
+    fn resolve(r: *Resolver, names: []const []const u8) Allocator.Error!?[]const u8 {
+        return r.inFile("src/zplatform.zig", names, 0);
     }
 
     fn tree(r: *Resolver, path: []const u8) Allocator.Error!?*const Ast {
@@ -917,6 +969,25 @@ fn identifierText(name: []const u8) []const u8 {
     return name;
 }
 
+/// The names along a dotted path, a quoted one (`@"CRC-16/ARC"`, which may
+/// hold a dot) without its quotes; null when `path` is not such a path.
+fn pathNames(a: Allocator, path: []const u8) Allocator.Error!?[]const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    var rest = path;
+    while (true) {
+        const quoted = std.mem.cutPrefix(u8, rest, "@\"");
+        const name = if (quoted) |text|
+            text[0 .. std.mem.findScalar(u8, text, '"') orelse return null]
+        else
+            rest[0 .. std.mem.findScalar(u8, rest, '.') orelse rest.len];
+        if (if (quoted != null) name.len == 0 else !isIdentifier(name)) return null;
+        try names.append(a, name);
+        rest = if (quoted) |text| text[name.len + 1 ..] else rest[name.len..];
+        if (rest.len == 0) return names.items;
+        rest = std.mem.cutPrefix(u8, rest, ".") orelse return null;
+    }
+}
+
 /// Whether `s` is a plain identifier (a keyword counts: `error` is written
 /// `@"error"` in source, `error` in a `.by` path).
 fn isIdentifier(s: []const u8) bool {
@@ -994,7 +1065,7 @@ pub fn main(init: std.process.Init) !void {
     const harvested = try harvest.harvest(io, a, sdl);
     const source = try Io.Dir.cwd().readFileAllocOptions(io, ledger_path, a, .limited(16 << 20), .of(u8), 0);
     const sources = try readSources(io, a);
-    const report = try check(a, source, harvested.functions, sources, err);
+    const report = try check(a, source, harvested.functions, sources, try readSdl(io, a, sdl, harvested.functions), err);
     if (report.problems != 0) {
         try err.print("coverage: {d} problem(s) in {s}\n", .{ report.problems, ledger_path });
         try err.flush();
@@ -1042,15 +1113,15 @@ const good_ledger =
     \\    .functions = .{
     \\        .{ .name = "JNI_OnLoad", .verdict = .{ .exempt = "Android's loader entry point; declared by no header" } },
     \\        .{ .name = "SDL_A", .header = "SDL_a.h", .thread = .main, .frees = false, .borrowed = false, .since = "3.2.0", .verdict = .wrapped },
-    \\        .{ .name = "SDL_B", .header = "SDL_a.h", .thread = .any, .rule = "It is safe to call this function from any thread, as long as it is.", .frees = true, .borrowed = false, .since = "3.2.0", .verdict = .{ .raw = .{ .reason = .platform, .text = "Android only" } } },
+    \\        .{ .name = "SDL_B", .header = "SDL_a.h", .thread = .any, .rule = "It is safe to call this function from any thread, as long as it is.", .frees = true, .borrowed = false, .since = "3.2.0", .verdict = .wrapped, .platform = .android },
     \\        .{ .name = "SDL_C", .header = "SDL_c.h", .thread = .untagged, .frees = false, .borrowed = true, .since = "3.4.0", .family = "cee", .verdict = .open },
     \\        .{ .name = "SDL_D", .header = "SDL_c.h", .thread = .untagged, .frees = false, .borrowed = false, .since = "3.4.0", .thread_assigned = .any, .evidence = "src/d.c:5 pure", .verdict = .{ .raw = .{ .reason = .std, .by = "std.mem.eql", .text = "std.mem does it" } } },
     \\    },
     \\}
 ;
 
-/// The API source `good_ledger` needs: SDL_A, the one `wrapped` verdict and
-/// a main-thread function, called after the main-thread assertion.
+/// The API source `good_ledger` needs: its two `wrapped` functions called,
+/// SDL_A, a main-thread function, after the main-thread assertion.
 const good_source =
     \\const c = @import("c.zig");
     \\const thread_class = @import("thread_class.zig");
@@ -1061,7 +1132,19 @@ const good_source =
     \\    c.a.SDL_A();
     \\}
     \\
+    \\/// Calls SDL_B.
+    \\pub fn b() void {
+    \\    c.a.SDL_B();
+    \\}
+    \\
 ;
+
+/// The SDL `good_ledger`'s `.platform` needs: SDL_B is declared for
+/// Android alone, and a stub elsewhere.
+const good_sdl: platform.Sdl = .{
+    .headers = &.{.{ .path = "SDL_a.h", .text = "#ifdef SDL_PLATFORM_ANDROID\nextern SDL_DECLSPEC char * SDLCALL SDL_B(void);\n#endif\n" }},
+    .sources = &.{.{ .path = "src/b.c", .text = "#ifndef SDL_PLATFORM_ANDROID\nchar *SDL_B(void)\n{\n    SDL_Unsupported();\n    return NULL;\n}\n#endif\n" }},
+};
 
 /// Runs `check` on `ledger`, returning the report and what it wrote.
 fn run(a: Allocator, ledger: []const u8) !struct { Report, []const u8 } {
@@ -1072,7 +1155,7 @@ fn run(a: Allocator, ledger: []const u8) !struct { Report, []const u8 } {
 fn runWith(a: Allocator, ledger: []const u8, sources: []const Source) !struct { Report, []const u8 } {
     var out: Io.Writer.Allocating = .init(a);
     const source = try a.dupeSentinel(u8, ledger, 0);
-    const report = try check(a, source, &test_functions, sources, &out.writer);
+    const report = try check(a, source, &test_functions, sources, good_sdl, &out.writer);
     return .{ report, out.written() };
 }
 
@@ -1101,16 +1184,16 @@ fn replaceOnce(a: Allocator, s: []const u8, from: []const u8, to: []const u8) ![
     return std.mem.concat(a, u8, &.{ s[0..i], to, s[i + from.len ..] });
 }
 
-test "a ledger that matches the harvest passes, and the tally counts platform as open" {
+test "a ledger that matches the harvest passes, and the tally counts what one platform alone has" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const report, const text = try run(arena.allocator(), good_ledger);
     try std.testing.expectEqualStrings("", text);
     try std.testing.expectEqual(0, report.problems);
     try std.testing.expectEqual(5, report.names);
-    try std.testing.expectEqual(1, report.wrapped);
+    try std.testing.expectEqual(2, report.wrapped);
+    try std.testing.expectEqual(1, report.one_platform);
     try std.testing.expectEqual(1, report.raw_std);
-    try std.testing.expectEqual(1, report.raw_platform);
     try std.testing.expectEqual(1, report.open);
     try std.testing.expectEqual(1, report.exempt);
     try std.testing.expectEqual(2, report.thread.get(.untagged));
@@ -1118,7 +1201,7 @@ test "a ledger that matches the harvest passes, and the tally counts platform as
     try std.testing.expectEqual(1, report.assigned.get(.any));
     var line: Io.Writer.Allocating = .init(arena.allocator());
     try report.printTally(&line.writer);
-    try std.testing.expect(std.mem.find(u8, line.written(), "done 2 (wrapped 1, raw std 1, raw superseded 0), open 2 (of which raw platform 1)") != null);
+    try std.testing.expect(std.mem.find(u8, line.written(), "done 3 (wrapped 2, 1 of them on one platform alone, raw std 1, raw superseded 0), open 1, exempt 1") != null);
 }
 
 test "a changed derived field is refused, naming the entry and the field" {
@@ -1147,8 +1230,8 @@ test "verdicts outside the closed set are refused" {
     defer arena.deinit();
     const a = arena.allocator();
     try expectRefused(try replaceOnce(a, good_ledger, ".verdict = .wrapped", ".verdict = .bogus"), &.{"SDL_A: unknown verdict .bogus"});
-    try expectRefused(try replaceOnce(a, good_ledger, ".reason = .platform", ".reason = .mobile"), &.{"SDL_B: raw reason .mobile"});
-    try expectRefused(try replaceOnce(a, good_ledger, ".text = \"Android only\"", ".text = \"\""), &.{"SDL_B: verdict .raw needs non-empty .text"});
+    try expectRefused(try replaceOnce(a, good_ledger, ".reason = .std", ".reason = .platform"), &.{"SDL_D: raw reason .platform"});
+    try expectRefused(try replaceOnce(a, good_ledger, ".text = \"std.mem does it\"", ".text = \"\""), &.{"SDL_D: verdict .raw needs non-empty .text"});
     try expectRefused(try replaceOnce(a, good_ledger, "Android's loader entry point; declared by no header", " "), &.{"JNI_OnLoad: verdict .exempt needs its reason"});
     try expectRefused(try replaceOnce(a, good_ledger, ".verdict = .wrapped", ".verdict = .raw"), &.{"SDL_A: verdict .raw needs its reason"});
     try expectRefused(try replaceOnce(a, good_ledger, ".verdict = .{ .exempt", ".verdict = .{ .wrapped"), &.{"JNI_OnLoad: unknown verdict .wrapped"});
@@ -1288,17 +1371,94 @@ fn supersededBy(a: Allocator, by: []const u8) ![]const u8 {
     return replaceOnce(a, good_ledger, ".reason = .std, .by = \"std.mem.eql\"", try a.print(".reason = .superseded, .by = \"{s}\"", .{by}));
 }
 
-test "a raw verdict names its replacement in .by: std and superseded need one, platform has none" {
+test "a raw verdict names its replacement in .by" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     try expectRefused(try replaceOnce(a, good_ledger, ".by = \"std.mem.eql\", ", ""), &.{"SDL_D: verdict .raw .std needs .by"});
     try expectRefused(try replaceOnce(a, good_ledger, ".by = \"std.mem.eql\"", ".by = \" \""), &.{"SDL_D: verdict .raw .std needs .by"});
-    try expectRefused(try replaceOnce(a, good_ledger, ".reason = .platform,", ".reason = .platform, .by = \"zplatform.a.a\","), &.{"SDL_B: verdict .raw .platform names no replacement"});
     try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "mem.eql"), &.{"SDL_D: verdict .raw .std names .by \"mem.eql\", which is not a path starting std."});
     try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std"), &.{"which is not a path starting std."});
     try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std.mem.eql(x)"), &.{"which is not a dotted path of identifiers"});
     try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "std..eql"), &.{"which is not a dotted path of identifiers"});
+}
+
+test "a std verdict may name a builtin, with its @ and spelled as the language has it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const report, const text = try run(a, try replaceOnce(a, good_ledger, "std.mem.eql", "@memmove"));
+    try std.testing.expectEqualStrings("", text);
+    try std.testing.expectEqual(1, report.raw_std);
+    for ([_][]const u8{ "@memmoves", "@", "@memmove.x" }) |by|
+        try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", by), &.{ by, "which is not a builtin of the language" });
+    try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", "memcpy"), &.{"\"memcpy\", which is not a path starting std. or a builtin with its @"});
+    // A builtin replaces nothing for a superseded verdict.
+    try expectRefused(try supersededBy(a, "@memmove"), &.{"\"@memmove\", which is not a path starting zplatform."});
+}
+
+test "a path may quote a name, anywhere in it" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // As the ledger writes them, a quote inside a ZON string escaped.
+    for ([_][]const u8{ "std.hash.crc.@\\\"CRC-16/ARC\\\"", "std.@\\\"a.b\\\".c" }) |by| {
+        const report, const text = try run(a, try replaceOnce(a, good_ledger, "std.mem.eql", by));
+        try std.testing.expectEqualStrings("", text);
+        try std.testing.expectEqual(1, report.raw_std);
+    }
+    for ([_][]const u8{
+        "std.hash.crc.@\\\"CRC-16/ARC", // not closed
+        "std.hash.crc.@\\\"\\\"", // no name
+        "std.hash.crc.@\\\"CRC-16/ARC\\\"x", // more after it
+        "std.hash.crc.CRC-16/ARC", // not quoted
+    }) |by| try expectRefused(try replaceOnce(a, good_ledger, "std.mem.eql", by), &.{"which is not a dotted path of identifiers and quoted names"});
+
+    // The names are those inside the quotes.
+    const names = (try pathNames(a, "crc.@\"CRC-16/ARC\".@\"a.b\".c")).?;
+    try std.testing.expectEqual(4, names.len);
+    for ([_][]const u8{ "crc", "CRC-16/ARC", "a.b", "c" }, names) |want, name| try std.testing.expectEqualStrings(want, name);
+    // A path the check resolves finds a quoted name, or refuses it.
+    const report, const text = try runWith(a, try supersededBy(a, "zplatform.@\\\"error\\\".setError"), &by_sources);
+    try std.testing.expectEqualStrings("", text);
+    try std.testing.expectEqual(1, report.raw_superseded);
+    try expectRefusedWith(try supersededBy(a, "zplatform.@\\\"no-such\\\""), &by_sources, &.{"src/zplatform.zig declares no no-such"});
+}
+
+test "a .platform is a wrapper's, and names one of the three" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    try expectRefused(try replaceOnce(a, good_ledger, ".platform = .android", ".platform = .haiku"), &.{"SDL_B: .platform must be one of .android, .ios, .gdk"});
+    try expectRefused(try replaceOnce(a, good_ledger, ".verdict = .wrapped, .platform", ".verdict = .open, .platform"), &.{"SDL_B: has .platform, which says where a wrapper exists, but its verdict is not .wrapped"});
+}
+
+test "a .platform is refused where SDL has the function elsewhere" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var out: Io.Writer.Allocating = .init(a);
+    var sdl = good_sdl;
+    sdl.sources = &.{.{ .path = "src/b.c", .text = "char *SDL_B(void)\n{\n    return Work();\n}\n" }};
+    const report = try check(a, good_ledger, &test_functions, &.{.{ .path = "src/a.zig", .text = good_source }}, sdl, &out.writer);
+    try std.testing.expectEqual(1, report.problems);
+    try std.testing.expect(std.mem.find(u8, out.written(), "SDL_B: has .platform = .android, but SDL is not shown to have it there alone: src/b.c:1 defines it on linux") != null);
+    // Another platform than the one the header declares it for.
+    try expectRefused(try replaceOnce(a, good_ledger, ".platform = .android", ".platform = .ios"), &.{"SDL_B: has .platform = .ios, but SDL is not shown to have it there alone: SDL_a.h does not declare it for ios"});
+}
+
+test "the sources every target compiles are read from the build's list" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const names = try commonSources(arena.allocator(), "const x = \"x.c\";\npub const common_sources = [_][]const u8{\n    \"SDL.c\",\n    \"core/a.c\",\n};\nconst y = [_][]const u8{\"y.c\"};\n");
+    try std.testing.expectEqual(2, names.len);
+    try std.testing.expectEqualStrings("SDL.c", names[0]);
+    try std.testing.expectEqualStrings("core/a.c", names[1]);
+    try std.testing.expectError(error.NoCommonSources, commonSources(arena.allocator(), "const x = 1;\n"));
+}
+
+test {
+    _ = platform;
 }
 
 test "a superseded verdict's .by resolves through the API sources" {
@@ -1360,17 +1520,16 @@ test "the README's table counts each header in its group, and refuses a header i
     var report: Report = .{};
     try report.by_header.put(a, "SDL_video.h", .{ .names = 3, .wrapped = 2, .open = 1 });
     try report.by_header.put(a, "SDL_messagebox.h", .{ .names = 1, .raw_superseded = 1 });
-    try report.by_header.put(a, "SDL_system.h", .{ .names = 2, .raw_platform = 1, .open = 1 });
+    try report.by_header.put(a, "SDL_system.h", .{ .names = 2, .raw_std = 1, .open = 1 });
     try report.by_header.put(a, "", .{ .names = 1, .exempt = 1 });
     var table: Io.Writer.Allocating = .init(a);
     var problems: Io.Writer.Allocating = .init(a);
     try printTable(report, &table.writer, &problems.writer);
     const text = table.written();
     try std.testing.expect(std.mem.find(u8, text, "| Video | 4 | 2 | 0 | 1 | 1 | 0 |\n") != null);
-    // A platform verdict is open, as in the tally.
-    try std.testing.expect(std.mem.find(u8, text, "| System | 2 | 0 | 0 | 0 | 2 | 0 |\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "| System | 2 | 0 | 1 | 0 | 1 | 0 |\n") != null);
     try std.testing.expect(std.mem.find(u8, text, "| " ++ no_header_row ++ " | 1 | 0 | 0 | 0 | 0 | 1 |\n") != null);
-    try std.testing.expect(std.mem.find(u8, text, "| **Total** | **7** | **2** | **0** | **1** | **3** | **1** |\n") != null);
+    try std.testing.expect(std.mem.find(u8, text, "| **Total** | **7** | **2** | **1** | **1** | **2** | **1** |\n") != null);
     try std.testing.expectEqualStrings("", problems.written());
 
     try report.by_header.put(a, "SDL_new.h", .{ .names = 1, .open = 1 });
@@ -1384,7 +1543,6 @@ test "a ledger's verdicts are counted by the header that declares each function"
     const report, _ = try run(arena.allocator(), good_ledger);
     const a_h = report.by_header.get("SDL_a.h").?;
     try std.testing.expectEqual(2, a_h.names);
-    try std.testing.expectEqual(1, a_h.wrapped);
-    try std.testing.expectEqual(1, a_h.raw_platform);
+    try std.testing.expectEqual(2, a_h.wrapped);
     try std.testing.expectEqual(1, report.by_header.get("").?.exempt);
 }

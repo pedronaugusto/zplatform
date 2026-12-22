@@ -2,6 +2,7 @@ const builtin = @import("builtin");
 const std = @import("std");
 const c = @import("c.zig");
 const app = @import("app.zig");
+const app_callbacks = @import("app/callbacks.zig");
 const events = @import("events.zig");
 const init = @import("init.zig");
 const headless = @import("testing/headless.zig");
@@ -113,6 +114,111 @@ test "a failure flow returns AppFailed, and a failed init skips quit" {
     try expectEqual(@as(usize, 1), init_log.inits);
     try expectEqual(@as(usize, 0), init_log.quits);
     try expectEqual(@as(usize, 0), init_log.iterations);
+}
+
+/// SDL's entry on iOS and the web: it calls the app's `init` and returns, and
+/// the callbacks come later.
+const Later = struct {
+    var iterate: c.init.SDL_AppIterate_func = null;
+    var quit: c.init.SDL_AppQuit_func = null;
+    var enters: usize = 0;
+    var state: ?*anyopaque = null;
+    var fails = false;
+
+    fn enter(
+        argc: c_int,
+        argv: ?[*]?[*:0]u8,
+        app_init: c.init.SDL_AppInit_func,
+        app_iterate: c.init.SDL_AppIterate_func,
+        app_event: c.init.SDL_AppEvent_func,
+        app_quit: c.init.SDL_AppQuit_func,
+    ) callconv(.c) c_int {
+        _ = app_event;
+        enters += 1;
+        iterate = app_iterate;
+        quit = app_quit;
+        const result = app_init.?(&state, argc, argv);
+        if (result != c.init.SDL_APP_CONTINUE) {
+            app_quit.?(state, result);
+            return 1;
+        }
+        return @intFromBool(fails);
+    }
+};
+
+test "an app SDL returns from at once lives on until quit, and then another may run" {
+    try headless.setUp();
+    Later.enters = 0;
+    for (1..3) |round| {
+        var log: Log = .{};
+        try app_callbacks.run(Script, Script.Args{ .log = &log, .ending = .success }, Later.enter);
+        try expectEqual(round, Later.enters);
+        try expectEqual(@as(usize, 0), log.quits);
+        try expectEqual(c.init.SDL_APP_CONTINUE, Later.iterate.?(Later.state));
+        try expectEqual(@as(usize, 1), log.iterations);
+        Later.quit.?(Later.state, c.init.SDL_APP_SUCCESS);
+        try expectEqual(@as(usize, 1), log.quits);
+    }
+    // An `init` that fails has no app to quit, and leaves the way free too.
+    var log: Log = .{};
+    try expectError(error.InitFailed, app_callbacks.run(Script, Script.Args{ .log = &log, .ending = .init_error }, Later.enter));
+    try expectEqual(@as(usize, 0), log.quits);
+
+    // SDL's entry on the web can fail after `init` and call no `quit`.
+    Later.fails = true;
+    defer Later.fails = false;
+    try expectError(error.SdlFailed, app_callbacks.run(Script, Script.Args{ .log = &log, .ending = .success }, Later.enter));
+    try expectEqual(@as(usize, 1), log.quits);
+    try expectEqual(app.Outcome.failure, log.outcome.?);
+}
+
+/// An app that pushes a queued event and then `low_memory`, both from another
+/// thread, in its first iteration.
+const Urgent = struct {
+    log: *Seen,
+
+    const Seen = struct { first: ?events.EventType = null, sender: ?std.Thread.Id = null, low_memory: ?std.Thread.Id = null };
+
+    pub fn init(log: *Seen) Urgent {
+        return .{ .log = log };
+    }
+
+    pub fn iterate(self: *Urgent) !app.Flow {
+        const sender = try std.Thread.spawn(.{}, push, .{self.log});
+        sender.join();
+        return .success;
+    }
+
+    fn push(log: *Seen) void {
+        log.sender = std.Thread.getCurrentId();
+        for ([_]events.EventType{ .user, .low_memory }) |kind| {
+            var sent: events.Event = .zero;
+            sent.common = .{ .type = kind.toRaw(), .reserved = 0, .timestamp = .fromRaw(0) };
+            events.pushEvent(&sent) catch {};
+        }
+    }
+
+    pub fn event(self: *Urgent, delivered: *const events.Event) app.Flow {
+        const kind = delivered.getType();
+        if (kind != .user and kind != .low_memory) return .@"continue";
+        if (self.log.first == null) self.log.first = kind;
+        if (kind == .low_memory) self.log.low_memory = std.Thread.getCurrentId();
+        return .@"continue";
+    }
+
+    pub fn quit(self: *Urgent, outcome: app.Outcome) void {
+        _ = self;
+        _ = outcome;
+    }
+};
+
+test "an urgent event arrives on the thread that sent it, after what was queued" {
+    try headless.setUp();
+    defer headless.applyHints() catch {};
+    var seen: Urgent.Seen = .{};
+    try app.run(Urgent, &seen);
+    try expectEqual(events.EventType.user, seen.first.?);
+    try expectEqual(seen.sender.?, seen.low_memory.?);
 }
 
 /// The app's main as `runMain` and an exported main call it.

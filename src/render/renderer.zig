@@ -16,13 +16,14 @@ const aegis = @import("aegis");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const format = @import("../format.zig");
+const gpu = @import("../gpu.zig");
 const mirror = @import("../mirror.zig");
 const ownership = @import("../ownership.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
 const rect = @import("../rect.zig");
 const surface = @import("../surface.zig");
-const thread_class = @import("../thread_class.zig");
+const thread_class = @import("../thread/class.zig");
 const video = @import("../video.zig");
 const blend_mode = @import("../blend_mode.zig");
 const bounds = @import("bounds.zig");
@@ -301,11 +302,10 @@ pub const Renderer = opaque {
         return @fromBackingInt(try err.nonZero(c.render.SDL_GetRendererProperties(self.toRaw())));
     }
 
-    /// The GPU device of a renderer made over the GPU API, SDL's raw
-    /// device until zplatform wraps `SDL_gpu.h`, or null for any other
-    /// renderer. The device is the renderer's. Safe on any thread.
-    pub fn getGpuDevice(self: *Renderer) ?*c.gpu.SDL_GPUDevice {
-        return c.render.SDL_GetGPURendererDevice(self.toRaw());
+    /// The GPU device of a renderer made over the GPU API, or null for any
+    /// other renderer. The device is the renderer's. Safe on any thread.
+    pub fn getGpuDevice(self: *Renderer) ?*gpu.Device {
+        return mirror.cast(?*gpu.Device, c.render.SDL_GetGPURendererDevice(self.toRaw()));
     }
 
     /// The size of the renderer's output in pixels: its window's size in

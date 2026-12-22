@@ -1,24 +1,35 @@
-//! The death tests of the caller-buffer contracts: a buffer, rectangle or
-//! vertex attribute that does not hold what SDL would read or write, a
-//! negative joystick index SDL would read before its array with, a
-//! HIDAPI reference the program does not hold, a gamepad open across
-//! a mapping reload, and audio samples SDL would read past or at the wrong
-//! size, must
-//! stop the process, naming the contract, before SDL is called. These
+//! The death tests of the contracts on what SDL is given: a buffer,
+//! rectangle or vertex attribute that does not hold what SDL would read or
+//! write, a negative joystick index SDL would read before its array with, a
+//! HIDAPI reference the program does not hold, a count from an app's stream
+//! that its buffer cannot hold, an async file or an iconv converter used
+//! after its close, a tray, menu or entry used after its end, a window
+//! destroyed while a file dialog has it as its parent, a native hook removed
+//! out of order or twice, a sort whose order contradicts itself, a text buffer
+//! with no room for its end, a number's base that does not exist, an app run
+//! while it is running, and audio
+//! samples SDL would read past or at the wrong size, must stop the process,
+//! naming the contract, before SDL does harm with them. These
 //! checks are `aegis.assert.invariant`, on in every build, so each must
 //! fire in Debug, ReleaseSafe and ReleaseFast alike. Each contract also has
 //! a case at its bound, which must run through, so a death is the
-//! contract's and not a crash nearby. One check is not an invariant:
-//! `audio.Stream.putSamples`'s sample type against the stream's format is
-//! checked in Debug and ReleaseSafe only, since a wrong type there makes
-//! wrong sound but reads nothing it should not; its case must stop the
-//! child in those modes and run through in ReleaseFast.
+//! contract's and not a crash nearby. Two checks are not invariants, and
+//! their cases must stop the child in Debug and ReleaseSafe only, and run
+//! through in ReleaseFast: `audio.Stream.putSamples`'s sample type against
+//! the stream's format, since a wrong type there makes wrong sound but reads
+//! nothing it should not, and the memory seam's mark on each block, which
+//! finds an aligned block given to `SDL_free`.
 //!
-//! One case pins the SDL behaviour a contract guards against, so that an
-//! upstream fix shows: `gamepad-reload-raw-reads-freed` reloads through the
-//! raw layer with a gamepad open, over a memory seam that fills each block
-//! SDL frees with a pattern and never reuses it, and stops when the open
-//! gamepad's name reads back as that pattern (UPSTREAM.md).
+//! Two cases are of a gamepad mapping reload, which needs a memory seam
+//! installed before SDL starts, and so a process of its own:
+//! `gamepad-reload-raw-reads-freed` pins the SDL behaviour
+//! `gamepad.reloadMappings` refuses with `error.GamepadsOpen`, so that an
+//! upstream fix shows: it reloads through the raw layer with a gamepad
+//! open, over a seam that fills each block SDL frees with a pattern and
+//! never reuses it, and stops when the open gamepad's name reads back as
+//! that pattern (UPSTREAM.md). `gamepad-reload-closed`, over the same
+//! seam, runs the remedy (close, reload, reopen) through, reading no freed
+//! memory. The refusal itself is an error, tested in `gamepad_test.zig`.
 //!
 //! Run with no argument, the program spawns itself once per case and passes
 //! only when each child ended as its case requires. Run with a case name, it
@@ -51,12 +62,32 @@ const negative_index = "a negative index; SDL would read before its array";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
 const partial_sample = "the values are no whole number of samples";
 const no_hid_reference = "call hid.init first";
-const gamepad_open = "zplatform.gamepad.reloadMappings: a gamepad is open";
 const freed_name = "SDL read the open gamepad's name from a block it freed";
 const short_mix = "zplatform.audio: mix was given a destination shorter than its source";
 const short_channel = "zplatform.audio: putPlanarSamples was given a channel holding fewer than `samples` samples";
 const planar_type = "zplatform.audio: putPlanarSamples was given samples of another type than the stream's input format";
 const sample_type = "zplatform.audio: putSamples was given i16 samples for a stream whose input format is SDL_AUDIO_F32";
+const bad_count = "zplatform.iostream: a context's read or write returned a count of 0, or more bytes than it was given";
+const closed_file = "zplatform.asyncio: a File was used after its close";
+const dialog_open = "zplatform.video: Window.destroy was given the parent of a file dialog that is not over, or a window above it";
+const closed_converter = "zplatform.iconv: a Converter was used after its close";
+const irreflexive = "zplatform.sort: qsort's compare did not return .eq for an item and itself";
+const left_items = "zplatform.sort: qsort's compare gave an inconsistent order, and SDL left the items";
+const no_terminator = "zplatform.text: a buffer was given no room for the terminating 0";
+const no_marker = "a buffer for SDL's text holds at least the cut marker and the terminating 0";
+const bad_base = "zplatform.text: a number's base is 0, or 2 to 36";
+const foreign_block = "zplatform.memory: SDL freed a block the seam did not hand out";
+const ended_tray = "zplatform.tray: a Tray was used after it ended";
+const ended_menu = "zplatform.tray: a Menu was used after its tray or entry ended";
+const ended_entry = "zplatform.tray: an Entry was used after it ended";
+const wrong_hook = if (builtin.target.os.tag == .windows)
+    "zplatform.system: a Windows message hook was removed twice, or while a later one was still set"
+else
+    "zplatform.system: an X11 event hook was removed twice, or while a later one was still set";
+
+/// Whether the target has a native hook to set: Windows and Linux do.
+const has_hook = builtin.target.os.tag == .windows or
+    (builtin.target.os.tag == .linux and !builtin.target.abi.isAndroid());
 
 const cases = [_]Case{
     .{ .name = "create-from-short", .message = short_image },
@@ -92,8 +123,6 @@ const cases = [_]Case{
     .{ .name = "hid-enumerate-without-init", .message = no_hid_reference },
     .{ .name = "hid-open-without-init", .message = no_hid_reference },
     .{ .name = "hid-enumerate-after-init", .message = null },
-    .{ .name = "gamepad-reload-open", .message = gamepad_open },
-    .{ .name = "gamepad-reload-open-twice-closed-once", .message = gamepad_open },
     .{ .name = "gamepad-reload-closed", .message = null },
     .{ .name = "gamepad-reload-raw-reads-freed", .message = freed_name },
     .{ .name = "audio-mix-short-destination", .message = short_mix },
@@ -103,7 +132,52 @@ const cases = [_]Case{
     .{ .name = "audio-planar-exact", .message = null },
     .{ .name = "audio-samples-other-type", .message = if (builtin.optimize.runtimeSafety()) sample_type else null },
     .{ .name = "audio-samples-same-type", .message = null },
-};
+    .{ .name = "iostream-read-count-over", .message = bad_count },
+    .{ .name = "iostream-read-count-zero", .message = bad_count },
+    .{ .name = "iostream-read-count-exact", .message = null },
+    .{ .name = "asyncio-read-after-close", .message = closed_file },
+    .{ .name = "asyncio-write-after-close", .message = closed_file },
+    .{ .name = "asyncio-size-after-close", .message = closed_file },
+    .{ .name = "asyncio-close-twice", .message = closed_file },
+    .{ .name = "asyncio-read-before-close", .message = null },
+    .{ .name = "window-destroy-dialog-parent", .message = dialog_open },
+    .{ .name = "window-destroy-above-dialog-parent", .message = dialog_open },
+    .{ .name = "window-destroy-after-dialog", .message = null },
+    .{ .name = "iconv-convert-after-close", .message = closed_converter },
+    .{ .name = "iconv-convert-nothing-after-close", .message = closed_converter },
+    .{ .name = "iconv-reset-after-close", .message = closed_converter },
+    .{ .name = "iconv-close-twice", .message = closed_converter },
+    .{ .name = "iconv-convert-before-close", .message = null },
+    .{ .name = "sort-less-or-equal", .message = irreflexive },
+    .{ .name = "sort-changing-order", .message = left_items },
+    .{ .name = "sort-consistent-order", .message = null },
+    .{ .name = "text-copy-empty-buffer", .message = no_terminator },
+    .{ .name = "text-print-short-buffer", .message = no_marker },
+    .{ .name = "text-print-marker-only", .message = null },
+    .{ .name = "text-to-wide-empty-buffer", .message = no_terminator },
+    .{ .name = "text-copy-wide-empty-buffer", .message = no_terminator },
+    .{ .name = "text-terminator-only", .message = null },
+    .{ .name = "text-scan-base-one", .message = bad_base },
+    .{ .name = "text-scan-base-37", .message = bad_base },
+    .{ .name = "text-scan-base-36", .message = null },
+    .{ .name = "app-run-while-running", .message = "run(App) was called while a run of the same App was under way" },
+    // The seam looks for its mark in Debug and ReleaseSafe only.
+    .{ .name = "memory-free-aligned", .message = if (builtin.optimize.runtimeSafety()) foreign_block else null },
+    .{ .name = "memory-aligned-free-aligned", .message = null },
+    .{ .name = "tray-ended-destroy", .message = ended_tray },
+    .{ .name = "tray-ended-create-menu", .message = ended_tray },
+    .{ .name = "tray-ended-menu-count", .message = ended_menu },
+    .{ .name = "tray-ended-menu-insert", .message = ended_menu },
+    .{ .name = "tray-ended-entry-remove", .message = ended_entry },
+    .{ .name = "tray-ended-entry-label", .message = ended_entry },
+    .{ .name = "tray-ended-entry-callback", .message = ended_entry },
+} ++ (if (has_hook) [_]Case{
+    .{ .name = "hook-remove-under-later", .message = wrong_hook },
+    .{ .name = "hook-remove-under-later-same-context", .message = wrong_hook },
+    .{ .name = "hook-remove-twice", .message = wrong_hook },
+    .{ .name = "hook-remove-old-after-set-again", .message = wrong_hook },
+    .{ .name = "hook-remove-in-order", .message = null },
+} else [_]Case{});
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -265,22 +339,6 @@ const Cases = struct {
         try geometryRaw(&triangle, &.{ white, white, white }, true, true);
     }
 
-    pub fn @"gamepad-reload-open"() !void {
-        try zplatform.memory.set(poisoning);
-        const pad = try openMappedGamepad();
-        defer pad.close();
-        try zplatform.gamepad.reloadMappings();
-    }
-
-    pub fn @"gamepad-reload-open-twice-closed-once"() !void {
-        try zplatform.memory.set(poisoning);
-        const pad = try openMappedGamepad();
-        defer pad.close();
-        const id = try pad.getId();
-        (try zplatform.gamepad.open(id)).close();
-        try zplatform.gamepad.reloadMappings();
-    }
-
     /// Every open closed, the reload runs, and the gamepad opened again
     /// reads its name from memory SDL holds.
     pub fn @"gamepad-reload-closed"() !void {
@@ -368,6 +426,7 @@ const Cases = struct {
     }
 
     pub fn @"hid-enumerate-after-init"() !void {
+        zplatform.app.setMainReady();
         try zplatform.hid.init();
         zplatform.hid.enumerate(.any, .any).deinit();
         try zplatform.hid.exit();
@@ -404,6 +463,267 @@ const Cases = struct {
         defer stream.destroy();
         try stream.putSamples(f32, &.{ 0.25, 0.5 });
     }
+
+    pub fn @"iostream-read-count-over"() !void {
+        try streamCount(5);
+    }
+
+    pub fn @"iostream-read-count-zero"() !void {
+        try streamCount(0);
+    }
+
+    pub fn @"iostream-read-count-exact"() !void {
+        try streamCount(4);
+    }
+
+    pub fn @"asyncio-read-after-close"() !void {
+        var file = try closedFile();
+        var buffer: [4]u8 = undefined;
+        try file.read(&buffer, 0, null);
+    }
+
+    pub fn @"asyncio-write-after-close"() !void {
+        var file = try closedFile();
+        try file.write("late", 0, null);
+    }
+
+    pub fn @"asyncio-size-after-close"() !void {
+        var file = try closedFile();
+        _ = try file.getSize();
+    }
+
+    pub fn @"asyncio-close-twice"() !void {
+        var file = try closedFile();
+        try file.close(false, null);
+    }
+
+    pub fn @"asyncio-read-before-close"() !void {
+        zplatform.app.setMainReady();
+        const queue = try zplatform.asyncio.Queue.create();
+        defer queue.destroy();
+        var file = try queue.open(existingFile(), .read);
+        var buffer: [4]u8 = undefined;
+        if (try file.getSize() < buffer.len) return error.ShortFile;
+        try file.read(&buffer, 0, null);
+        const outcome = try queue.waitResult(null) orelse return error.NoOutcome;
+        if (outcome.result != .complete or outcome.task.read.data().len != buffer.len) return error.WrongRead;
+        try file.close(false, null);
+    }
+
+    pub fn @"window-destroy-dialog-parent"() !void {
+        const all = try DialogWindows.open();
+        try destroyInChosen(all.parent, all.parent);
+    }
+
+    pub fn @"window-destroy-above-dialog-parent"() !void {
+        const all = try DialogWindows.open();
+        try destroyInChosen(all.parent, all.above);
+    }
+
+    /// Inside `chosen` a window that is not the parent's, and a child of the
+    /// parent, may go; after it the parent may.
+    pub fn @"window-destroy-after-dialog"() !void {
+        const all = try DialogWindows.open();
+        try destroyInChosen(all.parent, all.other);
+        try destroyInChosen(all.parent, all.below);
+        all.parent.destroy();
+        all.above.destroy();
+    }
+
+    pub fn @"iconv-convert-after-close"() !void {
+        var converter = try closedConverter();
+        var output: [8]u8 = undefined;
+        _ = try converter.convert("a", &output);
+    }
+
+    pub fn @"iconv-convert-nothing-after-close"() !void {
+        var converter = try closedConverter();
+        _ = try converter.convert("", &.{});
+    }
+
+    pub fn @"iconv-reset-after-close"() !void {
+        var converter = try closedConverter();
+        var output: [8]u8 = undefined;
+        _ = try converter.reset(&output);
+    }
+
+    pub fn @"iconv-close-twice"() !void {
+        var converter = try closedConverter();
+        converter.close();
+    }
+
+    pub fn @"iconv-convert-before-close"() !void {
+        var converter = try zplatform.iconv.open("UTF-16LE", "UTF-8");
+        var output: [2]u8 = undefined;
+        const progress = try converter.convert("a", &output);
+        _ = try converter.reset(&output);
+        converter.close();
+        if (progress.read != 1 or progress.written != 2) return error.WrongProgress;
+    }
+
+    pub fn @"sort-less-or-equal"() !void {
+        sortEqual(LessOrEqual{});
+    }
+
+    pub fn @"sort-changing-order"() !void {
+        var changing: Changing = .{ .honest = equal_items };
+        sortEqual(&changing);
+    }
+
+    pub fn @"sort-consistent-order"() !void {
+        sortEqual(Consistent{});
+    }
+
+    pub fn @"text-copy-empty-buffer"() !void {
+        var buffer: [1]u8 = undefined;
+        _ = zplatform.text.copy(buffer[0..0], "");
+    }
+
+    pub fn @"text-print-short-buffer"() !void {
+        var buffer: [3]u8 = undefined;
+        _ = zplatform.text.print(&buffer, "", .{});
+    }
+
+    pub fn @"text-print-marker-only"() !void {
+        var buffer: [4]u8 = undefined;
+        if (!zplatform.text.print(&buffer, "{s}", .{"long"}).cut) return error.NotCut;
+    }
+
+    pub fn @"text-to-wide-empty-buffer"() !void {
+        var buffer: [1]zplatform.text.WideChar = undefined;
+        _ = zplatform.text.toWide(buffer[0..0], "");
+    }
+
+    pub fn @"text-copy-wide-empty-buffer"() !void {
+        var buffer: [1]zplatform.text.WideChar = undefined;
+        _ = zplatform.text.copyWide(buffer[0..0], &.{});
+    }
+
+    pub fn @"text-terminator-only"() !void {
+        var bytes: [1]u8 = undefined;
+        var wide: [1]zplatform.text.WideChar = undefined;
+        if (!zplatform.text.copy(&bytes, "a").cut) return error.NotCut;
+        if (!zplatform.text.toWide(&wide, "a").cut) return error.NotCut;
+        if (!zplatform.text.copyWide(&wide, &.{'a'}).cut) return error.NotCut;
+    }
+
+    pub fn @"text-scan-base-one"() !void {
+        _ = try zplatform.text.scanInt(i32, "0", 1);
+    }
+
+    pub fn @"text-scan-base-37"() !void {
+        _ = try zplatform.text.scanInt(i32, "0", 37);
+    }
+
+    pub fn @"text-scan-base-36"() !void {
+        if ((try zplatform.text.scanInt(i32, "z", 36)).value != 35) return error.WrongValue;
+    }
+
+    const Nested = struct {
+        pub fn init(_: void) Nested {
+            return .{};
+        }
+        pub fn iterate(_: *Nested) error{NestedRunFailed}!zplatform.app.Flow {
+            zplatform.app.run(Nested, {}) catch return error.NestedRunFailed;
+            return .success;
+        }
+        pub fn event(_: *Nested, _: *const zplatform.events.Event) zplatform.app.Flow {
+            return .@"continue";
+        }
+        pub fn quit(_: *Nested, _: zplatform.app.Outcome) void {}
+    };
+
+    pub fn @"app-run-while-running"() !void {
+        try zplatform.app.run(Nested, {});
+    }
+
+    pub fn @"memory-free-aligned"() !void {
+        if (!builtin.optimize.runtimeSafety()) return;
+        try zplatform.memory.set(std.heap.smp_allocator);
+        const block = try zplatform.memory.allocator.alignedAlloc(u8, .@"64", 100);
+        zplatform.c.stdinc.SDL_free(block.ptr);
+    }
+
+    pub fn @"memory-aligned-free-aligned"() !void {
+        try zplatform.memory.set(std.heap.smp_allocator);
+        const block = try zplatform.memory.allocator.alignedAlloc(u8, .@"64", 100);
+        zplatform.memory.allocator.free(block);
+        if (zplatform.memory.counts().live != 0) return error.StillAllocated;
+    }
+
+    pub fn @"tray-ended-destroy"() !void {
+        endedTray().destroy();
+    }
+
+    pub fn @"tray-ended-create-menu"() !void {
+        _ = try endedTray().createMenu();
+    }
+
+    pub fn @"tray-ended-menu-count"() !void {
+        _ = endedMenu().getEntryCount();
+    }
+
+    pub fn @"tray-ended-menu-insert"() !void {
+        _ = try endedMenu().insertButtonAt(null, "late", .{});
+    }
+
+    pub fn @"tray-ended-entry-remove"() !void {
+        endedEntry().remove();
+    }
+
+    pub fn @"tray-ended-entry-label"() !void {
+        try endedEntry().setLabel("late");
+    }
+
+    pub fn @"tray-ended-entry-callback"() !void {
+        const Context = struct {
+            pub fn clicked(_: *const @This(), _: ?*zplatform.tray.Entry) void {}
+        };
+        const context: Context = .{};
+        endedEntry().setCallback(&context);
+    }
+
+    pub fn @"hook-remove-under-later"() !void {
+        var first: HookContext = .{};
+        var second: HookContext = .{};
+        const lower = try setHook(&first);
+        _ = try setHook(&second);
+        lower.remove();
+    }
+
+    // The two registrations hand SDL one pair, so only their serials differ.
+    pub fn @"hook-remove-under-later-same-context"() !void {
+        var context: HookContext = .{};
+        const lower = try setHook(&context);
+        _ = try setHook(&context);
+        lower.remove();
+    }
+
+    pub fn @"hook-remove-twice"() !void {
+        var context: HookContext = .{};
+        const hook = try setHook(&context);
+        hook.remove();
+        hook.remove();
+    }
+
+    pub fn @"hook-remove-old-after-set-again"() !void {
+        var context: HookContext = .{};
+        const old = try setHook(&context);
+        old.remove();
+        _ = try setHook(&context);
+        old.remove();
+    }
+
+    pub fn @"hook-remove-in-order"() !void {
+        var first: HookContext = .{};
+        var second: HookContext = .{};
+        const lower = try setHook(&first);
+        const middle = try setHook(&second);
+        const upper = try setHook(&second);
+        upper.remove();
+        middle.remove();
+        lower.remove();
+    }
 };
 
 const float_stereo: zplatform.audio.AudioSpec = .{ .format = .f32, .channels = 2, .freq = 48000 };
@@ -413,6 +733,181 @@ fn mix(comptime len: usize) !void {
     const src: [4]u8 = .{ 1, 0, 2, 0 };
     var dst: [len]u8 = @splat(0);
     try zplatform.audio.mix(&dst, &src, .s16le, 1);
+}
+
+/// Reads 4 bytes from an app's stream whose `read` says it gave `count`.
+fn streamCount(count: usize) !void {
+    const Source = struct {
+        count: usize,
+
+        pub fn read(self: *const @This(), buffer: []u8) zplatform.iostream.ReadResult {
+            @memset(buffer, 0);
+            return .{ .bytes = self.count };
+        }
+    };
+    const source: Source = .{ .count = count };
+    const stream = try zplatform.iostream.IoStream.open(&source);
+    defer stream.close() catch {};
+    var buffer: [4]u8 = undefined;
+    const part = try stream.read(&buffer);
+    if (part.len != 4) return error.ShortRead;
+}
+
+/// A file closed on its queue, with the close's outcome not collected: SDL
+/// still holds its record of the file, and one of its threads has had time
+/// to free the stream under it. That is the state in which SDL would read
+/// freed memory for the file's size.
+fn closedFile() !zplatform.asyncio.File {
+    zplatform.app.setMainReady();
+    const queue = try zplatform.asyncio.Queue.create();
+    var file = try queue.open(existingFile(), .read);
+    try file.close(false, null);
+    zplatform.c.timer.SDL_Delay(50);
+    return file;
+}
+
+/// A file every system has: its shell.
+fn existingFile() [:0]const u8 {
+    if (builtin.target.os.tag != .windows) return "/bin/sh";
+    return std.mem.span(zplatform.c.stdinc.SDL_getenv("ComSpec") orelse "C:\\Windows\\System32\\cmd.exe");
+}
+
+/// The windows of the dialog cases: `above` has the child `parent`, which has
+/// the child `below`; `other` is apart.
+const DialogWindows = struct {
+    above: *zplatform.video.Window,
+    parent: *zplatform.video.Window,
+    below: *zplatform.video.Window,
+    other: *zplatform.video.Window,
+
+    /// Makes every dialog impossible first, then opens the windows on the
+    /// offscreen driver.
+    fn open() !DialogWindows {
+        const driver = zplatform.c.hints.SDL_HINT_FILE_DIALOG_DRIVER;
+        try zplatform.hints.setWithPriority(driver, "none", .override);
+        if (!std.mem.eql(u8, "none", zplatform.hints.get(driver) orelse "")) return error.HintNotSet;
+        try zplatform.hints.setWithPriority(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", .override);
+        try zplatform.init.init(.{ .video = true });
+        const above = try create(null);
+        const parent = try create(above);
+        return .{ .above = above, .parent = parent, .below = try create(parent), .other = try create(null) };
+    }
+
+    /// An ordinary window, a child of `parent` if there is one. Its graphics
+    /// are said to be external, or macOS would ask the driver for OpenGL.
+    fn create(parent: ?*zplatform.video.Window) !*zplatform.video.Window {
+        const props = try zplatform.Properties.create();
+        defer props.destroy();
+        try props.set(.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 64);
+        try props.set(.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 64);
+        try props.set(.SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
+        if (parent) |window| try props.set(.SDL_PROP_WINDOW_CREATE_PARENT_POINTER, window.toRaw());
+        return zplatform.video.createWindowWithProperties(props);
+    }
+};
+
+/// Asks for a folder dialog on `parent`, which SDL refuses, and destroys
+/// `window` inside the `chosen` that says so.
+fn destroyInChosen(parent: *zplatform.video.Window, window: *zplatform.video.Window) !void {
+    const Destroys = struct {
+        window: *zplatform.video.Window,
+        failures: usize = 0,
+
+        pub fn chosen(self: *@This(), selection: zplatform.dialog.Selection) void {
+            if (selection == .failed) self.failures += 1;
+            self.window.destroy();
+        }
+    };
+    var destroys: Destroys = .{ .window = window };
+    try zplatform.dialog.showOpenFolder(&destroys, parent, null, false);
+    if (destroys.failures != 1) return error.NotRefused;
+}
+
+fn closedConverter() !zplatform.iconv.Converter {
+    var converter = try zplatform.iconv.open("UTF-16LE", "UTF-8");
+    converter.close();
+    return converter;
+}
+
+/// Enough items for SDL to divide them, all equal: an order that says `.lt`
+/// for two equal items then never stops SDL's walk through them.
+const equal_items = 100;
+
+fn sortEqual(context: anytype) void {
+    var items: [equal_items]u32 = @splat(7);
+    zplatform.sort.qsort(u32, &items, context);
+}
+
+const Consistent = struct {
+    pub fn compare(_: @This(), a: u32, b: u32) std.math.Order {
+        return std.math.order(a, b);
+    }
+};
+
+const LessOrEqual = struct {
+    pub fn compare(_: @This(), a: u32, b: u32) std.math.Order {
+        return if (a <= b) .lt else .gt;
+    }
+};
+
+/// An order that is consistent for its first `honest` answers, which are
+/// `qsort`'s own check of each item, and says `.lt` to everything after.
+const Changing = struct {
+    honest: usize,
+
+    pub fn compare(self: *Changing, a: u32, b: u32) std.math.Order {
+        if (self.honest == 0) return .lt;
+        self.honest -= 1;
+        return std.math.order(a, b);
+    }
+};
+
+/// Zeros where one of SDL's tray structs was.
+var tray_zeros: [8192]u8 align(16) = @splat(0);
+
+fn endedTray() *zplatform.tray.Tray {
+    // safe: an address zplatform.tray looks up and refuses; it is never read through.
+    return zplatform.tray.Tray.fromRaw(@ptrCast(&tray_zeros));
+}
+
+fn endedMenu() *zplatform.tray.Menu {
+    // safe: as endedTray's.
+    return zplatform.tray.Menu.fromRaw(@ptrCast(&tray_zeros));
+}
+
+fn endedEntry() *zplatform.tray.Entry {
+    // safe: as endedTray's.
+    return zplatform.tray.Entry.fromRaw(@ptrCast(&tray_zeros));
+}
+
+/// A context for the target's native hook. No case has SDL call it.
+const HookContext = struct {
+    calls: usize = 0,
+
+    pub fn message(self: *HookContext, native: *zplatform.system.WindowsMessage) bool {
+        _ = native;
+        self.calls += 1;
+        return true;
+    }
+
+    pub fn event(self: *HookContext, native: *zplatform.system.X11Event) bool {
+        _ = native;
+        self.calls += 1;
+        return true;
+    }
+};
+
+const NativeHook = if (builtin.target.os.tag == .windows)
+    zplatform.system.WindowsMessageHook
+else
+    zplatform.system.X11EventHook;
+
+fn setHook(context: *HookContext) !NativeHook {
+    if (comptime builtin.target.os.tag == .windows) {
+        return zplatform.system.setWindowsMessageHook(context);
+    } else {
+        return zplatform.system.setX11EventHook(context);
+    }
 }
 
 /// Puts 4 samples on each channel of a 16-bit stereo stream from buffers

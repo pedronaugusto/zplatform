@@ -1,14 +1,17 @@
 //! The setup every test that calls SDL makes first. It installs the memory
-//! seam before SDL allocates anything, and selects SDL's headless drivers
-//! (`offscreen` video, `dummy` audio, `dummy` camera) through hints, which override the
-//! environment.
+//! seam before SDL allocates anything, selects SDL's headless drivers
+//! (`offscreen` video, `dummy` audio, `dummy` camera) through hints, which
+//! override the environment, and makes the tests' thread SDL's main thread,
+//! which the calls that start a thread need.
 //!
 //! Zig runs tests in no promised order, so each test calls `setUp` and the
 //! first call does the work.
 
 const std = @import("std");
+const app = @import("../app.zig");
 const c = @import("../c.zig");
 const memory = @import("../memory.zig");
+const vulkan_proof = @import("vulkan_proof.zig");
 
 const Progress = enum { fresh, ready, failed };
 
@@ -32,6 +35,7 @@ pub fn setUp() !void {
         else => return err,
     };
     try applyHints();
+    app.setMainReady();
     progress = .ready;
 }
 
@@ -43,6 +47,7 @@ pub fn applyHints() !void {
     if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", override)) return error.SdlFailed;
     if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_AUDIO_DRIVER, "dummy", override)) return error.SdlFailed;
     if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_CAMERA_DRIVER, "dummy", override)) return error.SdlFailed;
+    try vulkan_proof.applyHint();
 }
 
 /// Whether the memory seam is installed. False when SDL was built without

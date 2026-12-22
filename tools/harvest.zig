@@ -310,7 +310,7 @@ fn derive(a: Allocator, f: *Function, doc: Doc, free_hits: []u32, borrow_hits: [
             f.since = std.mem.trimEnd(u8, text[i + marker.len ..], ".");
         } else {
             f.since = text;
-            try ambiguities.append(a, .{ .name = f.name, .what = try std.fmt.allocPrint(a, "\\since without a version: \"{s}\"", .{text}) });
+            try ambiguities.append(a, .{ .name = f.name, .what = try a.print("\\since without a version: \"{s}\"", .{text}) });
         }
     } else try ambiguities.append(a, .{ .name = f.name, .what = "no \\since paragraph" });
 

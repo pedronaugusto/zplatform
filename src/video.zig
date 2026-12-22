@@ -26,7 +26,7 @@ const err = @import("error.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const thread_class = @import("thread_class.zig");
+const thread_class = @import("thread/class.zig");
 const window = @import("video/window.zig");
 const display = @import("video/display.zig");
 
