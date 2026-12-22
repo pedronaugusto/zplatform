@@ -117,14 +117,10 @@ pub fn inputs(
 }
 
 /// What a check of `target` imports: the API, `sdl_h` and `sdl_lists`.
-///
-/// The two modules that declare externs, the API's and SDL's translated
-/// header, are stripped. The check's own modules keep their debug info, which
-/// glint's lint reads.
 fn importsOf(b: *std.Build, api: *std.Build.Module, read: Inputs, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "zplatform", .module = api },
-        .{ .name = "sdl_h", .module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true, .strip = true }) },
+        .{ .name = "sdl_h", .module = b.createModule(.{ .root_source_file = read.header, .target = target, .optimize = optimize, .link_libc = true }) },
         .{ .name = "sdl_lists", .module = b.createModule(.{ .root_source_file = read.lists }) },
     }) catch @panic("OOM");
 }
@@ -137,7 +133,6 @@ fn apiModule(b: *std.Build, package: *std.Build, target: std.Build.ResolvedTarge
         .root_source_file = package.path("src/zplatform.zig"),
         .target = target,
         .optimize = optimize,
-        .strip = true,
         .imports = &.{
             .{ .name = "aegis", .module = package.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
             .{ .name = "sdl_target", .module = sdl_target.module(package, gdk) },
@@ -192,8 +187,9 @@ pub fn addCheck(
             .imports = imports,
         }),
         // Zig's own x86_64 backend writes debug info that names every extern
-        // of a file whose declarations the program lists, called or not and
-        // stripped or not, and the link then needs all of SDL. LLVM's does not.
+        // of a file whose declarations the program lists, called or not, also
+        // in a stripped module, and the link then needs all of SDL. LLVM's does
+        // not.
         .use_llvm = true,
     });
     // The shim proper: each wrapper calls SDL's macro, and stand-ins for the

@@ -216,9 +216,9 @@ fn runCheck(a: Allocator, io: Io, inputs: Inputs) !Outcome {
 }
 
 /// Builds one half as `build/abi.zig` builds it for the host: its root
-/// importing the API (`zplatform`, stripped, with what it imports), the
-/// translated header (`sdl_h`, stripped) and its lists, the declarations with
-/// SDL's export list, the macros with the shim compiled in.
+/// importing the API (`zplatform`, with what it imports), the translated header
+/// (`sdl_h`) and its lists, the declarations with SDL's export list, the macros
+/// with the shim compiled in.
 fn runHalf(a: Allocator, io: Io, inputs: Inputs, half: Half) !Outcome {
     const src = inputs.scratch;
     var argv: std.ArrayList([]const u8) = .empty;
@@ -240,11 +240,11 @@ fn runHalf(a: Allocator, io: Io, inputs: Inputs, half: Half) !Outcome {
         .declarations => "abi.zig",
         .macros => "abi_macros_test.zig",
     } }));
-    // The modules it imports, the two that declare externs stripped.
-    try argv.appendSlice(a, &.{ "-fstrip", "--dep", "aegis", "--dep", "sdl_target", try a.print("-Mzplatform={s}/src/zplatform.zig", .{src}) });
+    // The modules it imports.
+    try argv.appendSlice(a, &.{ "--dep", "aegis", "--dep", "sdl_target", try a.print("-Mzplatform={s}/src/zplatform.zig", .{src}) });
     try argv.append(a, try a.print("-Maegis={s}", .{inputs.aegis}));
     try argv.append(a, try a.print("-Msdl_target={s}", .{inputs.target}));
-    try argv.appendSlice(a, &.{ "-fstrip", try a.print("-Msdl_h={s}", .{inputs.header}) });
+    try argv.append(a, try a.print("-Msdl_h={s}", .{inputs.header}));
     try argv.append(a, try a.print("-Msdl_lists={s}", .{inputs.lists}));
     if (half == .declarations) try argv.append(a, try a.print("-Msdl_dynapi_sym={s}/src/dynapi/SDL_dynapi.sym", .{inputs.sdl}));
     const result = try std.process.run(a, io, .{ .argv = argv.items, .cwd = .{ .path = src } });
