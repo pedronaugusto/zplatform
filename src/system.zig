@@ -193,7 +193,7 @@ pub const WindowsMessageHook = struct {
 ///   on another video driver (`offscreen`) there are none.
 ///
 /// Main thread only.
-pub fn setWindowsMessageHook(context: anytype) Error!WindowsMessageHook {
+pub fn setWindowsMessageHook(context: anytype) err.NotSupported!WindowsMessageHook {
     thread_class.main();
     const adapter = callback.view(MessageAdapter(@TypeOf(context)), context);
     const pending = callback.stored(MessageHook, "message", adapter);
@@ -290,7 +290,7 @@ pub const X11EventHook = struct {
 /// SDL's XInput2 code alone.
 ///
 /// Main thread only.
-pub fn setX11EventHook(context: anytype) Error!X11EventHook {
+pub fn setX11EventHook(context: anytype) err.NotSupported!X11EventHook {
     thread_class.main();
     const adapter = callback.view(EventAdapter(@TypeOf(context)), context);
     const pending = callback.stored(EventHook, "event", adapter);
@@ -323,7 +323,7 @@ fn EventAdapter(comptime Context: type) type {
 /// When no adapter has the display's name SDL answers 0, the default
 /// adapter, and nothing tells that apart from a match. SDL loads Direct3D 9
 /// for each call: ask once, not per frame. Main thread only.
-pub fn getDirect3D9AdapterIndex(display: video.DisplayId) Error!c_int {
+pub fn getDirect3D9AdapterIndex(display: video.DisplayId) (Error || err.NotSupported)!c_int {
     thread_class.main();
     if (comptime !on_windows) return error.NotSupported;
     return err.nonNegative(c.system.SDL_GetDirect3D9AdapterIndex(@backingInt(display)));
@@ -342,7 +342,7 @@ pub const DxgiOutput = struct {
 /// output of the display's name, or `display` is unknown or is not of the
 /// `windows` video driver. SDL walks the adapters for each call: ask once,
 /// not per frame. Main thread only.
-pub fn getDxgiOutputInfo(display: video.DisplayId) Error!DxgiOutput {
+pub fn getDxgiOutputInfo(display: video.DisplayId) (Error || err.NotSupported)!DxgiOutput {
     thread_class.main();
     if (comptime !on_windows) return error.NotSupported;
     var found: DxgiOutput = .{ .adapter = -1, .output = -1 };
@@ -362,7 +362,7 @@ pub fn getDxgiOutputInfo(display: video.DisplayId) Error!DxgiOutput {
 /// asks RealtimeKit over D-Bus and waits for the answer, which can take more
 /// than a second, and which may set a higher nice value than was asked for.
 /// Call it once as the thread starts. Any thread may call it.
-pub fn setLinuxThreadPriority(id: std.Thread.Id, nice: c_int) Error!void {
+pub fn setLinuxThreadPriority(id: std.Thread.Id, nice: c_int) (Error || err.NotSupported)!void {
     if (comptime !on_linux) return error.NotSupported;
     return err.ok(c.system.SDL_SetLinuxThreadPriority(id, nice));
 }
@@ -400,7 +400,7 @@ pub const LinuxScheduling = enum {
 ///   (`SCHED_RESET_ON_FORK`), whichever thread `id` names.
 ///
 /// Any thread may call it.
-pub fn setLinuxThreadPriorityAndPolicy(id: std.Thread.Id, priority: thread.Priority, scheduling: LinuxScheduling) Error!void {
+pub fn setLinuxThreadPriorityAndPolicy(id: std.Thread.Id, priority: thread.Priority, scheduling: LinuxScheduling) (Error || err.NotSupported)!void {
     if (comptime !on_linux) return error.NotSupported;
     // glint-ignore: P007 -- the kernel's numbers for its scheduling policies, by name; no call is made through them
     const mode: std.os.linux.SCHED.Mode = switch (scheduling) {

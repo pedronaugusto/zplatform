@@ -37,11 +37,17 @@
 //!   `*_test.zig` files);
 //! - a reference to a main-class function (SDL's `.main`, or assigned
 //!   `.main` itself or by its family) in an API source with no call
-//!   `thread_class.main()` before it in the innermost function around it.
+//!   `thread_class.main()` before it in the innermost function around it;
+//! - a `pub fn` of an API source whose result names `TooLong` or
+//!   `NotSupported` (`(Error || err.TooLong)!T`), and whose body neither
+//!   returns that error by name nor has a `try` through which it could come.
+//!   The compiler refuses the opposite, an error the result lacks, in the
+//!   code it compiles for a target.
 //!
-//! The last two are lexical: they read tokens, not types, so a call through
+//! The last three are lexical: they read tokens, not types, so a call through
 //! an alias of `c` or of the function escapes them, which BINDING.md's
-//! naming rule rules out. The `.by` resolution is lexical too: it follows
+//! naming rule rules out, and so does an error set with a name of its own
+//! (`CreateError`). The `.by` resolution is lexical too: it follows
 //! what a reader of the source can follow, and refuses a path through
 //! anything else (a function's result, a `usingnamespace`-style merge) as
 //! unresolved rather than guess.
@@ -670,6 +676,7 @@ const Context = struct {
             const name_token = tree.nodeMainToken(node) + 1;
             const name = if (tree.tokenTag(name_token) == .identifier) tree.tokenSlice(name_token) else "(anonymous)";
             try bodies.append(ctx.a, .{ .first = tree.firstToken(body), .last = tree.lastToken(body), .name = name });
+            try ctx.checkErrorSet(file.path, &tree, node, body, name);
         }
 
         const tags = tree.tokens.items(.tag);
@@ -695,6 +702,28 @@ const Context = struct {
                 .function = if (around) |body| body.name else null,
                 .after_main = after_main,
             });
+        }
+    }
+
+    /// Refuses the public function `node` when its result names an error of
+    /// `sparse_errors` that its body cannot return.
+    fn checkErrorSet(ctx: *Context, path: []const u8, tree: *const Ast, node: Ast.Node.Index, body: Ast.Node.Index, name: []const u8) !void {
+        var buffer: [1]Ast.Node.Index = undefined;
+        const proto = tree.fullFnProto(&buffer, node) orelse return;
+        const visibility = proto.visib_token orelse return;
+        if (tree.tokenTag(visibility) != .keyword_pub) return;
+        const result = proto.ast.return_type.unwrap() orelse return;
+        const first = tree.firstToken(result);
+        const body_first = tree.firstToken(body);
+        const body_end = tree.lastToken(body) + 1;
+        for (sparse_errors) |sparse| {
+            if (!namesField(tree, first, body_first, sparse)) continue;
+            if (namesField(tree, body_first, body_end, sparse)) continue;
+            const tries = for (tree.tokens.items(.tag)[body_first..body_end]) |tag| {
+                if (tag == .keyword_try) break true;
+            } else false;
+            if (tries) continue;
+            try ctx.problemAt(0, path, "line {d}: pub fn {s} says it can return error.{s}, but its body has neither that error nor a try", .{ tree.tokenLocation(0, first).line + 1, name, sparse });
         }
     }
 
@@ -779,6 +808,20 @@ fn isMainClass(e: *const Entry, f: *const harvest.Function, families: *std.array
     if (e.thread_assigned) |t| return t == .main;
     if (e.family) |name| {
         if (families.get(name)) |fam| return fam.thread == .main;
+    }
+    return false;
+}
+
+/// The errors only some functions return, each in the signature of those that
+/// do. `error.SdlFailed` is every other's.
+const sparse_errors = [_][]const u8{ "TooLong", "NotSupported" };
+
+/// Whether `.name` is written between the tokens `first` and `end`: as a
+/// member of a namespace (`err.TooLong`) or an error (`error.TooLong`).
+fn namesField(tree: *const Ast, first: Ast.TokenIndex, end: Ast.TokenIndex, name: []const u8) bool {
+    var t = first;
+    while (t + 1 < end) : (t += 1) {
+        if (tree.tokenTag(t) == .period and isToken(tree, t + 1, .identifier, name)) return true;
     }
     return false;
 }
@@ -1276,6 +1319,32 @@ fn sourceWith(a: Allocator, from: []const u8, to: []const u8) ![]const Source {
     const sources = try a.alloc(Source, 1);
     sources[0] = .{ .path = "src/a.zig", .text = text };
     return sources;
+}
+
+test "a public function that names an error it cannot return is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const accepted = [_][]const u8{
+        "pub fn f(n: usize) (Error || err.TooLong)!void {\n    if (n > 9) return error.TooLong;\n}\n",
+        "pub fn f(n: usize) (Error || err.TooLong)!void {\n    try other(n);\n}\n",
+        "pub fn f() Error!void {\n    return other();\n}\n",
+        // Not public, or by a name of its own: neither is read.
+        "fn f() err.TooLong!void {}\n",
+        "pub fn f() CreateError!void {}\n",
+    };
+    for (accepted) |function| {
+        const report, const text = try runWith(a, good_ledger, &.{ .{ .path = "src/a.zig", .text = good_source }, .{ .path = "src/b.zig", .text = try a.dupeSentinel(u8, function, 0) } });
+        try std.testing.expectEqualStrings("", text);
+        try std.testing.expectEqual(0, report.problems);
+    }
+    const refused = [_]struct { [:0]const u8, []const u8 }{
+        .{ "pub fn f(n: usize) (Error || err.TooLong)!void {\n    return other(n);\n}\n", "src/b.zig: line 1: pub fn f says it can return error.TooLong" },
+        .{ "\npub fn g() err.NotSupported!void {\n    // error.NotSupported\n    return error.TooLong;\n}\n", "src/b.zig: line 2: pub fn g says it can return error.NotSupported" },
+    };
+    for (refused) |case| {
+        try expectRefusedWith(good_ledger, &.{ .{ .path = "src/a.zig", .text = good_source }, .{ .path = "src/b.zig", .text = case[0] } }, &.{case[1]});
+    }
 }
 
 test "a wrapped verdict that no API source calls is refused, naming the function" {

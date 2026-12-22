@@ -79,7 +79,7 @@ pub fn getUnion(a: Rect, b: Rect) Error!Rect {
 /// `clip`, or every point when `clip` is null. Null when no point does, or
 /// `points` is empty (SDL then sets `lastError`). Fails with
 /// `error.TooLong` for more points than an `int` counts.
-pub fn getEnclosingPoints(points: []const Point, clip: ?Rect) Error!?Rect {
+pub fn getEnclosingPoints(points: []const Point, clip: ?Rect) err.TooLong!?Rect {
     const count = aegis.int.cast(c_int, points.len) catch return error.TooLong;
     var result: Rect = undefined;
     const clip_ptr: ?*const Rect = if (clip) |*r| r else null;
@@ -139,7 +139,7 @@ pub fn getUnionFloat(a: FRect, b: FRect) Error!FRect {
 
 /// The smallest rectangle that holds every point of `points` in `clip`, as
 /// `getEnclosingPoints` finds it.
-pub fn getEnclosingPointsFloat(points: []const FPoint, clip: ?FRect) Error!?FRect {
+pub fn getEnclosingPointsFloat(points: []const FPoint, clip: ?FRect) err.TooLong!?FRect {
     const count = aegis.int.cast(c_int, points.len) catch return error.TooLong;
     var result: FRect = undefined;
     const clip_ptr: ?*const FRect = if (clip) |*r| r else null;

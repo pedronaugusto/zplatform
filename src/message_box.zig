@@ -125,7 +125,7 @@ pub const MessageBox = struct {
 /// the button `escapekey_default` marks, or -1 where there is none. SDL
 /// copies what it keeps. Fails where no dialog can be shown, and with
 /// `error.TooLong` for more buttons than SDL's `int` counts.
-pub fn show(box: MessageBox) Error!c_int {
+pub fn show(box: MessageBox) (Error || err.TooLong)!c_int {
     thread_class.main();
     const count = aegis.int.cast(c_int, box.buttons.len) catch return error.TooLong;
     const data: c.messagebox.SDL_MessageBoxData = .{

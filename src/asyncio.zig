@@ -406,7 +406,7 @@ pub const File = struct {
     /// there with `error.TooLong`: SDL would read its size modulo 4 GiB. And a
     /// read at or past the end is cut to nothing, which is `.complete` even
     /// on a file opened with `.write`, where other systems fail it.
-    pub fn read(self: File, buffer: []u8, offset: u64, userdata: ?*anyopaque) Error!void {
+    pub fn read(self: File, buffer: []u8, offset: u64, userdata: ?*anyopaque) (Error || err.TooLong)!void {
         const handle = self.live();
         var len: u64 = buffer.len;
         if (builtin.target.os.tag == .windows) {
@@ -429,7 +429,7 @@ pub const File = struct {
     /// error here means the task did not start. On Windows `data` of 4 GiB
     /// or more fails with `error.TooLong`: SDL would write its size modulo
     /// 4 GiB.
-    pub fn write(self: File, data: []const u8, offset: u64, userdata: ?*anyopaque) Error!void {
+    pub fn write(self: File, data: []const u8, offset: u64, userdata: ?*anyopaque) (Error || err.TooLong)!void {
         const handle = self.live();
         if (builtin.target.os.tag == .windows and data.len > windows_transfer_max) return error.TooLong;
         return err.ok(c.asyncio.SDL_WriteAsyncIO(handle, ownership.readOnly(data), offset, data.len, self.queue.toRaw(), userdata));

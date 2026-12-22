@@ -65,6 +65,11 @@ pub const TextError = Error || error{
     InvalidUtf8,
 };
 
+/// What inserting an entry with text can fail with: `error.NotSupported` is
+/// Windows' alone, for a submenu anywhere but last and for more entries than
+/// it can tell apart.
+pub const InsertError = TextError || err.NotSupported;
+
 /// How a button or a submenu starts.
 pub const Options = struct {
     /// Whether the user can choose it; it is greyed out when not.
@@ -283,13 +288,13 @@ pub const Menu = opaque {
     /// rather than build the menu again; on macOS SDL also leaks a little
     /// for each entry it removes. SDL does not say when Windows refuses the
     /// entry: the call succeeds, and the user does not see it.
-    pub fn insertButtonAt(self: *Menu, position: ?usize, label: [:0]const u8, options: Options) TextError!*Entry {
+    pub fn insertButtonAt(self: *Menu, position: ?usize, label: [:0]const u8, options: Options) InsertError!*Entry {
         return self.insert(position, .{ .kind = .button, .label = label, .enabled = options.enabled });
     }
 
     /// Inserts a checkbox, as `insertButtonAt` does a button. A click ticks
     /// or unticks it before its callback runs.
-    pub fn insertCheckboxAt(self: *Menu, position: ?usize, label: [:0]const u8, options: CheckboxOptions) TextError!*Entry {
+    pub fn insertCheckboxAt(self: *Menu, position: ?usize, label: [:0]const u8, options: CheckboxOptions) InsertError!*Entry {
         return self.insert(position, .{ .kind = .checkbox, .label = label, .enabled = options.enabled, .checked = options.checked });
     }
 
@@ -298,17 +303,17 @@ pub const Menu = opaque {
     ///
     /// On Windows it can only go last, and any other place is
     /// `error.NotSupported`: SDL would show it elsewhere than it says.
-    pub fn insertSubmenuAt(self: *Menu, position: ?usize, label: [:0]const u8, options: Options) TextError!*Entry {
+    pub fn insertSubmenuAt(self: *Menu, position: ?usize, label: [:0]const u8, options: Options) InsertError!*Entry {
         return self.insert(position, .{ .kind = .submenu, .label = label, .enabled = options.enabled });
     }
 
     /// Inserts a line between entries, as `insertButtonAt` does a button. It
     /// can be removed and asked for its parent; it has no label, state or
     /// callback.
-    pub fn insertSeparatorAt(self: *Menu, position: ?usize) Error!*Entry {
+    pub fn insertSeparatorAt(self: *Menu, position: ?usize) (Error || err.NotSupported)!*Entry {
         return self.insert(position, .{ .kind = .separator, .enabled = false }) catch |failure| switch (failure) {
             error.InvalidUtf8 => aegis.assert.never("a separator has no label to refuse"),
-            else => |other| return other,
+            error.SdlFailed, error.NotSupported => |other| return other,
         };
     }
 
@@ -346,7 +351,7 @@ pub const Menu = opaque {
         }
     };
 
-    fn insert(self: *Menu, position: ?usize, item: Item) TextError!*Entry {
+    fn insert(self: *Menu, position: ?usize, item: Item) InsertError!*Entry {
         const count = self.entries().len;
         if (item.label) |text| try checkText(text);
         if (builtin.target.os.tag == .windows) {

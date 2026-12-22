@@ -164,7 +164,7 @@ pub const CommandBuffer = struct {
         self: CommandBuffer,
         color_target_infos: []const pass.ColorTargetInfo,
         depth_stencil_target_info: ?*const pass.DepthStencilTargetInfo,
-    ) Error!RenderPass {
+    ) (Error || err.TooLong)!RenderPass {
         self.owner.check();
         const count = aegis.int.cast(u32, color_target_infos.len) catch return error.TooLong;
         const raw = c.gpu.SDL_BeginGPURenderPass(
@@ -187,7 +187,7 @@ pub const CommandBuffer = struct {
         self: CommandBuffer,
         storage_texture_bindings: []const pass.StorageTextureReadWriteBinding,
         storage_buffer_bindings: []const pass.StorageBufferReadWriteBinding,
-    ) Error!ComputePass {
+    ) (Error || err.TooLong)!ComputePass {
         self.owner.check();
         const textures = aegis.int.cast(u32, storage_texture_bindings.len) catch return error.TooLong;
         const buffers = aegis.int.cast(u32, storage_buffer_bindings.len) catch return error.TooLong;

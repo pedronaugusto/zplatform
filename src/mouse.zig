@@ -244,7 +244,7 @@ pub fn bitmapSize(width: c_int, height: c_int) ?usize {
 /// the bitmaps. The caller owns the cursor: free it with `destroy`. Both
 /// bitmaps must hold `bitmapSize(width, height)` bytes; shorter ones stop
 /// the program, in every build. Call it on the main thread.
-pub fn createCursor(data: []const u8, mask: []const u8, width: c_int, height: c_int, hot_x: c_int, hot_y: c_int) Error!*Cursor {
+pub fn createCursor(data: []const u8, mask: []const u8, width: c_int, height: c_int, hot_x: c_int, hot_y: c_int) (Error || err.TooLong)!*Cursor {
     thread_class.main();
     const size = bitmapSize(width, height) orelse return error.TooLong;
     aegis.assert.invariant(data.len >= size and mask.len >= size, "zplatform.mouse.createCursor: a bitmap is shorter than bitmapSize(width, height)");
@@ -271,7 +271,7 @@ pub fn createColorCursor(surface: *Surface, hot_x: c_int, hot_y: c_int) Error!*C
 /// parameter is, and SDL writes nothing to it. The caller owns the cursor:
 /// free it with `destroy`. Fails for no frames, and with `error.TooLong`
 /// for more than an `int` counts. Call it on the main thread.
-pub fn createAnimatedCursor(frames: []CursorFrameInfo, hot_x: c_int, hot_y: c_int) Error!*Cursor {
+pub fn createAnimatedCursor(frames: []CursorFrameInfo, hot_x: c_int, hot_y: c_int) (Error || err.TooLong)!*Cursor {
     thread_class.main();
     const count = aegis.int.cast(c_int, frames.len) catch return error.TooLong;
     const raw = mirror.cast([]c.mouse.SDL_CursorFrameInfo, frames);

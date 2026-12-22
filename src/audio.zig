@@ -675,7 +675,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// `putData` does.
         pub fn putSamples(self: *Self, comptime T: type, samples: []const T) (Error || err.TooLong)!void {
             if (format_checks) self.checkFormat(.input, T, "putSamples");
-            return self.putData(std.mem.sliceAsBytes(samples));
+            try self.putData(std.mem.sliceAsBytes(samples));
         }
 
         /// Queues `data` as `putData` does, without copying it: SDL reads the

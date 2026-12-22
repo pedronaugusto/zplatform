@@ -17,7 +17,6 @@ const properties = @import("../properties.zig");
 const resource = @import("resource.zig");
 const texture = @import("texture.zig");
 
-const Error = err.Error;
 const Properties = properties.Properties;
 const Shader = resource.Shader;
 const TextureFormat = texture.TextureFormat;
@@ -349,7 +348,7 @@ pub const VertexInputState = extern struct {
     /// The layout of `buffers` and `attributes`, which it points at: both
     /// must outlive the create call. Fails with `error.TooLong` for a
     /// list longer than SDL's `Uint32` counts (SDL takes 16 of each).
-    pub fn init(buffers: []const VertexBufferDescription, attributes: []const VertexAttribute) Error!VertexInputState {
+    pub fn init(buffers: []const VertexBufferDescription, attributes: []const VertexAttribute) err.TooLong!VertexInputState {
         return .{
             .vertex_buffer_descriptions = buffers.ptr,
             .num_vertex_buffers = aegis.int.cast(u32, buffers.len) catch return error.TooLong,
@@ -522,7 +521,7 @@ pub const GraphicsPipelineTargetInfo = extern struct {
     /// create call, and a depth-stencil target of `depth_stencil` or none
     /// for null. Fails with `error.TooLong` for a list longer than SDL's
     /// `Uint32` counts (SDL takes 8).
-    pub fn init(colors: []const ColorTargetDescription, depth_stencil: ?TextureFormat) Error!GraphicsPipelineTargetInfo {
+    pub fn init(colors: []const ColorTargetDescription, depth_stencil: ?TextureFormat) err.TooLong!GraphicsPipelineTargetInfo {
         return .{
             .color_target_descriptions = colors.ptr,
             .num_color_targets = aegis.int.cast(u32, colors.len) catch return error.TooLong,

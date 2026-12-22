@@ -439,7 +439,6 @@ const Cases = struct {
     pub fn @"hid-open-without-init"() !void {
         _ = zplatform.hid.openPath("zplatform: no such HID device") catch |failure| switch (failure) {
             error.SdlFailed => {},
-            else => return failure,
         };
     }
 
@@ -972,7 +971,6 @@ fn hidString(comptime len: usize) !void {
     var buffer: [len]zplatform.hid.WideChar = undefined;
     _ = device.getManufacturerString(&buffer) catch |failure| switch (failure) {
         error.SdlFailed => {},
-        else => return failure,
     };
 }
 

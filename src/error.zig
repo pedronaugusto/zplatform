@@ -25,16 +25,13 @@ const std = @import("std");
 const c = @import("c.zig");
 const format = @import("format.zig");
 
-/// The errors a wrapper returns. SDL has no error codes, only messages, so
-/// `SdlFailed` stands for every failure SDL reports.
+/// The error a wrapper returns where SDL reports a failure. SDL has no error
+/// codes, only messages, so there is one. Any other error is in the
+/// signature of the function that returns it, from the sets below or one
+/// beside the function.
 pub const Error = error{
     /// SDL reported a failure. `lastError` has its message.
     SdlFailed,
-    /// A length does not fit the integer type SDL takes. SDL was not called.
-    TooLong,
-    /// The wrapper knew before calling that this target cannot do it. SDL
-    /// was not called.
-    NotSupported,
 };
 
 /// A length, count or span that does not fit the integer type SDL takes. SDL

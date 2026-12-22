@@ -177,11 +177,11 @@ test "setX11EventHook: hooks nest on Linux, and are not supported elsewhere" {
     try expectHook(on_linux, system.X11Event, setEvent);
 }
 
-fn setMessage(context: *Hooked) err.Error!system.WindowsMessageHook {
+fn setMessage(context: *Hooked) err.NotSupported!system.WindowsMessageHook {
     return system.setWindowsMessageHook(context);
 }
 
-fn setEvent(context: *Hooked) err.Error!system.X11EventHook {
+fn setEvent(context: *Hooked) err.NotSupported!system.X11EventHook {
     return system.setX11EventHook(context);
 }
 

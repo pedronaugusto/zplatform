@@ -147,7 +147,7 @@ test "a thread that cannot start never runs its context" {
             var returner: Returner = .{};
             try expectError(error.TooLong, thread.create(.{ .stack_size = std.math.maxInt(usize) }, &returner));
             // More than the address space holds. Windows takes an unsigned int.
-            const failure: err.Error = if (builtin.target.os.tag == .windows) error.TooLong else error.SdlFailed;
+            const failure: thread.CreateError = if (builtin.target.os.tag == .windows) error.TooLong else error.SdlFailed;
             try expectError(failure, thread.create(.{ .stack_size = 1 << 50 }, &returner));
             if (failure == error.SdlFailed) try expectEqualStrings("Not enough resources to create thread", err.lastError());
             try expectEqual(@as(u32, 0), returner.ran);

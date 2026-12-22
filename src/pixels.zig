@@ -642,7 +642,7 @@ pub const Palette = opaque {
     /// A palette of `color_count` colors, each white and opaque. Destroy it
     /// with `destroy`. Fails for no colors, and with `error.TooLong` for
     /// more than an `int` holds.
-    pub fn create(color_count: usize) Error!*Palette {
+    pub fn create(color_count: usize) (Error || err.TooLong)!*Palette {
         const count = aegis.int.cast(c_int, color_count) catch return error.TooLong;
         return .fromRaw(try err.nonNull(c.pixels.SDL_CreatePalette(count)));
     }

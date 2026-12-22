@@ -146,7 +146,6 @@ fn useDevice(device: *zplatform.hid.Device, take_over: bool) void {
         // The device was never opened, so SDL refuses it; the check is
         // what the case is about.
         error.SdlFailed => {},
-        else => unreachable, // unreachable: setNonblocking fails only with SdlFailed
     };
 }
 
@@ -173,7 +172,6 @@ fn pauseHaptic(device: zplatform.haptic.Haptic) void {
     device.pause() catch |failure| switch (failure) {
         // The device was never opened, so SDL refuses it.
         error.SdlFailed => {},
-        else => unreachable, // unreachable: pause fails only with SdlFailed
     };
 }
 

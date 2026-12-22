@@ -349,7 +349,7 @@ pub const Device = opaque {
     ///
     /// Safe on any thread, but on Direct3D 12 every other thread's submit
     /// blocks until it returns.
-    pub fn waitForFences(self: *Device, wait_all: bool, fences: []const *Fence) Error!void {
+    pub fn waitForFences(self: *Device, wait_all: bool, fences: []const *Fence) (Error || err.TooLong)!void {
         const count = aegis.int.cast(u32, fences.len) catch return error.TooLong;
         const list = ownership.nullablePointers(c.gpu.SDL_GPUFence, mirror.cast([]const *c.gpu.SDL_GPUFence, fences));
         return err.ok(c.gpu.SDL_WaitForGPUFences(self.toRaw(), wait_all, list, count));

@@ -27,7 +27,7 @@ const Error = err.Error;
 
 /// What `create` fails with: SDL's failure, and `error.MainNotReady` before
 /// SDL knows its main thread.
-pub const CreateError = Error || err.MainNotReady;
+pub const CreateError = Error || err.MainNotReady || err.TooLong;
 
 /// A thread's ID, as the system has it: `pthread_self` where there are
 /// pthreads, the thread's number on Windows. It is not `std.Thread.Id`,
