@@ -31,11 +31,11 @@ fn rootOf(tmp: *const std.testing.TmpDir, buffer: []u8) ![:0]const u8 {
 }
 
 /// Fails unless `list` holds `names`, in some order.
-fn expectNames(names: []const []const u8, list: []const [*:0]u8) !void {
-    try expectEqual(names.len, list.len);
+fn expectNames(names: []const []const u8, list: ownership.OwnedStrings) !void {
+    try expectEqual(names.len, list.len());
     for (names) |name| {
-        for (list) |found| {
-            if (std.mem.eql(u8, name, std.mem.span(found))) break;
+        for (0..list.len()) |index| {
+            if (std.mem.eql(u8, name, list.at(index))) break;
         } else return error.NameMissing;
     }
 }
@@ -188,10 +188,10 @@ test "enumerations and globs name the root and its entries the same way" {
 
         const all = try files.globDirectory(root, null, .{});
         defer all.deinit();
-        try expectNames(&.{ "readme.txt", "sub", "sub/notes.txt" }, all.items);
+        try expectNames(&.{ "readme.txt", "sub", "sub/notes.txt" }, all);
         const top = try files.globDirectory(root, "README.*", .{ .caseinsensitive = true });
         defer top.deinit();
-        try expectNames(&.{"readme.txt"}, top.items);
+        try expectNames(&.{"readme.txt"}, top);
     }
     for ([_][:0]const u8{ "sub", "sub/", "/sub" }) |path| {
         var count: Count = .{ .dirname = "sub/" };
@@ -200,7 +200,7 @@ test "enumerations and globs name the root and its entries the same way" {
         try expect(!count.wrong_dirname);
         const notes = try files.globDirectory(path, "*.txt", .{});
         defer notes.deinit();
-        try expectNames(&.{"notes.txt"}, notes.items);
+        try expectNames(&.{"notes.txt"}, notes);
     }
 
     const Refuse = struct {
@@ -218,9 +218,9 @@ test "enumerations and globs name the root and its entries the same way" {
     // letter (UPSTREAM.md).
     var count: c_int = 0;
     const raw = c.storage.SDL_GlobStorageDirectory(files.toRaw(), "/", "*.txt", 0, &count) orelse return error.SdlFailed;
-    const cut: ownership.Owned([]const [*:0]u8) = .adopt(ownership.pointerSlice(raw, count));
+    const cut: ownership.OwnedStrings = .adopt(raw, count);
     defer cut.deinit();
-    try expectNames(&.{"eadme.txt"}, cut.items);
+    try expectNames(&.{"eadme.txt"}, cut);
 }
 
 test "a storage no driver opens fails, naming the driver asked for" {
@@ -430,10 +430,10 @@ test "a storage of the app's own is enumerated and globbed as SDL's are" {
 
     const all = try own.globDirectory("", null, .{});
     defer all.deinit();
-    try expectNames(&.{ "a", "sub", "sub/b" }, all.items);
+    try expectNames(&.{ "a", "sub", "sub/b" }, all);
     const deep = try own.globDirectory("sub", "?", .{});
     defer deep.deinit();
-    try expectNames(&.{"b"}, deep.items);
+    try expectNames(&.{"b"}, deep);
 
     // A receiver that stopped gets no more entries, and its failure is the
     // enumeration's though the context returned true.
@@ -493,7 +493,7 @@ test "a context that returns false once told to stop has not failed" {
     const all = try own.globDirectory("", "*", .{});
     defer all.deinit();
     try expectEqual(@as(usize, 2), unwinds.stops);
-    try expectNames(&.{ "one", "two" }, all.items);
+    try expectNames(&.{ "one", "two" }, all);
 }
 
 /// A storage with the file "readme" in every directory asked for.
@@ -512,7 +512,7 @@ const Everywhere = struct {
 fn foldKeepsLength(everywhere: *Storage, directory: [:0]const u8) !bool {
     var count: c_int = 0;
     const found = c.storage.SDL_GlobStorageDirectory(everywhere.toRaw(), directory, "readme", c.filesystem.SDL_GLOB_CASEINSENSITIVE, &count) orelse return error.SdlFailed;
-    ownership.Owned([]const [*:0]u8).adopt(ownership.pointerSlice(found, count)).deinit();
+    ownership.OwnedStrings.adopt(found, count).deinit();
     return count == 1;
 }
 
@@ -558,7 +558,7 @@ test "the code points a glob refuses are those SDL folds to another length" {
         try expect(try foldKeepsLength(own, one[0..end :0]));
         const found = try own.globDirectory(one[0..end :0], "readme", .{ .caseinsensitive = true });
         defer found.deinit();
-        try expectNames(&.{"readme"}, found.items);
+        try expectNames(&.{"readme"}, found);
     }
     try expectEqual(@as(usize, 0), len);
     try expectEqual(@as(usize, 129), changing);
@@ -646,12 +646,12 @@ test "a backend that calls the root a slash is read as the others are" {
     try expect(!count.wrong_dirname);
     const saves = try steam.globDirectory("", "*.sav", .{});
     defer saves.deinit();
-    try expectNames(&.{ "one.sav", "two.sav" }, saves.items);
+    try expectNames(&.{ "one.sav", "two.sav" }, saves);
 
     // Why the backend is asked first: "" matches nothing there.
     var raw_count: c_int = -1;
     const raw = c.storage.SDL_GlobStorageDirectory(steam.toRaw(), "", "*.sav", 0, &raw_count) orelse return error.SdlFailed;
-    const missed: ownership.Owned([]const [*:0]u8) = .adopt(ownership.pointerSlice(raw, raw_count));
+    const missed: ownership.OwnedStrings = .adopt(raw, raw_count);
     defer missed.deinit();
-    try expectEqual(@as(usize, 0), missed.items.len);
+    try expectEqual(@as(usize, 0), missed.len());
 }

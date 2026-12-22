@@ -21,19 +21,20 @@
 //! SDL sets no message here: a value it does not know is null.
 
 const c = @import("c.zig");
+const ownership = @import("ownership.zig");
 
 /// The bytes to keep apart what different threads write, so that they do
 /// not share a cache line: SDL's constant, 128, which is enough on common
 /// processors. `getCacheLineSize` asks the machine.
-pub const cache_line_size = c.cpuinfo.SDL_CACHELINE_SIZE;
+pub const cache_line_size: usize = c.cpuinfo.SDL_CACHELINE_SIZE;
 
 /// The logical processor cores that are online, at least 1. SDL counts them
 /// once. They are the system's: a container's quota is not taken off, and
 /// with glibc neither is the process's affinity, which
 /// `std.Thread.getCpuCount` does take off on Linux. Windows counts those of
 /// the program's processor group, at most 64. Any thread may call it.
-pub fn getNumLogicalCores() c_int {
-    return c.cpuinfo.SDL_GetNumLogicalCPUCores();
+pub fn getNumLogicalCores() usize {
+    return ownership.fromCount(c.cpuinfo.SDL_GetNumLogicalCPUCores());
 }
 
 /// The bytes in a line of the first-level cache, or null when the processor
@@ -45,26 +46,26 @@ pub fn getNumLogicalCores() c_int {
 /// SDL then looks up the processor's maker with no lock, keeps what it found
 /// for as long as the program runs, and by a wrong one can answer
 /// `cache_line_size` for ever.
-pub fn getCacheLineSize() ?c_int {
+pub fn getCacheLineSize() ?usize {
     return known(c.cpuinfo.SDL_GetCPUCacheLineSize());
 }
 
 /// The machine's memory in MiB, rounded down, or null when it is not known.
 /// SDL asks once. `std.process.totalSystemMemory` gives it in bytes. Any
 /// thread may call it.
-pub fn getSystemRam() ?c_int {
+pub fn getSystemRam() ?usize {
     return known(c.cpuinfo.SDL_GetSystemRAM());
 }
 
 /// The bytes in a page of the system's memory, or null when it is not known.
 /// SDL asks once. Any thread may call it.
-pub fn getSystemPageSize() ?c_int {
+pub fn getSystemPageSize() ?usize {
     return known(c.cpuinfo.SDL_GetSystemPageSize());
 }
 
 /// `value`, or null for the 0 SDL answers when it does not know.
-fn known(value: c_int) ?c_int {
-    return if (value > 0) value else null;
+fn known(value: c_int) ?usize {
+    return if (value > 0) ownership.fromCount(value) else null;
 }
 
 /// The alignment in bytes that the widest vector instructions of this

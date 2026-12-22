@@ -198,13 +198,13 @@ pub const Storage = opaque {
     /// with `deinit`, and the failures are as there, and `/` separates on
     /// every platform. On Steam, which lists no directories, a pattern
     /// matches only in `path` itself.
-    pub fn globDirectory(self: *Storage, path: [:0]const u8, pattern: ?[:0]const u8, flags: filesystem.GlobFlags) filesystem.GlobError!ownership.Owned([]const [*:0]u8) {
+    pub fn globDirectory(self: *Storage, path: [:0]const u8, pattern: ?[:0]const u8, flags: filesystem.GlobFlags) filesystem.GlobError!ownership.OwnedStrings {
         const wanted = relative(path);
         if (flags.caseinsensitive) if (pattern) |text| try directory_walk.checkFolded(wanted, text);
         const base = if (wanted.len == 0) try self.globRoot() else wanted;
         var count: c_int = 0;
         const list = try err.nonNull(c.storage.SDL_GlobStorageDirectory(self.toRaw(), base, ownership.cString(pattern), @backingInt(flags), &count));
-        return .adopt(ownership.pointerSlice(list, count));
+        return .adopt(list, count);
     }
 
     /// The root as SDL's glob must be given it. The glob skips one byte of

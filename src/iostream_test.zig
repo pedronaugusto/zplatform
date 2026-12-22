@@ -4,6 +4,7 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const iostream = @import("iostream.zig");
+const ownership = @import("ownership.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
@@ -255,7 +256,7 @@ test "memory is written in place, a write past its end stops there, and constant
     try expectError(error.SdlFailed, constant.write("x"));
     try expectEqual(Status.readonly, constant.getStatus());
     // A stale refusal does not spoil a load.
-    const data = try iostream.loadFileIo(constant, false);
+    const data = try iostream.loadFileIo(constant);
     defer data.deinit();
     try expectEqualStrings("abcd", data.items);
 
@@ -347,12 +348,14 @@ test "every memory stream gives back what SDL allocated for it" {
             const dropped = try IoStream.fromDynamicMem();
             _ = try dropped.stream.write("abc");
             try dropped.close();
-            const data = try iostream.loadFileIo(try IoStream.fromConstMem("abc"), true);
+            const constant = try IoStream.fromConstMem("abc");
+            const data = try iostream.loadFileIo(constant);
             data.deinit();
+            try constant.close();
             var source: Source = .{ .steps = &.{ .{ .give = "abc" }, .broken } };
-            try expectError(error.SdlFailed, iostream.loadFileIo(try IoStream.open(&source), true));
-            var unclosed: Source = .{ .steps = &.{.{ .give = "abc" }}, .close_result = false };
-            try expectError(error.SdlFailed, iostream.loadFileIo(try IoStream.open(&unclosed), true));
+            const broken = try IoStream.open(&source);
+            try expectError(error.SdlFailed, iostream.loadFileIo(broken));
+            try broken.close();
         }
     };
     // The first run sets up SDL's lazy state (its table of properties).
@@ -490,7 +493,7 @@ test "a stream that only writes refuses reads, and a flush carries its status" {
     var buffer: [4]u8 = undefined;
     try expectError(error.SdlFailed, stream.read(&buffer));
     try expectEqual(Status.writeonly, stream.getStatus());
-    try expectError(error.SdlFailed, iostream.loadFileIo(stream, false));
+    try expectError(error.SdlFailed, iostream.loadFileIo(stream));
 
     try expectEqual(@as(usize, 3), try stream.write("abcd"));
     try expectEqual(Status.not_ready, stream.getStatus());
@@ -654,10 +657,10 @@ test "a file is saved, loaded with a 0 after it, and refused when it is not ther
     defer empty.deinit();
     try expectEqual(@as(usize, 0), empty.items.len);
 
-    // From where the stream is, and left open unless asked.
+    // From where the stream is, and left open.
     const stream = try IoStream.fromConstMem("0123456789");
     _ = try stream.seek(4, .set);
-    const rest = try iostream.loadFileIo(stream, false);
+    const rest = try iostream.loadFileIo(stream);
     defer rest.deinit();
     try expectEqualStrings("456789", rest.items);
     try expectEqual(@as(u64, 10), try stream.tell());
@@ -667,27 +670,29 @@ test "a file is saved, loaded with a 0 after it, and refused when it is not ther
 test "a load that fails midway fails, where SDL's own returns the part" {
     try headless.setUp();
     var source: Source = .{ .steps = &.{ .{ .give = "abc" }, .broken } };
-    try expectError(error.SdlFailed, iostream.loadFileIo(try IoStream.open(&source), true));
+    const stream = try IoStream.open(&source);
+    try expectError(error.SdlFailed, iostream.loadFileIo(stream));
     try expectEqualStrings("scripted read failure", err.lastError());
+    // Left open, also after a failure.
+    try expectEqual(@as(u32, 0), source.closes);
+    try stream.close();
     try expectEqual(@as(u32, 1), source.closes);
 
-    // Left open on request, also after a failure.
-    var open: Source = .{ .steps = &.{.fail} };
-    const stream = try IoStream.open(&open);
-    try expectError(error.SdlFailed, iostream.loadFileIo(stream, false));
-    try expectEqual(@as(u32, 0), open.closes);
-    try stream.close();
-
-    // A close that fails is reported, and the stream is gone. What was
-    // loaded is freed (the test of SDL's allocations above).
+    // A close that fails is the caller's to see, and what was loaded stays.
     var unclosed: Source = .{ .steps = &.{.{ .give = "abc" }}, .close_result = false };
-    try expectError(error.SdlFailed, iostream.loadFileIo(try IoStream.open(&unclosed), true));
+    const unclosed_stream = try IoStream.open(&unclosed);
+    const kept = try iostream.loadFileIo(unclosed_stream);
+    defer kept.deinit();
+    try expectError(error.SdlFailed, unclosed_stream.close());
     try expectEqualStrings("scripted close failure", err.lastError());
     try expectEqual(@as(u32, 1), unclosed.closes);
+    try expectEqualStrings("abc", kept.items);
 
     // A wait is waited out.
     var slow: Source = .{ .steps = &.{ .wait, .{ .give = "abc" }, .wait, .wait, .{ .give = "def" } } };
-    const data = try iostream.loadFileIo(try IoStream.open(&slow), true);
+    const slow_stream = try IoStream.open(&slow);
+    defer slow_stream.close() catch {};
+    const data = try iostream.loadFileIo(slow_stream);
     defer data.deinit();
     try expectEqualStrings("abcdef", data.items);
 
@@ -732,7 +737,9 @@ test "a stream that stops with no reason is a failure with a message, not the en
 
     var loaded_from: Mute = .{};
     err.clearError();
-    try expectError(error.SdlFailed, iostream.loadFileIo(try loaded_from.open(), true));
+    const loaded_stream = try loaded_from.open();
+    defer loaded_stream.close() catch {};
+    try expectError(error.SdlFailed, iostream.loadFileIo(loaded_stream));
     try expectMessage("no reason");
     try expectEqual(@as(usize, 0), loaded_from.left);
 }
@@ -759,7 +766,8 @@ const Empty = struct {
 test "an empty stream loads as empty, and left not ready is refused, where SDL would wait for ever" {
     try headless.setUp();
     const empty = try IoStream.fromConstMem("");
-    const nothing = try iostream.loadFileIo(empty, true);
+    defer empty.close() catch {};
+    const nothing = try iostream.loadFileIo(empty);
     defer nothing.deinit();
     try expectEqual(@as(usize, 0), nothing.items.len);
 
@@ -768,25 +776,38 @@ test "an empty stream loads as empty, and left not ready is refused, where SDL w
     defer stream.close() catch {};
     var buffer: [1]u8 = undefined;
     try expectError(error.NotReady, stream.read(&buffer));
-    try expectError(error.NotReady, iostream.loadFileIo(stream, false));
+    try expectError(error.NotReady, iostream.loadFileIo(stream));
 }
 
 test "a save survives short writes and reports a failed close, where SDL's own does neither" {
     try headless.setUp();
     const data = "abcdefghijk";
     var sink: Sink = .{};
-    try iostream.saveFileIo(try IoStream.open(&sink), data, true);
+    const stream = try IoStream.open(&sink);
+    try iostream.saveFileIo(stream, data);
     try expectEqualStrings(data, sink.held());
-    try expectEqual(@as(u32, 1), sink.closes);
+    try expectEqual(@as(u32, 0), sink.closes);
+    try stream.close();
 
+    // Left open, also after a failure.
     var full: Sink = .{ .limit = 5 };
-    try expectError(error.SdlFailed, iostream.saveFileIo(try IoStream.open(&full), data, true));
+    const full_stream = try IoStream.open(&full);
+    try expectError(error.SdlFailed, iostream.saveFileIo(full_stream, data));
     try expectEqualStrings("scripted write failure", err.lastError());
-    try expectEqual(@as(u32, 1), full.closes);
+    try expectEqual(@as(u32, 0), full.closes);
+    try full_stream.close();
 
     var unclosed: Sink = .{ .close_result = false };
-    try expectError(error.SdlFailed, iostream.saveFileIo(try IoStream.open(&unclosed), data, true));
+    const unclosed_stream = try IoStream.open(&unclosed);
+    // As saveFile does with the stream it opens.
+    try expectError(error.SdlFailed, ownership.closeAfter(unclosed_stream, iostream.saveFileIo(unclosed_stream, data)));
     try expectEqualStrings("scripted close failure", err.lastError());
+    try expectEqual(@as(u32, 1), unclosed.closes);
+    // A failed write is closed after too, and is what comes back.
+    var both: Sink = .{ .limit = 5 };
+    const both_stream = try IoStream.open(&both);
+    try expectError(error.SdlFailed, ownership.closeAfter(both_stream, iostream.saveFileIo(both_stream, data)));
+    try expectEqual(@as(u32, 1), both.closes);
 
     // The SDL behaviour these take the place of (UPSTREAM.md): when either
     // fails, SDL has changed, and SDL_SaveFile_IO may be wrapped.

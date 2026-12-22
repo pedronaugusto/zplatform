@@ -3,6 +3,7 @@ const c = @import("c.zig");
 const err = @import("error.zig");
 const iostream = @import("iostream.zig");
 const pixels = @import("pixels.zig");
+const properties = @import("properties.zig");
 const surface = @import("surface.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
@@ -16,6 +17,7 @@ const Rect = c.rect.SDL_Rect;
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualSlices = std.testing.expectEqualSlices;
+const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
 const red: Color = .{ .r = 255, .g = 0, .b = 0, .a = 255 };
@@ -134,19 +136,24 @@ test "a blit copies, scales, stretches, tiles and nine-grids, and refuses a lock
     try src.stretch(.{ .x = 1, .y = 1, .w = 1, .h = 1 }, dst, null, .nearest);
     try expectEqual(blue, try dst.readPixel(0, 7));
 
-    try src.blitTiled(null, dst, null);
+    try src.blitTiled(null, dst, null, .{});
     try expectEqual(red, try dst.readPixel(2, 2));
     try expectEqual(blue, try dst.readPixel(7, 7));
-    try src.blitTiledWithScale(null, 2, .nearest, dst, null);
+    try src.blitTiled(null, dst, null, .{ .scale = 2, .mode = .nearest });
     try expectEqual(red, try dst.readPixel(1, 1));
     try expectEqual(blue, try dst.readPixel(2, 2));
+    try expectError(error.SdlFailed, src.blitTiled(null, dst, null, .{ .scale = -1 }));
 
     // A 2x2 source as a nine-grid of 1-pixel corners: the bottom-right
-    // corner stays one pixel, scaled by 1.
+    // corner stays one pixel, unless it is scaled.
     try dst.fillRect(null, 0);
-    try src.blit9Grid(null, 1, 1, 1, 1, 1, .nearest, dst, null);
+    try src.blit9Grid(null, dst, null, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .mode = .nearest });
     try expectEqual(blue, try dst.readPixel(7, 7));
     try expectEqual(red, try dst.readPixel(0, 0));
+    try expectEqual(blue, try dst.readPixel(1, 1));
+    try src.blit9Grid(null, dst, null, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .scale = 2, .mode = .nearest });
+    try expectEqual(red, try dst.readPixel(1, 1));
+    try expectEqual(blue, try dst.readPixel(2, 2));
 
     try dst.lock();
     try expectError(error.SdlFailed, src.blit(null, dst, null));
@@ -196,11 +203,11 @@ test "convert, duplicate, scale and rotate return new surfaces the caller owns" 
     defer src.destroy();
     try src.writePixel(3, 0, blue);
 
-    const converted = try src.convert(.xrgb8888);
+    const converted = try src.convert(.xrgb8888, .{});
     defer converted.destroy();
     try expectEqual(PixelFormat.xrgb8888, converted.getFormat());
     try expectEqual(blue, try converted.readPixel(3, 0));
-    try expectError(error.SdlFailed, src.convert(.unknown));
+    try expectError(error.SdlFailed, src.convert(.unknown, .{}));
 
     const copy = try src.duplicate();
     defer copy.destroy();
@@ -217,7 +224,7 @@ test "convert, duplicate, scale and rotate return new surfaces the caller owns" 
     try expectEqual(@as(c_int, 2), turned.getWidth());
     try expectEqual(@as(c_int, 4), turned.getHeight());
 
-    const yuv = try src.convertAndColorspace(.yuy2, null, .bt709_limited, null);
+    const yuv = try src.convert(.yuy2, .{ .colorspace = .bt709_limited });
     defer yuv.destroy();
     try expectEqual(PixelFormat.yuy2, yuv.getFormat());
     try expectEqual(pixels.Colorspace.bt709_limited, yuv.getColorspace());
@@ -230,6 +237,58 @@ test "convert, duplicate, scale and rotate return new surfaces the caller owns" 
     const bits = try Surface.create(8, 1, .index1msb);
     defer bits.destroy();
     try expectError(error.SdlFailed, bits.flip(.horizontal));
+}
+
+test "a conversion fills what its options leave out as SDL does without any" {
+    try headless.setUp();
+    const src = try solid(4, 2, red);
+    defer src.destroy();
+    const props = try src.getProperties();
+
+    // One option given leaves the colorspace to be the format's default.
+    for ([_]PixelFormat{ .argb8888, .rgba128_float, .xrgb2101010, .yuy2, .nv12 }) |format| {
+        const plain = try src.convert(format, .{});
+        defer plain.destroy();
+        const filled = try src.convert(format, .{ .props = props });
+        defer filled.destroy();
+        try expectEqual(plain.getColorspace(), filled.getColorspace());
+        try expectEqualSlices(u8, plain.getPixels().?, filled.getPixels().?);
+    }
+
+    // A colorspace alone leaves the source's HDR properties to convert by,
+    // which count from a YUV format to a linear one, and no others would do.
+    const yuv = try src.convert(.yuy2, .{});
+    defer yuv.destroy();
+    const yuv_props = try yuv.getProperties();
+    try yuv_props.set(.SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 2);
+    const none = try properties.Properties.create();
+    defer none.destroy();
+    const from_sdl = try yuv.convert(.rgba128_float, .{});
+    defer from_sdl.destroy();
+    const filled_in = try yuv.convert(.rgba128_float, .{ .colorspace = .srgb_linear });
+    defer filled_in.destroy();
+    const from_none = try yuv.convert(.rgba128_float, .{ .props = none });
+    defer from_none.destroy();
+    try expectEqualSlices(u8, from_sdl.getPixels().?, filled_in.getPixels().?);
+    try expect(!std.mem.eql(u8, from_sdl.getPixels().?, from_none.getPixels().?));
+
+    // A palette alone is the copy's.
+    const palette = try pixels.Palette.create(2);
+    defer palette.destroy();
+    palette.setColors(&.{ blue, red }, 0);
+    const indexed = try src.convert(.index8, .{ .palette = palette });
+    defer indexed.destroy();
+    try expectEqual(palette, indexed.getPalette().?);
+    try expectEqual(@as(u8, 1), indexed.getPixels().?[0]);
+
+    // The source's own colorspace is asked for by `.unknown`.
+    try src.setColorspace(.srgb_linear);
+    const kept = try src.convert(.argb8888, .{ .colorspace = .unknown });
+    defer kept.destroy();
+    try expectEqual(pixels.Colorspace.srgb_linear, kept.getColorspace());
+    const default = try src.convert(.argb8888, .{});
+    defer default.destroy();
+    try expectEqual(pixels.Colorspace.srgb, default.getColorspace());
 }
 
 test "an indexed surface takes a palette, which it shares by reference" {
@@ -319,23 +378,23 @@ test "an image round-trips through BMP and PNG, in memory and on disk" {
     const memory = try IoStream.fromDynamicMem();
     defer memory.close() catch {};
     const stream = memory.stream;
-    try src.saveBmpIo(stream, false);
+    try src.saveBmpIo(stream);
     _ = try stream.seek(0, .set);
-    const bmp = try Surface.loadBmpIo(stream, false);
+    const bmp = try Surface.loadBmpIo(stream);
     defer bmp.destroy();
     try expectEqual(blue, try bmp.readPixel(2, 1));
     _ = try stream.seek(0, .set);
-    const any = try Surface.loadIo(stream, false);
+    const any = try Surface.loadIo(stream);
     any.destroy();
     // BMP data is no PNG.
     _ = try stream.seek(0, .set);
-    try expectError(error.SdlFailed, Surface.loadPngIo(stream, false));
+    try expectError(error.SdlFailed, Surface.loadPngIo(stream));
 
-    const png_stream = (try IoStream.fromDynamicMem()).stream;
-    try src.savePngIo(png_stream, false);
-    _ = try png_stream.seek(0, .set);
-    // SDL closes the stream it was told to.
-    const png = try Surface.loadPngIo(png_stream, true);
+    const png_memory = try IoStream.fromDynamicMem();
+    defer png_memory.close() catch {};
+    try src.savePngIo(png_memory.stream);
+    _ = try png_memory.stream.seek(0, .set);
+    const png = try Surface.loadPngIo(png_memory.stream);
     defer png.destroy();
     try expectEqual(red, try png.readPixel(0, 0));
 
@@ -360,7 +419,8 @@ test "an image round-trips through BMP and PNG, in memory and on disk" {
     try expectError(error.SdlFailed, Surface.loadBmp(".zig-cache/tmp/zplatform-no-such-image.bmp"));
     try expectError(error.SdlFailed, Surface.loadPng(bmp_path));
     const garbage_stream = try IoStream.fromConstMem("not an image at all");
-    try expectError(error.SdlFailed, Surface.loadBmpIo(garbage_stream, true));
+    defer garbage_stream.close() catch {};
+    try expectError(error.SdlFailed, Surface.loadBmpIo(garbage_stream));
 }
 
 /// A stream that takes `room` bytes and no more, at most `step` at a time,
@@ -402,7 +462,7 @@ const Sink = struct {
     }
 };
 
-test "a stream that takes a part of an image is a failure, and is closed on every path" {
+test "a stream that takes a part of an image is a failure, and is left open on every path" {
     try headless.setUp();
     const src = try solid(8, 8, red);
     defer src.destroy();
@@ -413,33 +473,66 @@ test "a stream that takes a part of an image is a failure, and is closed on ever
     try expect(c.surface.SDL_SavePNG_IO(src.toRaw(), (try cut.open()).toRaw(), true));
     try expectEqual(@as(u32, 1), cut.closed);
     cut = .{ .room = 10 };
-    try expectError(error.SdlFailed, src.savePngIo(try cut.open(), true));
+    const cut_stream = try cut.open();
+    try expectError(error.SdlFailed, src.savePngIo(cut_stream));
     try expect(err.lastError().len > 0);
+    try expectEqual(@as(u32, 0), cut.closed);
+    try cut_stream.close();
     try expectEqual(@as(u32, 1), cut.closed);
 
     var whole: Sink = .{ .room = 1 << 20 };
-    try src.savePngIo(try whole.open(), true);
+    const whole_stream = try whole.open();
+    try src.savePngIo(whole_stream);
     try expect(whole.room < 1 << 20);
-    try expectEqual(@as(u32, 1), whole.closed);
+    try expectEqual(@as(u32, 0), whole.closed);
+    try whole_stream.close();
 
     // Seven bytes at a time, the same image as in one piece.
     var slow: Sink = .{ .room = 1 << 20, .step = 7 };
-    try src.savePngIo(try slow.open(), true);
+    const slow_stream = try slow.open();
+    try src.savePngIo(slow_stream);
     try expectEqual(whole.room, slow.room);
-    try expectEqual(@as(u32, 1), slow.closed);
+    try expectEqual(@as(u32, 0), slow.closed);
+    try slow_stream.close();
 
-    // SDL has no BMP of 4 bits a pixel, and returns before it closes.
+    // SDL has no BMP of 4 bits a pixel.
     const four_bits = try Surface.create(4, 4, .index4msb);
     defer four_bits.destroy();
     _ = try four_bits.createPalette();
     var unprepared: Sink = .{ .room = 1 << 20 };
-    try expectError(error.SdlFailed, four_bits.saveBmpIo(try unprepared.open(), true));
-    try expectEqual(@as(u32, 1), unprepared.closed);
+    const unprepared_stream = try unprepared.open();
+    try expectError(error.SdlFailed, four_bits.saveBmpIo(unprepared_stream));
+    try expectEqual(@as(u32, 0), unprepared.closed);
+    try unprepared_stream.close();
     var saved: Sink = .{ .room = 1 << 20 };
-    try src.saveBmpIo(try saved.open(), true);
-    try expectEqual(@as(u32, 1), saved.closed);
+    const saved_stream = try saved.open();
+    try src.saveBmpIo(saved_stream);
+    try expectEqual(@as(u32, 0), saved.closed);
+    try saved_stream.close();
 
     try expectError(error.SdlFailed, src.savePng(".zig-cache/tmp/zplatform-no-such-directory/image.png"));
+}
+
+test "P010 is for the caller's own pixels, in a colorspace that is named" {
+    try headless.setUp();
+    // What SDL refuses here (UPSTREAM.md): when either passes, SDL has changed.
+    try expectError(error.SdlFailed, Surface.create(4, 2, .p010));
+    try expectEqualStrings("That operation is not supported", err.lastError());
+    const src: [4 * 4 * 2]u8 = @splat(0xff);
+    var dst: [8 * 2 + 8]u8 = @splat(0);
+    const from: surface.Image([]const u8) = .{ .bytes = &src, .format = .rgba32, .pitch = 16 };
+    const to: surface.Image([]u8) = .{ .bytes = &dst, .format = .p010, .pitch = 8 };
+    try expectError(error.SdlFailed, surface.convertPixels(4, 2, from, to, .{}));
+    try expectEqualStrings("Unsupported YUV colorspace", err.lastError());
+
+    try surface.convertPixels(4, 2, from, to, .{ .dst_colorspace = .bt2020_full });
+    const plain = dst;
+    // The destination's properties say how bright its white is.
+    const props = try properties.Properties.create();
+    defer props.destroy();
+    try props.set(.SDL_PROP_SURFACE_SDR_WHITE_POINT_FLOAT, 1000);
+    try surface.convertPixels(4, 2, from, to, .{ .dst_colorspace = .bt2020_full, .dst_props = props });
+    try expect(std.mem.readInt(u16, dst[0..2], .native) > std.mem.readInt(u16, plain[0..2], .native));
 }
 
 test "pixels convert and premultiply between caller buffers" {
@@ -447,23 +540,24 @@ test "pixels convert and premultiply between caller buffers" {
     // RGBA32 is the bytes R, G, B, A in memory, whatever the byte order.
     const src = [_]u8{ 0x80, 0x40, 0x20, 0x80, 0x80, 0x40, 0x20, 0x80, 0x80, 0x40, 0x20, 0x80, 0x80, 0x40, 0x20, 0x80 };
     var dst: [4 * 4]u8 = undefined;
-    try surface.convertPixels(2, 2, PixelFormat.rgba32, &src, 8, PixelFormat.bgra32, &dst, 8);
+    try surface.convertPixels(2, 2, .{ .bytes = &src, .format = .rgba32, .pitch = 8 }, .{ .bytes = &dst, .format = .bgra32, .pitch = 8 }, .{});
     try expectEqualSlices(u8, &[_]u8{ 0x20, 0x40, 0x80, 0x80 }, dst[0..4]);
 
     var premultiplied: [4 * 4]u8 = undefined;
-    try surface.premultiplyAlpha(2, 2, PixelFormat.rgba32, &src, 8, PixelFormat.rgba32, &premultiplied, 8, false);
+    try surface.premultiplyAlpha(2, 2, .{ .bytes = &src, .format = .rgba32, .pitch = 8 }, .{ .bytes = &premultiplied, .format = .rgba32, .pitch = 8 }, false);
     try expectEqual(@as(u8, 0x80), premultiplied[3]);
     try expect(premultiplied[0] < 0x80 and premultiplied[0] >= 0x3f);
 
     var again: [4 * 4]u8 = undefined;
-    try surface.convertPixelsAndColorspace(
+    try surface.convertPixels(
         2,
         2,
-        .{ .bytes = &src, .format = PixelFormat.rgba32, .pitch = 8 },
-        .{ .bytes = &again, .format = PixelFormat.rgba32, .colorspace = .srgb, .pitch = 8 },
+        .{ .bytes = &src, .format = .rgba32, .pitch = 8 },
+        .{ .bytes = &again, .format = .rgba32, .pitch = 8 },
+        .{ .dst_colorspace = .srgb },
     );
     try expectEqualSlices(u8, &src, &again);
-    try expectError(error.SdlFailed, surface.convertPixels(2, 2, .rgba8888, &src, 0, .rgba8888, &dst, 8));
+    try expectError(error.SdlFailed, surface.convertPixels(2, 2, .{ .bytes = &src, .format = .rgba8888, .pitch = 0 }, .{ .bytes = &dst, .format = .rgba8888, .pitch = 8 }, .{}));
 }
 
 test "imageLen counts the planes SDL reads" {

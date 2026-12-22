@@ -433,11 +433,11 @@ test "an entry may enumerate again, and remove what it was given" {
 
 /// Fails unless `list` holds `names` in some order. `/` in a name stands
 /// for the platform's separator.
-fn expectNames(names: []const []const u8, list: []const [*:0]u8) !void {
-    try expectEqual(names.len, list.len);
+fn expectNames(names: []const []const u8, list: ownership.OwnedStrings) !void {
+    try expectEqual(names.len, list.len());
     for (names) |name| {
-        for (list) |found| {
-            if (samePath(name, std.mem.span(found))) break;
+        for (0..list.len()) |index| {
+            if (samePath(name, list.at(index))) break;
         } else return error.NameMissing;
     }
 }
@@ -473,12 +473,12 @@ test "a glob matches in one directory per separator, and null matches the whole 
     for (cases) |case| {
         const live = headless.counts().live;
         const list = try filesystem.globDirectory(path, case.pattern, case.flags);
-        try expectNames(case.names, list.items);
+        try expectNames(case.names, list);
         // One block holds the pointers, their NULL and the strings.
         try expectEqual(live + 1, headless.counts().live);
-        if (list.items.len > 0) {
-            const strings = @intFromPtr(list.items.ptr) + (list.items.len + 1) * @sizeOf(usize);
-            try expectEqual(strings, @intFromPtr(list.items[0]));
+        if (list.len() > 0) {
+            const strings = @intFromPtr(list.list.items.ptr) + (list.len() + 1) * @sizeOf(usize);
+            try expectEqual(strings, @intFromPtr(list.at(0).ptr));
         }
         list.deinit();
         try expectEqual(live, headless.counts().live);
@@ -505,16 +505,16 @@ test "a case-insensitive glob refuses a path whose folding changes its length" {
     // for a null pattern.
     const sensitive = try filesystem.globDirectory(path, "readme", .{});
     defer sensitive.deinit();
-    try expectNames(&.{"readme"}, sensitive.items);
+    try expectNames(&.{"readme"}, sensitive);
     const everything = try filesystem.globDirectory(path, null, insensitive);
     defer everything.deinit();
-    try expectNames(&.{"readme"}, everything.items);
+    try expectNames(&.{"readme"}, everything);
 
     // Why: SDL misses the file that is there (UPSTREAM.md). This folding
     // grows, so SDL looks too early in the string, not past its end.
     var count: c_int = -1;
     const missed = c.filesystem.SDL_GlobDirectory(path, "readme", c.filesystem.SDL_GLOB_CASEINSENSITIVE, &count) orelse return error.SdlFailed;
-    defer ownership.Owned([]const [*:0]u8).adopt(ownership.pointerSlice(missed, count)).deinit();
+    defer ownership.OwnedStrings.adopt(missed, count).deinit();
     try expectEqual(@as(c_int, 0), count);
 }
 

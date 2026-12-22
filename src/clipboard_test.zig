@@ -55,8 +55,8 @@ test "text round-trips through the clipboard, and an empty string clears it" {
     try expect(clipboard.hasData(text_mime));
     const mimes = try clipboard.getMimeTypes();
     defer mimes.deinit();
-    try expectEqual(@as(usize, 1), mimes.items.len);
-    try expectEqualStrings(text_mime, std.mem.span(mimes.items[0]));
+    try expectEqual(@as(usize, 1), mimes.len());
+    try expectEqualStrings(text_mime, mimes.at(0));
 
     try clipboard.setText("");
     try expect(!clipboard.hasText());
@@ -89,7 +89,7 @@ test "a provider is asked per read, and cleaned up once when replaced" {
     defer init.quitSubSystem(video);
     const before = liveBaseline();
     var offer: Offer = .{};
-    try clipboard.setData(&offer, &.{ "image/png", "text/x-empty", "text/x-nothing" });
+    try clipboard.setData(&.{ "image/png", "text/x-empty", "text/x-nothing" }, &offer);
     if (before) |count| try expectEqual(count + 1, callback.live().?);
     try expect(clipboard.hasData("image/png"));
     try expect(!clipboard.hasData("image/jpeg"));
@@ -110,8 +110,8 @@ test "a provider is asked per read, and cleaned up once when replaced" {
 
     const mimes = try clipboard.getMimeTypes();
     defer mimes.deinit();
-    try expectEqual(@as(usize, 3), mimes.items.len);
-    try expectEqualStrings("text/x-nothing", std.mem.span(mimes.items[2]));
+    try expectEqual(@as(usize, 3), mimes.len());
+    try expectEqualStrings("text/x-nothing", mimes.at(2));
 
     try expectEqual(@as(usize, 0), offer.cleaned);
     try clipboard.setText("replaced");
@@ -126,17 +126,17 @@ test "a provider is cleaned up by clearData and by video quitting" {
     try startVideo();
     const before = liveBaseline();
     var first: Offer = .{};
-    try clipboard.setData(&first, &.{"image/png"});
+    try clipboard.setData(&.{"image/png"}, &first);
     try clipboard.clearData();
     try expectEqual(@as(usize, 1), first.cleaned);
     const empty = try clipboard.getMimeTypes();
     defer empty.deinit();
-    try expectEqual(@as(usize, 0), empty.items.len);
+    try expectEqual(@as(usize, 0), empty.len());
 
     var second: Offer = .{};
-    try clipboard.setData(&second, &.{"image/png"});
+    try clipboard.setData(&.{"image/png"}, &second);
     var third: Offer = .{};
-    try clipboard.setData(&third, &.{"image/png"});
+    try clipboard.setData(&.{"image/png"}, &third);
     try expectEqual(@as(usize, 1), second.cleaned);
     try expectEqual(@as(usize, 0), third.cleaned);
     init.quitSubSystem(video);
@@ -149,7 +149,7 @@ test "a refused offer is cleaned up before setData returns" {
     try expect(!init.wasInit(video).video);
     const before = liveBaseline();
     var offer: Offer = .{};
-    try expectError(error.SdlFailed, clipboard.setData(&offer, &.{"image/png"}));
+    try expectError(error.SdlFailed, clipboard.setData(&.{"image/png"}, &offer));
     try expectEqual(@as(usize, 1), offer.cleaned);
     if (before) |count| try expectEqual(count, callback.live().?);
 
@@ -157,7 +157,7 @@ test "a refused offer is cleaned up before setData returns" {
     defer init.quitSubSystem(video);
     // No mime type to offer.
     var nothing: Offer = .{};
-    try expectError(error.SdlFailed, clipboard.setData(&nothing, &.{}));
+    try expectError(error.SdlFailed, clipboard.setData(&.{}, &nothing));
     try expectEqual(@as(usize, 1), nothing.cleaned);
     if (before) |count| try expectEqual(count, callback.live().?);
 }

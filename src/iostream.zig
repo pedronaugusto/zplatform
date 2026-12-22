@@ -365,7 +365,7 @@ pub const IoStream = opaque {
     /// copies the text through a block it allocates on each call. Without
     /// memory for it nothing is written, and the error is `NotReady` when
     /// that is how the transfer before ended.
-    pub fn print(self: *IoStream, comptime fmt: []const u8, args: anytype) IoError!void {
+    pub fn print(self: *IoStream, comptime fmt: []const u8, args: anytype) (IoError || err.TooLong)!void {
         // format.bounded marks a text it cut, which a file must not hold.
         if (std.fmt.count(fmt, args) > max_print_len) return error.TooLong;
         var buffer: [max_print_len + 1]u8 = undefined;
@@ -470,8 +470,6 @@ fn position(result: i64) Error!u64 {
 /// A stream over memory SDL allocates and grows, from
 /// `IoStream.fromDynamicMem`. Write through `stream`, then end it once:
 /// with `take`, which hands the memory over, or `close`, which frees it.
-/// Passing `stream` to a function with `close_io` true ends it as `close`
-/// does, and neither may follow: pass false.
 ///
 /// After a write that failed for want of memory, do not use this again, not
 /// even to end it: SDL may have moved the memory and still name the old
@@ -515,7 +513,8 @@ pub const DynamicMem = struct {
     }
 
     fn contents(self: DynamicMem) Error![]u8 {
-        const len = aegis.int.cast(usize, try self.stream.getSize()) catch return error.TooLong;
+        const len = aegis.int.cast(usize, try self.stream.getSize()) catch
+            aegis.assert.never("a memory stream holds more than memory does");
         if (len == 0) return &.{};
         const group = try self.stream.getProperties();
         const memory = group.get(.SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER, null) orelse {
@@ -768,18 +767,16 @@ pub const Writer = struct {
 /// whole file when a read fails midway; this fails. A file that was read
 /// whole is returned even if closing it fails, as nothing was written that
 /// could be lost.
-pub fn loadFile(path: [:0]const u8) IoError!Owned([:0]u8) {
+pub fn loadFile(path: [:0]const u8) (IoError || err.TooLong)!Owned([:0]u8) {
     const stream = try IoStream.fromFile(path, .read);
-    const loaded = load(stream);
     // glint-ignore: Z026 -- open for reading alone, so a failed close loses nothing
-    stream.close() catch {};
-    return loaded;
+    defer stream.close() catch {};
+    return loadFileIo(stream);
 }
 
 /// Everything from `stream`'s position to its end, with a 0 byte after it
-/// that its length does not count. The caller frees it with `deinit`.
-/// `stream` is closed before this returns when `close_io` is true, also
-/// when it fails.
+/// that its length does not count. The caller frees it with `deinit`. The
+/// stream stays open, whether this fails or not, and the caller closes it.
 ///
 /// A non-blocking stream is waited for, a millisecond at a time and without
 /// limit. A file whose size the system gives as 0 though it has contents
@@ -788,27 +785,13 @@ pub fn loadFile(path: [:0]const u8) IoError!Owned([:0]u8) {
 /// Fails when a read fails or stops with no reason given, for a stream that
 /// only writes (a file opened so and still empty loads as empty), and with
 /// `error.NotReady` for an empty stream whose last transfer was not ready,
-/// on which SDL would wait for ever. With `close_io` it also fails when
-/// closing fails, since the stream may have been written to, and what was
-/// loaded is freed: to keep it, pass false and close the stream after.
+/// on which SDL would wait for ever.
 ///
 /// On Windows, a file with more left to read than SDL's 32-bit sizes reach,
 /// as any whole one of 4 GiB or more has, is `error.TooLong`, with nothing
 /// read: SDL would return a part of it as the whole. Read it with
 /// `IoStream.read`, which has no such limit.
-pub fn loadFileIo(stream: *IoStream, close_io: bool) IoError!Owned([:0]u8) {
-    const loaded = load(stream);
-    if (!close_io) return loaded;
-    const closed = stream.close();
-    const data = try loaded;
-    closed catch |failure| {
-        data.deinit();
-        return failure;
-    };
-    return data;
-}
-
-fn load(stream: *IoStream) IoError!Owned([:0]u8) {
+pub fn loadFileIo(stream: *IoStream) (IoError || err.TooLong)!Owned([:0]u8) {
     const size = c.iostream.SDL_GetIOSize(stream.toRaw());
     if (cutByWindows(stream, size)) return error.TooLong;
     // SDL reads nothing of an empty stream, so the status it judges is an
@@ -850,32 +833,27 @@ fn cutByWindows(stream: *IoStream, size: i64) bool {
 /// Writes `data` as the file at `path`, replacing one that exists, in
 /// place: a failure leaves part of it. Any thread may call it.
 ///
+/// Fails when a write fails and when closing the file does: a success is data
+/// the system has. When both fail, `lastError` may be the closing's.
+///
 /// It does what `SDL_SaveFile` does, and right where that is not
 /// (`saveFileIo`).
 pub fn saveFile(path: [:0]const u8, data: []const u8) Error!void {
-    return saveFileIo(try IoStream.fromFile(path, .write), data, true);
+    const stream = try IoStream.fromFile(path, .write);
+    return ownership.closeAfter(stream, saveFileIo(stream, data));
 }
 
-/// Writes all of `data` to `stream`, which is closed before this returns
-/// when `close_io` is true, also when it fails. A non-blocking stream is
-/// waited for, a millisecond at a time and without limit.
+/// Writes all of `data` to `stream`. A non-blocking stream is waited for, a
+/// millisecond at a time and without limit. The stream stays open, whether
+/// this fails or not, and the caller closes it: what a file has buffered
+/// reaches the system only then, so the close is checked too.
 ///
-/// Fails when a write fails, for a stream that only reads, and when closing
-/// fails: with `close_io` a success is data the system has. When both fail,
-/// `lastError` may be the closing's.
+/// Fails when a write fails, and for a stream that only reads.
 ///
 /// It takes the place of `SDL_SaveFile_IO`, which goes on from the wrong
 /// byte after a wait or a second short write and reports success, and drops
 /// a failed close (UPSTREAM.md).
-pub fn saveFileIo(stream: *IoStream, data: []const u8, close_io: bool) Error!void {
-    const saved = writeAll(stream, data);
-    if (!close_io) return saved;
-    const closed = stream.close();
-    try saved;
-    return closed;
-}
-
-fn writeAll(stream: *IoStream, data: []const u8) Error!void {
+pub fn saveFileIo(stream: *IoStream, data: []const u8) Error!void {
     var rest = data;
     while (rest.len > 0) {
         const written = stream.write(rest) catch |failure| switch (failure) {

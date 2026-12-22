@@ -42,7 +42,7 @@ const joystick = @import("joystick.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const timer = @import("timer.zig");
+const span = @import("span.zig");
 
 const Error = err.Error;
 const DeviceError = joystick.DeviceError;
@@ -417,15 +417,16 @@ pub const Gamepad = opaque {
 
     /// The gamepad's player index, or null when it has none. Any thread may
     /// call it.
-    pub fn getPlayerIndex(self: *Gamepad) ?c_int {
+    pub fn getPlayerIndex(self: *Gamepad) ?usize {
         return playerIndex(c.gamepad.SDL_GetGamepadPlayerIndex(self.toRaw()));
     }
 
     /// Sets the gamepad's player index, which may light a player LED; null
-    /// clears it. A gamepad that held the index loses it. Fails for a
-    /// negative index. Any thread may call it.
-    pub fn setPlayerIndex(self: *Gamepad, index: ?c_int) Error!void {
-        return err.ok(c.gamepad.SDL_SetGamepadPlayerIndex(self.toRaw(), index orelse -1));
+    /// clears it. A gamepad that held the index loses it. Fails with
+    /// `error.TooLong` as `Joystick.setPlayerIndex` does. Any thread may call
+    /// it.
+    pub fn setPlayerIndex(self: *Gamepad, index: ?usize) (Error || err.TooLong)!void {
+        return err.ok(c.gamepad.SDL_SetGamepadPlayerIndex(self.toRaw(), try rawPlayerIndex(index)));
     }
 
     /// The gamepad's USB vendor ID, or null when it is unknown. Any thread
@@ -544,21 +545,21 @@ pub const Gamepad = opaque {
     }
 
     /// The gamepad's number of touchpads. Any thread may call it.
-    pub fn getNumTouchpads(self: *Gamepad) c_int {
-        return c.gamepad.SDL_GetNumGamepadTouchpads(self.toRaw());
+    pub fn getNumTouchpads(self: *Gamepad) usize {
+        return ownership.fromCount(c.gamepad.SDL_GetNumGamepadTouchpads(self.toRaw()));
     }
 
     /// How many fingers touchpad `touchpad` tracks at once; 0 for an index
     /// out of range. Any thread may call it.
-    pub fn getNumTouchpadFingers(self: *Gamepad, touchpad: c_int) c_int {
-        return c.gamepad.SDL_GetNumGamepadTouchpadFingers(self.toRaw(), touchpad);
+    pub fn getNumTouchpadFingers(self: *Gamepad, touchpad: usize) usize {
+        return ownership.fromCount(c.gamepad.SDL_GetNumGamepadTouchpadFingers(self.toRaw(), ownership.toIndex(touchpad)));
     }
 
     /// Finger `finger` of touchpad `touchpad`. Fails for an index out of
     /// range. Any thread may call it.
-    pub fn getTouchpadFinger(self: *Gamepad, touchpad: c_int, finger: c_int) Error!Finger {
+    pub fn getTouchpadFinger(self: *Gamepad, touchpad: usize, finger: usize) Error!Finger {
         var state: Finger = .{ .down = false, .x = 0, .y = 0, .pressure = 0 };
-        try err.ok(c.gamepad.SDL_GetGamepadTouchpadFinger(self.toRaw(), touchpad, finger, &state.down, &state.x, &state.y, &state.pressure));
+        try err.ok(c.gamepad.SDL_GetGamepadTouchpadFinger(self.toRaw(), ownership.toIndex(touchpad), ownership.toIndex(finger), &state.down, &state.x, &state.y, &state.pressure));
         return state;
     }
 
@@ -595,24 +596,35 @@ pub const Gamepad = opaque {
     /// second, on the axes SDL's sensor documentation draws. Fails for a
     /// kind it lacks, and with `error.TooLong` past SDL's `int`. Any thread
     /// may call it.
-    pub fn getSensorData(self: *Gamepad, sensor: SensorType, data: []f32) Error!void {
+    pub fn getSensorData(self: *Gamepad, sensor: SensorType, data: []f32) (Error || err.TooLong)!void {
         const count = aegis.int.cast(c_int, data.len) catch return error.TooLong;
         return err.ok(c.gamepad.SDL_GetGamepadSensorData(self.toRaw(), @backingInt(sensor), data.ptr, count));
     }
 
-    /// Starts the gamepad's rumble, as `Joystick.rumble` does. Fails where
-    /// the gamepad has no rumble (`SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN`).
-    /// Any thread may call it.
-    pub fn rumble(self: *Gamepad, low: u16, high: u16, duration: timer.Milliseconds) DeviceError!void {
-        return self.result(c.gamepad.SDL_RumbleGamepad(self.toRaw(), low, high, duration.raw()));
+    /// Starts the gamepad's rumble, as `Joystick.rumble` does: null runs until
+    /// the next call, and a duration of zero or less stops it. Fails where the
+    /// gamepad has no rumble (`SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN`), but for
+    /// a stop with nothing running. Any thread may call it.
+    pub fn rumble(self: *Gamepad, low: u16, high: u16, duration: ?std.Io.Duration) DeviceError!void {
+        return self.result(switch (span.rumble(duration)) {
+            // SDL's 0 is no end, so a stop is a rumble of no strength.
+            .stop => c.gamepad.SDL_RumbleGamepad(self.toRaw(), 0, 0, 0),
+            .endless => c.gamepad.SDL_RumbleGamepad(self.toRaw(), low, high, 0),
+            .ms => |ms| c.gamepad.SDL_RumbleGamepad(self.toRaw(), low, high, ms),
+        });
     }
 
     /// Starts the rumble in the gamepad's triggers, as
-    /// `Joystick.rumbleTriggers` does. Fails where it has none
+    /// `Joystick.rumbleTriggers` does, for as long as `rumble` says. Fails
+    /// where it has none
     /// (`SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN`). Any thread may call
     /// it.
-    pub fn rumbleTriggers(self: *Gamepad, left: u16, right: u16, duration: timer.Milliseconds) DeviceError!void {
-        return self.result(c.gamepad.SDL_RumbleGamepadTriggers(self.toRaw(), left, right, duration.raw()));
+    pub fn rumbleTriggers(self: *Gamepad, left: u16, right: u16, duration: ?std.Io.Duration) DeviceError!void {
+        return self.result(switch (span.rumble(duration)) {
+            .stop => c.gamepad.SDL_RumbleGamepadTriggers(self.toRaw(), 0, 0, 0),
+            .endless => c.gamepad.SDL_RumbleGamepadTriggers(self.toRaw(), left, right, 0),
+            .ms => |ms| c.gamepad.SDL_RumbleGamepadTriggers(self.toRaw(), left, right, ms),
+        });
     }
 
     /// Sets the gamepad's LED color, as `Joystick.setLed` does. Fails where
@@ -624,7 +636,7 @@ pub const Gamepad = opaque {
     /// Sends `data`, a packet in the device's own protocol, to the gamepad,
     /// as `Joystick.sendEffect` does. Fails where the driver takes none,
     /// and with `error.TooLong` past SDL's `int`. Any thread may call it.
-    pub fn sendEffect(self: *Gamepad, data: []const u8) DeviceError!void {
+    pub fn sendEffect(self: *Gamepad, data: []const u8) (DeviceError || err.TooLong)!void {
         const size = aegis.int.cast(c_int, data.len) catch return error.TooLong;
         return self.result(c.gamepad.SDL_SendGamepadEffect(self.toRaw(), data.ptr, size));
     }
@@ -702,8 +714,8 @@ pub fn getFromId(id: JoystickId) ?*Gamepad {
 /// The open gamepad with player index `index`, or null when no open
 /// gamepad has it. This is a lookup: whoever opened it closes it. Any
 /// thread may call it.
-pub fn getFromPlayerIndex(index: c_int) ?*Gamepad {
-    return .fromRawOptional(c.gamepad.SDL_GetGamepadFromPlayerIndex(index));
+pub fn getFromPlayerIndex(index: usize) ?*Gamepad {
+    return .fromRawOptional(c.gamepad.SDL_GetGamepadFromPlayerIndex(ownership.toIndex(index)));
 }
 
 /// Gamepad `id`'s name, from its mapping or else its joystick. Fails for
@@ -723,7 +735,7 @@ pub fn getPathForId(id: JoystickId) Error![:0]const u8 {
 
 /// Gamepad `id`'s player index, or null when it has none. Any thread may
 /// call it.
-pub fn getPlayerIndexForId(id: JoystickId) ?c_int {
+pub fn getPlayerIndexForId(id: JoystickId) ?usize {
     return playerIndex(c.gamepad.SDL_GetGamepadPlayerIndexForID(@backingInt(id)));
 }
 
@@ -786,27 +798,28 @@ pub fn addMapping(mapping: [:0]const u8) Error!bool {
 /// one SDL had is not counted.
 ///
 /// `src` is read to its end first, as `iostream.loadFileIo` does, which
-/// also says when it waits, fails, and is closed for `close_io`. When that
-/// fails no mapping is added, where SDL itself would add those before a
-/// failed read and report nothing (UPSTREAM.md). Any thread may call it.
-pub fn addMappingsFromIo(src: *IoStream, close_io: bool) IoError!c_int {
-    return addMappingsFromText(try iostream.loadFileIo(src, close_io));
+/// also says when it waits and when it fails. When that fails no mapping is
+/// added, where SDL itself would add those before a failed read and report
+/// nothing (UPSTREAM.md). `src` stays open, and the caller closes it. Any
+/// thread may call it.
+pub fn addMappingsFromIo(src: *IoStream) (IoError || err.TooLong)!usize {
+    return addMappingsFromText(try iostream.loadFileIo(src));
 }
 
 /// Adds the mappings in the file at `path`, as `addMappingsFromIo` does,
 /// and returns how many were new. Fails, with no mapping added, when the
 /// file cannot be opened or read to its end. Any thread may call it.
-pub fn addMappingsFromFile(path: [:0]const u8) IoError!c_int {
+pub fn addMappingsFromFile(path: [:0]const u8) (IoError || err.TooLong)!usize {
     return addMappingsFromText(try iostream.loadFile(path));
 }
 
 /// Adds the mappings in `text`, a whole file in memory, and frees it. SDL
 /// takes several mappings only from a stream, and cannot fail to read this
 /// one part way.
-fn addMappingsFromText(text: ownership.Owned([:0]u8)) Error!c_int {
+fn addMappingsFromText(text: ownership.Owned([:0]u8)) Error!usize {
     defer text.deinit();
     const memory = try IoStream.fromConstMem(text.items);
-    return err.nonNegative(c.gamepad.SDL_AddGamepadMappingsFromIO(memory.toRaw(), true));
+    return ownership.fromCount(try err.nonNegative(c.gamepad.SDL_AddGamepadMappingsFromIO(memory.toRaw(), true)));
 }
 
 /// Drops the mappings added since gamepads started and loads SDL's own
@@ -842,13 +855,12 @@ pub fn reloadMappings() ReloadError!void {
 /// while a gamepad opened through `open` is open.
 pub const ReloadError = Error || err.GamepadsOpen;
 
-/// Every mapping SDL has, in one allocation the caller owns: free it with
-/// `deinit`, which frees the strings with the list. Any thread may call
-/// it.
-pub fn getMappings() Error!ownership.Owned([]const [*:0]u8) {
+/// Every mapping SDL has, the caller's list: free it and its strings with
+/// `deinit`. Any thread may call it.
+pub fn getMappings() Error!ownership.OwnedStrings {
     var count: c_int = 0;
     const array = try err.nonNull(c.gamepad.SDL_GetGamepadMappings(&count));
-    return .adopt(ownership.pointerSlice(array, count));
+    return .adopt(array, count);
 }
 
 /// The mapping for joystick GUID `id`. The caller owns the string: free it
@@ -898,8 +910,17 @@ fn labelOf(raw: c.gamepad.SDL_GamepadButtonLabel) ButtonLabel {
 }
 
 /// The player index SDL reports, null for its -1.
-fn playerIndex(index: c_int) ?c_int {
-    return if (index < 0) null else index;
+fn playerIndex(index: c_int) ?usize {
+    return aegis.int.narrow(usize, index);
+}
+
+/// A player index as SDL takes one, -1 for null. SDL counts the indices up
+/// to it in an `int` (SDL_SetJoystickIDForPlayerIndex, SDL_joystick.c), which
+/// the largest one would overflow.
+fn rawPlayerIndex(index: ?usize) err.TooLong!c_int {
+    const given = index orelse return -1;
+    const count = aegis.int.cast(c_int, given +| 1) catch return error.TooLong;
+    return count - 1;
 }
 
 /// A USB ID or version SDL reports, null for its 0.

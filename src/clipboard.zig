@@ -91,7 +91,7 @@ pub fn hasPrimarySelectionText() bool {
 /// returns the error. When SDL fails after taking the offer (the platform
 /// refused it), SDL keeps it and calls `cleanup` when it ends, as for a
 /// success. `context` must stay valid until `cleanup` has run.
-pub fn setData(context: anytype, mime_types: []const [*:0]const u8) Error!void {
+pub fn setData(mime_types: []const [*:0]const u8, context: anytype) Error!void {
     thread_class.main();
     const provider = callback.view(Provider(@TypeOf(context)), context);
     const pending = callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", provider);
@@ -133,15 +133,14 @@ pub fn hasData(mime_type: [:0]const u8) bool {
     return c.clipboard.SDL_HasClipboardData(mime_type);
 }
 
-/// The mime types the clipboard offers, in one array that is the caller's:
-/// free it with `deinit`. The strings are in the same allocation. Empty
-/// when the clipboard is empty or holds what another program put there
+/// The mime types the clipboard offers, the caller's list: free it and its
+/// strings with `deinit`. Empty when the clipboard is empty or holds what another program put there
 /// (SDL lists only its own offers on most platforms). Fails when video is
 /// not running.
-pub fn getMimeTypes() Error!ownership.Owned([]const [*:0]u8) {
+pub fn getMimeTypes() Error!ownership.OwnedStrings {
     thread_class.main();
     const array = try err.nonNull(c.clipboard.SDL_GetClipboardMimeTypes(null));
-    return .adopt(ownership.pointerSlice(array, null));
+    return .adopt(array, null);
 }
 
 /// SDL's view of a `setData` context: an opaque name for the caller's

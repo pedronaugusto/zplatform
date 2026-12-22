@@ -323,9 +323,9 @@ pub const GlobError = Error || FoldError;
 /// does not matter, and nothing is refused. SDL folds the names it finds as
 /// well, which nothing can check first: one that ends inside a UTF-8
 /// sequence, which Linux allows, is read up to two bytes past its end.
-pub fn globDirectory(path: [:0]const u8, pattern: ?[:0]const u8, flags: GlobFlags) GlobError!ownership.Owned([]const [*:0]u8) {
+pub fn globDirectory(path: [:0]const u8, pattern: ?[:0]const u8, flags: GlobFlags) GlobError!ownership.OwnedStrings {
     if (flags.caseinsensitive) if (pattern) |text| try directory_walk.checkFolded(path, text);
     var count: c_int = 0;
     const list = try err.nonNull(c.filesystem.SDL_GlobDirectory(path, ownership.cString(pattern), @backingInt(flags), &count));
-    return .adopt(ownership.pointerSlice(list, count));
+    return .adopt(list, count);
 }

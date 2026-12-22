@@ -241,16 +241,16 @@ pub const Frame = struct {
 };
 
 /// The number of camera drivers this build of SDL has.
-pub fn getNumDrivers() c_int {
-    return c.camera.SDL_GetNumCameraDrivers();
+pub fn getNumDrivers() usize {
+    return ownership.fromCount(c.camera.SDL_GetNumCameraDrivers());
 }
 
 /// The name of camera driver `index`, from 0 to `getNumDrivers() - 1`, in
 /// the order SDL tries them, or null past the end. A name is a short ASCII
 /// word ("coremedia", "v4l2", "dummy") that `SDL_HINT_CAMERA_DRIVER`
 /// takes. The string is SDL's, and lives as long as the program.
-pub fn getDriver(index: c_int) ?[:0]const u8 {
-    return ownership.borrowed(c.camera.SDL_GetCameraDriver(index));
+pub fn getDriver(index: usize) ?[:0]const u8 {
+    return ownership.borrowed(c.camera.SDL_GetCameraDriver(ownership.toIndex(index)));
 }
 
 /// The name of the camera driver in use, or null when cameras are not

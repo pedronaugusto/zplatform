@@ -586,7 +586,7 @@ fn checkText(text: [:0]const u8) error{InvalidUtf8}!void {
 /// could not convert fails here: they would drop the icon and say nothing.
 /// For no icon it is null, or a transparent one where SDL needs a file.
 fn convertIcon(icon: ?*Surface) Error!?*Surface {
-    if (icon) |surface| return try surface.convert(PixelFormat.rgba32);
+    if (icon) |surface| return try surface.convert(.rgba32, .{});
     return if (icon_is_a_file) try Surface.create(1, 1, PixelFormat.rgba32) else null;
 }
 

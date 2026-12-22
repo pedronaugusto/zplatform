@@ -851,7 +851,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.surface.convertPixels", .text = "it is SDL_ConvertPixelsAndColorspace with each format's own colorspace and no properties (src/video/SDL_surface.c:2455), which is what surface.convertPixels does without options" } },
         },
         .{
             .name = "SDL_ConvertPixelsAndColorspace",

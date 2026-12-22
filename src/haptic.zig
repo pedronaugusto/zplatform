@@ -10,7 +10,7 @@
 //!     const device = try haptic.openFromJoystick(joystick);
 //!     defer device.close();
 //!     try device.initRumble();
-//!     try device.playRumble(0.5, .fromRaw(250));
+//!     try device.playRumble(0.5, .fromMilliseconds(250));
 //!
 //! An effect is described by an `Effect`, SDL's `SDL_HapticEffect` union,
 //! one variant per kind, written as a literal with each kind's type
@@ -54,6 +54,7 @@ const aegis = @import("aegis");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
 const mirror = @import("mirror.zig");
+const span = @import("span.zig");
 const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
 const Joystick = @import("joystick.zig").Joystick;
@@ -601,7 +602,7 @@ pub const Custom = extern struct {
     /// nothing to it. A `channels` of 0, or `values` that are no whole
     /// number of samples, stops the program, in every build; more samples
     /// than SDL's `Uint16` counts fail with `error.TooLong`.
-    pub fn setData(self: *Custom, channels: u8, values: []u16) Error!void {
+    pub fn setData(self: *Custom, channels: u8, values: []u16) err.TooLong!void {
         aegis.assert.invariant(channels > 0 and values.len % channels == 0, "zplatform.haptic.Custom.setData: the values are no whole number of samples of `channels` each");
         self.samples = aegis.int.cast(u16, values.len / channels) catch return error.TooLong;
         self.channels = channels;
@@ -685,14 +686,14 @@ pub const Haptic = struct {
 
     /// The most effects the device holds at once. Fails for a device that
     /// is not open. Some platforms report a guess.
-    pub fn getMaxEffects(self: Haptic) Error!c_int {
-        return err.nonNegative(c.haptic.SDL_GetMaxHapticEffects(self.handle));
+    pub fn getMaxEffects(self: Haptic) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.haptic.SDL_GetMaxHapticEffects(self.handle)));
     }
 
     /// The most effects the device plays at once. Fails for a device that
     /// is not open. Some platforms report a guess.
-    pub fn getMaxEffectsPlaying(self: Haptic) Error!c_int {
-        return err.nonNegative(c.haptic.SDL_GetMaxHapticEffectsPlaying(self.handle));
+    pub fn getMaxEffectsPlaying(self: Haptic) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.haptic.SDL_GetMaxHapticEffectsPlaying(self.handle)));
     }
 
     /// What the device can do. None for a device that is not open.
@@ -702,8 +703,8 @@ pub const Haptic = struct {
 
     /// The device's axes, which an effect's `Direction` turns among. Fails
     /// for a device that is not open.
-    pub fn getNumAxes(self: Haptic) Error!c_int {
-        return err.nonNegative(c.haptic.SDL_GetNumHapticAxes(self.handle));
+    pub fn getNumAxes(self: Haptic) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.haptic.SDL_GetNumHapticAxes(self.handle)));
     }
 
     /// Whether the device plays `effect`'s kind. False for a device that
@@ -828,12 +829,24 @@ pub const Haptic = struct {
         return err.ok(c.haptic.SDL_InitHapticRumble(self.handle));
     }
 
-    /// Rumbles at `strength`, from 0 to 1 (SDL clamps it), for `length`.
+    /// Rumbles at `strength`, from 0 to 1 (SDL clamps it), for `length`, or
+    /// until `stopRumble` or the next call for null. A length of zero or less
+    /// stops the rumble, as `stopRumble` does. SDL counts whole milliseconds,
+    /// a part of one as a whole.
+    ///
+    /// The systems have limits of their own: on macOS and Windows a rumble,
+    /// one for null too, ends after 71 minutes, and on Linux one with a
+    /// length after 32 seconds.
+    ///
     /// Fails before `initRumble`. Call it on the thread that opened the
     /// device.
-    pub fn playRumble(self: Haptic, strength: f32, length: timer.Milliseconds) Error!void {
+    pub fn playRumble(self: Haptic, strength: f32, length: ?std.Io.Duration) Error!void {
         self.owner.check();
-        return err.ok(c.haptic.SDL_PlayHapticRumble(self.handle, strength, length.raw()));
+        return err.ok(switch (span.rumble(length)) {
+            .stop => c.haptic.SDL_StopHapticRumble(self.handle),
+            .endless => c.haptic.SDL_PlayHapticRumble(self.handle, strength, c.haptic.SDL_HAPTIC_INFINITY),
+            .ms => |ms| c.haptic.SDL_PlayHapticRumble(self.handle, strength, @min(ms, longest_rumble)),
+        });
     }
 
     /// Stops the rumble. Fails before `initRumble`. Call it on the thread
@@ -897,3 +910,9 @@ pub fn openFromJoystick(joystick: *Joystick) Error!Haptic {
     thread_class.main();
     return .fromRaw(try err.nonNull(c.haptic.SDL_OpenHapticFromJoystick(joystick.toRaw())));
 }
+
+/// The longest rumble, in milliseconds, whose microseconds fit 32 bits. macOS
+/// and Windows count in those, and SDL lets a longer one wrap to a short one
+/// (src/haptic/darwin/SDL_syshaptic.c:882,
+/// src/haptic/windows/SDL_dinputhaptic.c:696).
+const longest_rumble = aegis.units.Duration(.microsecond, u32).fromRaw(std.math.maxInt(u32)).convert(.millisecond, u32, .down).raw();

@@ -41,8 +41,8 @@ const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const power = @import("power.zig");
 const properties = @import("properties.zig");
+const span = @import("span.zig");
 const thread_class = @import("thread/class.zig");
-const timer = @import("timer.zig");
 const usb = @import("usb.zig");
 
 const Error = err.Error;
@@ -102,7 +102,7 @@ pub const Id = enum(c.joystick.SDL_JoystickID) {
 
     /// The joystick's player index, or null when it has none. Any thread
     /// may call it.
-    pub fn getPlayerIndex(self: Id) ?c_int {
+    pub fn getPlayerIndex(self: Id) ?usize {
         return playerIndex(c.joystick.SDL_GetJoystickPlayerIndexForID(@backingInt(self)));
     }
 
@@ -310,9 +310,8 @@ pub fn getGuidInfo(id: Guid) GuidInfo {
 /// allocates it.
 ///
 /// An index (an axis, a button, a hat, a trackball) runs from 0 to the
-/// joystick's count of them less one. SDL refuses one past the end, and
-/// reads before its array for a negative one, so a negative index stops
-/// the program, in every build.
+/// joystick's count of them less one. SDL refuses one past the end, however
+/// large.
 pub const Joystick = opaque {
     /// SDL's type, which a `*Joystick` is a pointer to.
     pub const Raw = c.joystick.SDL_Joystick;
@@ -375,15 +374,17 @@ pub const Joystick = opaque {
 
     /// The joystick's player index, or null when it has none. Any thread
     /// may call it.
-    pub fn getPlayerIndex(self: *Joystick) ?c_int {
+    pub fn getPlayerIndex(self: *Joystick) ?usize {
         return playerIndex(c.joystick.SDL_GetJoystickPlayerIndex(self.toRaw()));
     }
 
     /// Sets the joystick's player index, which may light a player LED;
-    /// null clears it. A joystick that held the index loses it. Fails for
-    /// a negative index. Any thread may call it.
-    pub fn setPlayerIndex(self: *Joystick, index: ?c_int) Error!void {
-        return err.ok(c.joystick.SDL_SetJoystickPlayerIndex(self.toRaw(), index orelse -1));
+    /// null clears it. A joystick that held the index loses it. SDL keeps a
+    /// table as long as the largest index set. Fails with `error.TooLong`
+    /// for an index whose table SDL's `int` cannot count. Any thread may
+    /// call it.
+    pub fn setPlayerIndex(self: *Joystick, index: ?usize) (Error || err.TooLong)!void {
+        return err.ok(c.joystick.SDL_SetJoystickPlayerIndex(self.toRaw(), try rawPlayerIndex(index)));
     }
 
     /// The joystick's GUID (`Id.getGuid`); all zero for a handle
@@ -443,90 +444,95 @@ pub const Joystick = opaque {
 
     /// The joystick's number of axes. Fails for a handle SDL does not
     /// know. Any thread may call it.
-    pub fn getNumAxes(self: *Joystick) Error!c_int {
-        return err.nonNegative(c.joystick.SDL_GetNumJoystickAxes(self.toRaw()));
+    pub fn getNumAxes(self: *Joystick) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.joystick.SDL_GetNumJoystickAxes(self.toRaw())));
     }
 
     /// The joystick's number of trackballs. Fails for a handle SDL does not
     /// know. Any thread may call it.
-    pub fn getNumBalls(self: *Joystick) Error!c_int {
-        return err.nonNegative(c.joystick.SDL_GetNumJoystickBalls(self.toRaw()));
+    pub fn getNumBalls(self: *Joystick) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.joystick.SDL_GetNumJoystickBalls(self.toRaw())));
     }
 
     /// The joystick's number of hats. Fails for a handle SDL does not know.
     /// Any thread may call it.
-    pub fn getNumHats(self: *Joystick) Error!c_int {
-        return err.nonNegative(c.joystick.SDL_GetNumJoystickHats(self.toRaw()));
+    pub fn getNumHats(self: *Joystick) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.joystick.SDL_GetNumJoystickHats(self.toRaw())));
     }
 
     /// The joystick's number of buttons. Fails for a handle SDL does not
     /// know. Any thread may call it.
-    pub fn getNumButtons(self: *Joystick) Error!c_int {
-        return err.nonNegative(c.joystick.SDL_GetNumJoystickButtons(self.toRaw()));
+    pub fn getNumButtons(self: *Joystick) Error!usize {
+        return ownership.fromCount(try err.nonNegative(c.joystick.SDL_GetNumJoystickButtons(self.toRaw())));
     }
 
     /// Axis `axis`'s position, from `axis_min` to `axis_max`; 0 past the
     /// last axis (SDL then sets `lastError`). Some axes rest at one end (a
     /// trigger) rather than at 0: `getAxisInitialState` reads where. It
-    /// allocates nothing. A negative index stops the program, in every
-    /// build. Any thread may call it.
-    pub fn getAxis(self: *Joystick, axis: c_int) i16 {
-        nonNegativeIndex(axis);
-        return c.joystick.SDL_GetJoystickAxis(self.toRaw(), axis);
+    /// allocates nothing. Any thread may call it.
+    pub fn getAxis(self: *Joystick, axis: usize) i16 {
+        return c.joystick.SDL_GetJoystickAxis(self.toRaw(), ownership.toIndex(axis));
     }
 
     /// Where axis `axis` rested when the joystick was opened, or null when
-    /// SDL has not seen it move yet, or past the last axis. A negative
-    /// index stops the program, in every build. Any thread may call it.
-    pub fn getAxisInitialState(self: *Joystick, axis: c_int) ?i16 {
-        nonNegativeIndex(axis);
+    /// SDL has not seen it move yet, or past the last axis. Any thread may
+    /// call it.
+    pub fn getAxisInitialState(self: *Joystick, axis: usize) ?i16 {
         var state: i16 = 0;
-        if (!c.joystick.SDL_GetJoystickAxisInitialState(self.toRaw(), axis, &state)) return null;
+        if (!c.joystick.SDL_GetJoystickAxisInitialState(self.toRaw(), ownership.toIndex(axis), &state)) return null;
         return state;
     }
 
     /// Trackball `ball`'s motion since the last call, which it clears.
-    /// Fails past the last trackball. A negative index stops the program,
-    /// in every build. Any thread may call it.
-    pub fn getBall(self: *Joystick, ball: c_int) Error!Ball {
-        nonNegativeIndex(ball);
+    /// Fails past the last trackball. Any thread may call it.
+    pub fn getBall(self: *Joystick, ball: usize) Error!Ball {
         var motion: Ball = .{ .dx = 0, .dy = 0 };
-        try err.ok(c.joystick.SDL_GetJoystickBall(self.toRaw(), ball, &motion.dx, &motion.dy));
+        try err.ok(c.joystick.SDL_GetJoystickBall(self.toRaw(), ownership.toIndex(ball), &motion.dx, &motion.dy));
         return motion;
     }
 
     /// Hat `hat`'s position; centered past the last hat (SDL then sets
-    /// `lastError`). It allocates nothing. A negative index stops the
-    /// program, in every build. Any thread may call it.
-    pub fn getHat(self: *Joystick, hat: c_int) Hat {
-        nonNegativeIndex(hat);
-        return @fromBackingInt(c.joystick.SDL_GetJoystickHat(self.toRaw(), hat));
+    /// `lastError`). It allocates nothing. Any thread may call it.
+    pub fn getHat(self: *Joystick, hat: usize) Hat {
+        return @fromBackingInt(c.joystick.SDL_GetJoystickHat(self.toRaw(), ownership.toIndex(hat)));
     }
 
     /// Whether button `button` is down; false past the last button (SDL
-    /// then sets `lastError`). It allocates nothing. A negative index stops
-    /// the program, in every build. Any thread may call it.
-    pub fn getButton(self: *Joystick, button: c_int) bool {
-        nonNegativeIndex(button);
-        return c.joystick.SDL_GetJoystickButton(self.toRaw(), button);
+    /// then sets `lastError`). It allocates nothing. Any thread may call it.
+    pub fn getButton(self: *Joystick, button: usize) bool {
+        return c.joystick.SDL_GetJoystickButton(self.toRaw(), ownership.toIndex(button));
     }
 
     /// Starts the joystick's rumble: `low` drives the low-frequency
     /// (left) motor and `high` the high-frequency (right) one, from 0 (off)
-    /// to 65535, for `duration`, which SDL caps; 0 runs until the next
-    /// call. A call replaces the rumble before it. Fails where the joystick
-    /// has no rumble (`SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN`). Any thread
-    /// may call it.
-    pub fn rumble(self: *Joystick, low: u16, high: u16, duration: timer.Milliseconds) DeviceError!void {
-        return self.result(c.joystick.SDL_RumbleJoystick(self.toRaw(), low, high, duration.raw()));
+    /// to 65535, for `duration`, or until the next call for null. A call
+    /// replaces the rumble before it, and a duration of zero or less stops
+    /// it. SDL counts whole milliseconds, a part of one as a whole, and stops
+    /// a timed rumble at the first `update` after its end, or after 65,535 ms
+    /// if that is sooner. On Linux the system ends one for null after 65
+    /// seconds too. Fails where the joystick has no rumble
+    /// (`SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN`), but a stop with nothing
+    /// running succeeds on any. Any thread may call it.
+    pub fn rumble(self: *Joystick, low: u16, high: u16, duration: ?std.Io.Duration) DeviceError!void {
+        return self.result(switch (span.rumble(duration)) {
+            // SDL's 0 is no end, so a stop is a rumble of no strength.
+            .stop => c.joystick.SDL_RumbleJoystick(self.toRaw(), 0, 0, 0),
+            .endless => c.joystick.SDL_RumbleJoystick(self.toRaw(), low, high, 0),
+            .ms => |ms| c.joystick.SDL_RumbleJoystick(self.toRaw(), low, high, ms),
+        });
     }
 
     /// Starts the rumble in the joystick's triggers, as `rumble` does for
-    /// its motors (an Xbox One controller's). Fails where the joystick has
-    /// none (`SDL_PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN`). Any thread may
-    /// call it.
-    pub fn rumbleTriggers(self: *Joystick, left: u16, right: u16, duration: timer.Milliseconds) DeviceError!void {
-        return self.result(c.joystick.SDL_RumbleJoystickTriggers(self.toRaw(), left, right, duration.raw()));
+    /// its motors (an Xbox One controller's): null runs until the next call,
+    /// and a duration of zero or less stops it. Fails where the joystick has
+    /// none (`SDL_PROP_JOYSTICK_CAP_TRIGGER_RUMBLE_BOOLEAN`), but for a stop,
+    /// as `rumble` does. Any thread may call it.
+    pub fn rumbleTriggers(self: *Joystick, left: u16, right: u16, duration: ?std.Io.Duration) DeviceError!void {
+        return self.result(switch (span.rumble(duration)) {
+            .stop => c.joystick.SDL_RumbleJoystickTriggers(self.toRaw(), 0, 0, 0),
+            .endless => c.joystick.SDL_RumbleJoystickTriggers(self.toRaw(), left, right, 0),
+            .ms => |ms| c.joystick.SDL_RumbleJoystickTriggers(self.toRaw(), left, right, ms),
+        });
     }
 
     /// Sets the joystick's LED color. A mono LED takes the brightest
@@ -541,7 +547,7 @@ pub const Joystick = opaque {
     /// joystick. SDL copies nothing: the driver sends it during the call.
     /// Fails where the driver takes none, and with `error.TooLong` past
     /// SDL's `int`. Any thread may call it.
-    pub fn sendEffect(self: *Joystick, data: []const u8) DeviceError!void {
+    pub fn sendEffect(self: *Joystick, data: []const u8) (DeviceError || err.TooLong)!void {
         const size = aegis.int.cast(c_int, data.len) catch return error.TooLong;
         return self.result(c.joystick.SDL_SendJoystickEffect(self.toRaw(), data.ptr, size));
     }
@@ -549,30 +555,30 @@ pub const Joystick = opaque {
     /// Sets axis `axis` of a virtual joystick, which SDL reports at the
     /// next update. Fails for a joystick that is not virtual, and for an
     /// index out of range. Any thread may call it.
-    pub fn setVirtualAxis(self: *Joystick, axis: c_int, value: i16) DeviceError!void {
-        return self.result(c.joystick.SDL_SetJoystickVirtualAxis(self.toRaw(), axis, value));
+    pub fn setVirtualAxis(self: *Joystick, axis: usize, value: i16) DeviceError!void {
+        return self.result(c.joystick.SDL_SetJoystickVirtualAxis(self.toRaw(), ownership.toIndex(axis), value));
     }
 
     /// Adds motion to trackball `ball` of a virtual joystick. Fails for a
     /// joystick that is not virtual, and for an index out of range. SDL
     /// 3.4.22 never reports it: the joystick has no trackballs
     /// (`VirtualDesc.nballs`). Any thread may call it.
-    pub fn setVirtualBall(self: *Joystick, ball: c_int, xrel: i16, yrel: i16) DeviceError!void {
-        return self.result(c.joystick.SDL_SetJoystickVirtualBall(self.toRaw(), ball, xrel, yrel));
+    pub fn setVirtualBall(self: *Joystick, ball: usize, xrel: i16, yrel: i16) DeviceError!void {
+        return self.result(c.joystick.SDL_SetJoystickVirtualBall(self.toRaw(), ownership.toIndex(ball), xrel, yrel));
     }
 
     /// Sets button `button` of a virtual joystick, which SDL reports at the
     /// next update. Fails for a joystick that is not virtual, and for an
     /// index out of range. Any thread may call it.
-    pub fn setVirtualButton(self: *Joystick, button: c_int, down: bool) DeviceError!void {
-        return self.result(c.joystick.SDL_SetJoystickVirtualButton(self.toRaw(), button, down));
+    pub fn setVirtualButton(self: *Joystick, button: usize, down: bool) DeviceError!void {
+        return self.result(c.joystick.SDL_SetJoystickVirtualButton(self.toRaw(), ownership.toIndex(button), down));
     }
 
     /// Sets hat `hat` of a virtual joystick, which SDL reports at the next
     /// update. Fails for a joystick that is not virtual, and for an index
     /// out of range. Any thread may call it.
-    pub fn setVirtualHat(self: *Joystick, hat: c_int, value: Hat) DeviceError!void {
-        return self.result(c.joystick.SDL_SetJoystickVirtualHat(self.toRaw(), hat, @backingInt(value)));
+    pub fn setVirtualHat(self: *Joystick, hat: usize, value: Hat) DeviceError!void {
+        return self.result(c.joystick.SDL_SetJoystickVirtualHat(self.toRaw(), ownership.toIndex(hat), @backingInt(value)));
     }
 
     /// Sets finger `finger` of touchpad `touchpad` of a virtual joystick:
@@ -580,8 +586,8 @@ pub const Joystick = opaque {
     /// `pressure` from 0 to 1. SDL reports it at the next update. Fails for
     /// a joystick that is not virtual, and for an index out of range. Any
     /// thread may call it.
-    pub fn setVirtualTouchpad(self: *Joystick, touchpad: c_int, finger: c_int, down: bool, x: f32, y: f32, pressure: f32) DeviceError!void {
-        return self.result(c.joystick.SDL_SetJoystickVirtualTouchpad(self.toRaw(), touchpad, finger, down, x, y, pressure));
+    pub fn setVirtualTouchpad(self: *Joystick, touchpad: usize, finger: usize, down: bool, x: f32, y: f32, pressure: f32) DeviceError!void {
+        return self.result(c.joystick.SDL_SetJoystickVirtualTouchpad(self.toRaw(), ownership.toIndex(touchpad), ownership.toIndex(finger), down, x, y, pressure));
     }
 
     /// Queues a reading of a virtual joystick's sensor of kind `sensor`,
@@ -590,7 +596,7 @@ pub const Joystick = opaque {
     /// enabled. SDL keeps up to three values; it copies them. Fails for a
     /// joystick that is not virtual, and with `error.TooLong` past SDL's
     /// `int`. Any thread may call it.
-    pub fn sendVirtualSensorData(self: *Joystick, sensor: SensorType, sensor_timestamp: u64, data: []const f32) DeviceError!void {
+    pub fn sendVirtualSensorData(self: *Joystick, sensor: SensorType, sensor_timestamp: u64, data: []const f32) (DeviceError || err.TooLong)!void {
         const count = aegis.int.cast(c_int, data.len) catch return error.TooLong;
         return self.result(c.joystick.SDL_SendJoystickVirtualSensorData(self.toRaw(), @backingInt(sensor), sensor_timestamp, data.ptr, count));
     }
@@ -626,8 +632,8 @@ pub fn getJoysticks() Error!ownership.Owned([]const Id) {
 /// The open joystick with player index `index`, or null when no open
 /// joystick has it. This is a lookup: whoever opened it closes it. Any
 /// thread may call it.
-pub fn getFromPlayerIndex(index: c_int) ?*Joystick {
-    return .fromRawOptional(c.joystick.SDL_GetJoystickFromPlayerIndex(index));
+pub fn getFromPlayerIndex(index: usize) ?*Joystick {
+    return .fromRawOptional(c.joystick.SDL_GetJoystickFromPlayerIndex(ownership.toIndex(index)));
 }
 
 /// Reads every open joystick's state and queues its events, as an event
@@ -677,8 +683,17 @@ pub fn lock() Lock {
 }
 
 /// The player index SDL reports, null for its -1.
-fn playerIndex(index: c_int) ?c_int {
-    return if (index < 0) null else index;
+fn playerIndex(index: c_int) ?usize {
+    return aegis.int.narrow(usize, index);
+}
+
+/// A player index as SDL takes one, -1 for null. SDL counts the indices up
+/// to it in an `int` (SDL_SetJoystickIDForPlayerIndex, SDL_joystick.c), which
+/// the largest one would overflow.
+fn rawPlayerIndex(index: ?usize) err.TooLong!c_int {
+    const given = index orelse return -1;
+    const count = aegis.int.cast(c_int, given +| 1) catch return error.TooLong;
+    return count - 1;
 }
 
 /// A USB ID or version SDL reports, null for its 0.
@@ -700,12 +715,6 @@ fn connectionState(state: c.joystick.SDL_JoystickConnectionState) Error!Connecti
 fn powerInfo(state: c.power.SDL_PowerState, percent: c_int) Error!PowerInfo {
     if (state == c.power.SDL_POWERSTATE_ERROR) return error.SdlFailed;
     return .{ .state = @fromBackingInt(state), .percent = if (percent < 0) null else percent };
-}
-
-/// Stops the program for a negative index, which SDL's joystick reads
-/// would use to read before their arrays (SDL_joystick.c:1759).
-fn nonNegativeIndex(index: c_int) void {
-    aegis.assert.invariant(index >= 0, "zplatform.joystick: a negative index; SDL would read before its array");
 }
 
 /// A virtual joystick's touchpad, as SDL's
@@ -798,8 +807,8 @@ fn DescCallback(comptime name: []const u8) type {
 ///
 /// - `pub fn update(self) void`, at each update of the open joystick,
 ///   before SDL reads its state, on the thread that updates;
-/// - `pub fn setPlayerIndex(self, index: c_int) void`, when its player
-///   index is set;
+/// - `pub fn setPlayerIndex(self, index: ?usize) void`, when its player
+///   index is set, or cleared (null);
 /// - `pub fn rumble(self, low: u16, high: u16) bool` and
 ///   `pub fn rumbleTriggers(self, left: u16, right: u16) bool`, when a
 ///   rumble starts or stops (0 for both);
@@ -824,7 +833,7 @@ fn DescCallback(comptime name: []const u8) type {
 /// `desc`, SDL calls `cleanup` then; on its first allocation, it does not
 /// (SDL_virtualjoystick.c:151), and the registration's count in safe
 /// builds stays (`callback.live`). Any thread may call it.
-pub fn attachVirtual(desc: VirtualDesc, context: anytype) Error!Virtual {
+pub fn attachVirtual(desc: VirtualDesc, context: anytype) (Error || err.TooLong)!Virtual {
     var raw = std.mem.zeroes(c.joystick.SDL_VirtualJoystickDesc);
     raw.version = @sizeOf(c.joystick.SDL_VirtualJoystickDesc);
     raw.type = aegis.int.cast(u16, @backingInt(desc.type)) catch return error.TooLong;
@@ -879,7 +888,7 @@ fn VirtualAdapter(comptime Context: type) type {
 
         /// SDL's `SetPlayerIndex`.
         pub fn setPlayerIndex(self: *Self, index: c_int) void {
-            self.context().setPlayerIndex(index);
+            self.context().setPlayerIndex(playerIndex(index));
         }
 
         /// SDL's `Rumble`.

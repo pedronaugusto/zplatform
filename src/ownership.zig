@@ -344,3 +344,12 @@ pub fn toIndex(index: usize) c_int {
 pub fn fromCount(count: c_int) usize {
     return aegis.int.cast(usize, count) catch aegis.assert.never("SDL returned a negative count");
 }
+
+/// Closes `stream`, which `transfer` was done with, and returns the first of
+/// the two that failed: a write a file has buffered reaches the system only
+/// in the close. For a function that opens a stream of its own to write.
+pub fn closeAfter(stream: anytype, transfer: anytype) @TypeOf(transfer) {
+    const closed = stream.close();
+    try transfer;
+    return closed;
+}

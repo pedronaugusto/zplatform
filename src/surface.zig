@@ -99,6 +99,48 @@ pub const FlipMode = enum(c.surface.SDL_FlipMode) {
     pub const raw_prefix = "SDL_FLIP_";
 };
 
+/// What `Surface.convert` takes beside the format. What is null is as SDL
+/// converts without it.
+pub const ConvertOptions = struct {
+    /// The copy's palette, for an indexed format, which the copy keeps a
+    /// reference to. Null is one SDL makes. A palette of white alone fails.
+    palette: ?*Palette = null,
+    /// The copy's colorspace, which its pixels are converted to. Null is the
+    /// format's default, and `.unknown` the source's.
+    colorspace: ?Colorspace = null,
+    /// The HDR properties (`SDL_PROP_SURFACE_*`) the pixels are converted by,
+    /// which SDL only reads. Null is the source's. They count only for the
+    /// copy's side of a conversion from a YUV format to an RGB one, in a
+    /// linear or PQ colorspace. The copy has the source's properties either
+    /// way.
+    props: ?Properties = null,
+};
+
+/// How `Surface.blitTiled` draws each tile.
+pub const TileOptions = struct {
+    /// The size of a tile, as a multiple of the source rectangle's.
+    scale: f32 = 1,
+    /// How a scaled tile samples. A tile of scale 1 samples nothing.
+    mode: ScaleMode = .linear,
+};
+
+/// The corners of a nine-grid, in the source's pixels, and how
+/// `Surface.blit9Grid` draws them.
+pub const NineGrid = struct {
+    /// The width of the left corners.
+    left: c_int,
+    /// The width of the right corners.
+    right: c_int,
+    /// The height of the top corners.
+    top: c_int,
+    /// The height of the bottom corners.
+    bottom: c_int,
+    /// The size of a drawn corner, as a multiple of the source's. 0 is 1.
+    scale: f32 = 0,
+    /// How the scaled parts sample.
+    mode: ScaleMode = .linear,
+};
+
 /// A surface, as SDL's `SDL_Surface`. It is the pointer SDL hands out, so it
 /// costs nothing to pass either way (`toRaw`, `fromRaw`).
 pub const Surface = opaque {
@@ -122,8 +164,9 @@ pub const Surface = opaque {
 
     /// A new surface of `width` by `height` pixels in `format`, its pixels
     /// all zero bytes. The caller owns it: free it with `destroy`. Fails for
-    /// a negative size, `pixels.Format.unknown`, or a size whose bytes
-    /// overflow.
+    /// a negative size, `pixels.Format.unknown`, a size whose bytes overflow,
+    /// and `.p010`: SDL makes no surface of that format, and only
+    /// `convertPixels` takes it.
     pub fn create(width: c_int, height: c_int, format: PixelFormat) Error!*Surface {
         return fromRaw(try err.nonNull(c.surface.SDL_CreateSurface(width, height, @backingInt(format))));
     }
@@ -286,13 +329,12 @@ pub const Surface = opaque {
         return fromRaw(try err.nonNull(c.surface.SDL_LoadSurface(path)));
     }
 
-    /// Loads a BMP or PNG image from `stream`, as `load` does. SDL closes
-    /// `stream` before returning when `close_io` is true, even when it
-    /// fails. `stream` must be able to seek: SDL finds the format by reading
-    /// the first bytes and going back, and takes one that cannot for an
-    /// unsupported format.
-    pub fn loadIo(stream: *IoStream, close_io: bool) Error!*Surface {
-        return fromRaw(try err.nonNull(c.surface.SDL_LoadSurface_IO(stream.toRaw(), close_io)));
+    /// Loads a BMP or PNG image from `stream`, as `load` does. The stream
+    /// stays open, and the caller closes it. `stream` must be able to seek:
+    /// SDL finds the format by reading the first bytes and going back, and
+    /// takes one that cannot for an unsupported format.
+    pub fn loadIo(stream: *IoStream) Error!*Surface {
+        return fromRaw(try err.nonNull(c.surface.SDL_LoadSurface_IO(stream.toRaw(), false)));
     }
 
     /// Loads a BMP image from the file at `path`. The caller owns the
@@ -301,10 +343,11 @@ pub const Surface = opaque {
         return fromRaw(try err.nonNull(c.surface.SDL_LoadBMP(path)));
     }
 
-    /// Loads a BMP image from `stream`, which must be able to seek, closing
-    /// it before returning when `close_io` is true.
-    pub fn loadBmpIo(stream: *IoStream, close_io: bool) Error!*Surface {
-        return fromRaw(try err.nonNull(c.surface.SDL_LoadBMP_IO(stream.toRaw(), close_io)));
+    /// Loads a BMP image from `stream`, which must be able to seek. The
+    /// stream stays open, and the caller closes it. The caller owns the
+    /// surface: free it with `destroy`.
+    pub fn loadBmpIo(stream: *IoStream) Error!*Surface {
+        return fromRaw(try err.nonNull(c.surface.SDL_LoadBMP_IO(stream.toRaw(), false)));
     }
 
     /// Loads a PNG image from the file at `path`. The caller owns the
@@ -313,10 +356,11 @@ pub const Surface = opaque {
         return fromRaw(try err.nonNull(c.surface.SDL_LoadPNG(path)));
     }
 
-    /// Loads a PNG image from `stream`, which must be able to seek, closing
-    /// it before returning when `close_io` is true.
-    pub fn loadPngIo(stream: *IoStream, close_io: bool) Error!*Surface {
-        return fromRaw(try err.nonNull(c.surface.SDL_LoadPNG_IO(stream.toRaw(), close_io)));
+    /// Loads a PNG image from `stream`, which must be able to seek. The
+    /// stream stays open, and the caller closes it. The caller owns the
+    /// surface: free it with `destroy`.
+    pub fn loadPngIo(stream: *IoStream) Error!*Surface {
+        return fromRaw(try err.nonNull(c.surface.SDL_LoadPNG_IO(stream.toRaw(), false)));
     }
 
     /// Writes the surface as a BMP file at `path`, converting it where BMP
@@ -326,15 +370,11 @@ pub const Surface = opaque {
         return err.ok(c.surface.SDL_SaveBMP(self.toRaw(), path));
     }
 
-    /// Writes the surface as BMP to `stream`, which must be able to seek,
-    /// closing it before returning when `close_io` is true, even when it
-    /// fails.
-    pub fn saveBmpIo(self: *Surface, stream: *IoStream, close_io: bool) Error!void {
-        // SDL leaves the stream open when it cannot prepare the surface, and
-        // reports that like the failures after which it is closed
-        // (UPSTREAM.md), so the closing is done here.
-        const saved = err.ok(c.surface.SDL_SaveBMP_IO(self.toRaw(), stream.toRaw(), false));
-        return closeAfter(saved, stream, close_io);
+    /// Writes the surface as BMP to `stream`, which must be able to seek. The
+    /// stream stays open, whether this fails or not, and the caller closes
+    /// it.
+    pub fn saveBmpIo(self: *Surface, stream: *IoStream) Error!void {
+        return err.ok(c.surface.SDL_SaveBMP_IO(self.toRaw(), stream.toRaw(), false));
     }
 
     /// Writes the surface as a PNG file at `path`, as `saveBmp` does. Fails
@@ -347,20 +387,16 @@ pub const Surface = opaque {
         return iostream.saveFile(path, try png.getMemory());
     }
 
-    /// Writes the surface as PNG to `stream`, closing it before returning
-    /// when `close_io` is true, even when it fails. The image is encoded in
-    /// memory first and written as `iostream.saveFileIo` does: all of it, in
-    /// as many writes as the stream needs and waiting for one that is not
-    /// ready, or a failure.
-    pub fn savePngIo(self: *Surface, stream: *IoStream, close_io: bool) Error!void {
-        return closeAfter(self.writePng(stream), stream, close_io);
-    }
-
-    fn writePng(self: *Surface, stream: *IoStream) Error!void {
+    /// Writes the surface as PNG to `stream`. The image is encoded in memory
+    /// first and written as `iostream.saveFileIo` does: all of it, in as many
+    /// writes as the stream needs and waiting for one that is not ready, or a
+    /// failure. The stream stays open, whether this fails or not, and the
+    /// caller closes it.
+    pub fn savePngIo(self: *Surface, stream: *IoStream) Error!void {
         const png = try self.encodePng();
         // glint-ignore: Z026 -- closing memory writes nothing, so nothing can be lost
         defer png.close() catch {};
-        return iostream.saveFileIo(stream, try png.getMemory(), false);
+        return iostream.saveFileIo(stream, try png.getMemory());
     }
 
     /// The surface as PNG in a memory stream, which the caller closes. SDL
@@ -487,21 +523,19 @@ pub const Surface = opaque {
         return fromRaw(try err.nonNull(c.surface.SDL_ScaleSurface(self.toRaw(), width, height, @backingInt(mode))));
     }
 
-    /// A copy of the surface in `format`. The caller owns the copy: free it
+    /// A copy of the surface in `format`, with the source's properties,
+    /// alternate images and clip rectangle. The caller owns the copy: free it
     /// with `destroy`. Fails for `pixels.Format.unknown` and a format SDL
     /// cannot convert to.
-    pub fn convert(self: *Surface, format: PixelFormat) Error!*Surface {
-        return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurface(self.toRaw(), @backingInt(format))));
-    }
-
-    /// A copy of the surface in `format` and `colorspace`, with `palette`
-    /// for an indexed format (null for SDL's), and `props` for the HDR
-    /// properties of the copy (null for none). The caller owns the copy:
-    /// free it with `destroy`.
-    pub fn convertAndColorspace(self: *Surface, format: PixelFormat, palette: ?*Palette, colorspace: Colorspace, props: ?Properties) Error!*Surface {
-        const raw_palette: ?*c.pixels.SDL_Palette = if (palette) |p| p.toRaw() else null;
-        const raw_props: c.properties.SDL_PropertiesID = if (props) |p| @backingInt(p) else 0;
-        return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurfaceAndColorspace(self.toRaw(), @backingInt(format), raw_palette, @backingInt(colorspace), raw_props)));
+    pub fn convert(self: *Surface, format: PixelFormat, options: ConvertOptions) Error!*Surface {
+        if (options.palette == null and options.colorspace == null and options.props == null)
+            return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurface(self.toRaw(), @backingInt(format))));
+        // What is not given is what SDL_ConvertSurface passes in its place
+        // (SDL_ConvertSurfaceRect, src/video/SDL_surface.c).
+        const raw_palette: ?*c.pixels.SDL_Palette = if (options.palette) |p| p.toRaw() else null;
+        const colorspace = options.colorspace orelse defaultColorspace(format);
+        const props = options.props orelse try self.getProperties();
+        return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurfaceAndColorspace(self.toRaw(), @backingInt(format), raw_palette, @backingInt(colorspace), @backingInt(props))));
     }
 
     /// Premultiplies the surface's color by its alpha, in place. `linear`
@@ -527,7 +561,7 @@ pub const Surface = opaque {
     /// Fills each of `areas`, cut to the clip rectangle, with the pixel
     /// value `color`. Fails with `error.TooLong` for more areas than an
     /// `int` counts.
-    pub fn fillRects(self: *Surface, areas: []const Rect, color: u32) Error!void {
+    pub fn fillRects(self: *Surface, areas: []const Rect, color: u32) (Error || err.TooLong)!void {
         const count = aegis.int.cast(c_int, areas.len) catch return error.TooLong;
         return err.ok(c.surface.SDL_FillSurfaceRects(self.toRaw(), areas.ptr, count, color));
     }
@@ -585,42 +619,24 @@ pub const Surface = opaque {
     }
 
     /// Repeats `src_rect` of this surface (the whole of it for null) across
-    /// `dst_rect` of `dst` (the whole of it for null), unscaled, blending
-    /// as `blit` does.
-    pub fn blitTiled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect) Error!void {
+    /// `dst_rect` of `dst` (the whole of it for null), blending as `blit`
+    /// does. A tile keeps its size unless `options` scales it. Fails for a
+    /// negative scale.
+    pub fn blitTiled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, options: TileOptions) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurfaceTiled(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
-    }
-
-    /// Repeats `src_rect` of this surface across `dst_rect` of `dst`, as
-    /// `blitTiled` does, each tile scaled by `scale_by` with `mode`.
-    pub fn blitTiledWithScale(self: *Surface, src_rect: ?Rect, scale_by: f32, mode: ScaleMode, dst: *Surface, dst_rect: ?Rect) Error!void {
-        const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
-        const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurfaceTiledWithScale(self.toRaw(), src_ptr, scale_by, @backingInt(mode), dst.toRaw(), dst_ptr));
+        if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
+        return err.ok(c.surface.SDL_BlitSurfaceTiledWithScale(self.toRaw(), src_ptr, options.scale, @backingInt(options.mode), dst.toRaw(), dst_ptr));
     }
 
     /// Draws `src_rect` of this surface (the whole of it for null) into
     /// `dst_rect` of `dst` (the whole of it for null) as a nine-grid: the
-    /// corners, of the given widths and heights, keep their size (times
-    /// `scale_by`), the edges stretch along their length, and the middle
-    /// stretches both ways, by `mode`.
-    pub fn blit9Grid(
-        self: *Surface,
-        src_rect: ?Rect,
-        left_width: c_int,
-        right_width: c_int,
-        top_height: c_int,
-        bottom_height: c_int,
-        scale_by: f32,
-        mode: ScaleMode,
-        dst: *Surface,
-        dst_rect: ?Rect,
-    ) Error!void {
+    /// corners `grid` cuts off keep their size, times its scale, the edges
+    /// stretch along their length, and the middle stretches both ways.
+    pub fn blit9Grid(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, grid: NineGrid) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurface9Grid(self.toRaw(), src_ptr, left_width, right_width, top_height, bottom_height, scale_by, @backingInt(mode), dst.toRaw(), dst_ptr));
+        return err.ok(c.surface.SDL_BlitSurface9Grid(self.toRaw(), src_ptr, grid.left, grid.right, grid.top, grid.bottom, grid.scale, @backingInt(grid.mode), dst.toRaw(), dst_ptr));
     }
 
     /// The pixel value of an opaque color in the surface's format, through
@@ -687,69 +703,82 @@ pub fn imageLen(format: PixelFormat, width: c_int, height: c_int, pitch: c_int) 
     return aegis.int.cast(usize, total) catch std.math.maxInt(usize);
 }
 
-/// Converts an image of `width` by `height` pixels from `src` in
-/// `src_format` to `dst` in `dst_format`, each `*_pitch` bytes per row.
-/// SDL reads `src` and writes `dst` in place, allocating only for the
-/// conversions it cannot do in one pass.
-///
-/// `src` and `dst` must each hold the image, `imageLen` bytes of it, or the
-/// program stops, in every build. Fails for a format SDL cannot convert
-/// between, and a pitch of 0.
-pub fn convertPixels(width: c_int, height: c_int, src_format: PixelFormat, src: []const u8, src_pitch: c_int, dst_format: PixelFormat, dst: []u8, dst_pitch: c_int) Error!void {
-    expectHolds(src.len, src_format, width, height, src_pitch);
-    expectHolds(dst.len, dst_format, width, height, dst_pitch);
-    return err.ok(c.surface.SDL_ConvertPixels(width, height, @backingInt(src_format), src.ptr, src_pitch, @backingInt(dst_format), dst.ptr, dst_pitch));
-}
-
-/// One side of `convertPixelsAndColorspace`: an image's bytes, its format,
-/// colorspace and pitch, and its HDR properties (null for none).
+/// An image in memory, as `convertPixels` and `premultiplyAlpha` take one:
+/// its bytes, its format and its pitch. `Bytes` is `[]const u8` for the one
+/// read and `[]u8` for the one written.
 pub fn Image(comptime Bytes: type) type {
     return struct {
         /// The pixels.
         bytes: Bytes,
         /// Their format.
         format: PixelFormat,
-        /// Their colorspace: `.unknown` for the format's default.
-        colorspace: Colorspace = .unknown,
-        /// Their HDR properties (`SDL_PROP_SURFACE_*`), or null.
-        props: ?Properties = null,
         /// The bytes from one row to the next.
         pitch: c_int,
     };
 }
 
-/// Converts an image of `width` by `height` pixels from `src` to `dst`,
-/// each in its own format and colorspace, as `convertPixels` does. `src`
-/// and `dst` must each hold the image, `imageLen` bytes of it, or the
-/// program stops, in every build.
-pub fn convertPixelsAndColorspace(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8)) Error!void {
+/// What `convertPixels` takes beside the two images.
+pub const ConvertPixelsOptions = struct {
+    /// The source's colorspace. `.unknown` is its format's default.
+    src_colorspace: Colorspace = .unknown,
+    /// The destination's colorspace. `.unknown` is its format's default,
+    /// which SDL refuses for `.p010`: it is `.hdr10`, an RGB one. Name
+    /// `.bt2020_full`.
+    dst_colorspace: Colorspace = .unknown,
+    /// The source's HDR properties (`SDL_PROP_SURFACE_*`), or null.
+    src_props: ?Properties = null,
+    /// The destination's HDR properties, or null.
+    dst_props: ?Properties = null,
+};
+
+/// Converts an image of `width` by `height` pixels from `src` to `dst`, each
+/// in its own format. SDL reads `src` and writes `dst` in place, allocating
+/// only for the conversions it cannot do in one pass.
+///
+/// `src` and `dst` must each hold the image, `imageLen` bytes of it, or the
+/// program stops, in every build. Fails for a format SDL cannot convert
+/// between, and a pitch of 0.
+pub fn convertPixels(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), options: ConvertPixelsOptions) Error!void {
     expectHolds(src.bytes.len, src.format, width, height, src.pitch);
     expectHolds(dst.bytes.len, dst.format, width, height, dst.pitch);
     return err.ok(c.surface.SDL_ConvertPixelsAndColorspace(
         width,
         height,
         @backingInt(src.format),
-        @backingInt(src.colorspace),
-        rawProps(src.props),
+        @backingInt(options.src_colorspace),
+        rawProps(options.src_props),
         src.bytes.ptr,
         src.pitch,
         @backingInt(dst.format),
-        @backingInt(dst.colorspace),
-        rawProps(dst.props),
+        @backingInt(options.dst_colorspace),
+        rawProps(options.dst_props),
         dst.bytes.ptr,
         dst.pitch,
     ));
 }
 
 /// Premultiplies the color of an image of `width` by `height` pixels by its
-/// alpha, from `src` in `src_format` to `dst` in `dst_format`, as
-/// `Surface.premultiplyAlpha` does; `src` and `dst` may be the same bytes.
-/// Each must hold the image, `imageLen` bytes of it, or the program stops,
-/// in every build.
-pub fn premultiplyAlpha(width: c_int, height: c_int, src_format: PixelFormat, src: []const u8, src_pitch: c_int, dst_format: PixelFormat, dst: []u8, dst_pitch: c_int, linear: bool) Error!void {
-    expectHolds(src.len, src_format, width, height, src_pitch);
-    expectHolds(dst.len, dst_format, width, height, dst_pitch);
-    return err.ok(c.surface.SDL_PremultiplyAlpha(width, height, @backingInt(src_format), src.ptr, src_pitch, @backingInt(dst_format), dst.ptr, dst_pitch, linear));
+/// alpha, from `src` to `dst`, as `Surface.premultiplyAlpha` does. `src` and
+/// `dst` may be the same bytes. Each must hold the image, `imageLen` bytes
+/// of it, or the program stops, in every build. `linear` does it in linear
+/// light, else in sRGB.
+pub fn premultiplyAlpha(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), linear: bool) Error!void {
+    expectHolds(src.bytes.len, src.format, width, height, src.pitch);
+    expectHolds(dst.bytes.len, dst.format, width, height, dst.pitch);
+    return err.ok(c.surface.SDL_PremultiplyAlpha(width, height, @backingInt(src.format), src.bytes.ptr, src.pitch, @backingInt(dst.format), dst.bytes.ptr, dst.pitch, linear));
+}
+
+/// The colorspace SDL gives an image of `format` that names none. SDL keeps
+/// it to itself (SDL_GetDefaultColorspaceForFormat, src/video/SDL_pixels.c).
+fn defaultColorspace(format: PixelFormat) Colorspace {
+    if (format.isFourcc()) return switch (format) {
+        .mjpg => .srgb,
+        .p010 => .hdr10,
+        else => .yuv_default,
+    };
+    if (format.isFloat()) return .srgb_linear;
+    if (format.is10Bit()) return .hdr10;
+    return .rgb_default;
 }
 
 /// A properties ID as SDL takes it: 0 for none.
@@ -768,13 +797,4 @@ fn expectInside(r: Rect, surface: *Surface) void {
     const inside = r.x >= 0 and r.y >= 0 and r.w >= 0 and r.h >= 0 and
         r.w <= raw.w - r.x and r.h <= raw.h - r.y;
     aegis.assert.invariant(inside, "zplatform.surface: an unchecked blit was given a rectangle outside its surface");
-}
-
-/// `result`, with `stream` closed first when `close_io` is true. A close that
-/// fails is a failure of a write that did not.
-fn closeAfter(result: Error!void, stream: *IoStream, close_io: bool) Error!void {
-    if (!close_io) return result;
-    const closed = stream.close();
-    try result;
-    return closed;
 }

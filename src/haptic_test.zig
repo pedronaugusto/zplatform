@@ -196,7 +196,9 @@ test "a device that is not open fails each call, and closing it does nothing" {
     try expectError(error.SdlFailed, closed.unpause());
     try expectError(error.SdlFailed, closed.stopEffects());
     try expectError(error.SdlFailed, closed.initRumble());
-    try expectError(error.SdlFailed, closed.playRumble(0.5, .fromRaw(100)));
+    try expectError(error.SdlFailed, closed.playRumble(0.5, .fromMilliseconds(100)));
+    try expectError(error.SdlFailed, closed.playRumble(0.5, null));
+    try expectError(error.SdlFailed, closed.playRumble(0.5, .zero));
     try expectError(error.SdlFailed, closed.stopRumble());
     closed.close();
 }

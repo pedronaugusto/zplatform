@@ -50,12 +50,12 @@ test "the drivers are listed, and the dummy driver runs headless with no camera"
     const count = camera.getNumDrivers();
     try expect(count > 0);
     var dummy = false;
-    for (0..@intCast(count)) |index| {
-        dummy = dummy or std.mem.eql(u8, camera.getDriver(@intCast(index)).?, "dummy");
+    for (0..count) |index| {
+        dummy = dummy or std.mem.eql(u8, camera.getDriver(index).?, "dummy");
     }
     try expect(dummy);
     try expect(camera.getDriver(count) == null);
-    try expect(camera.getDriver(-1) == null);
+    try expect(camera.getDriver(std.math.maxInt(usize)) == null);
 
     try init.init(flags);
     defer init.quitSubSystem(flags);

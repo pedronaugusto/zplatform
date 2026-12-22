@@ -55,7 +55,7 @@ test "a name is case-sensitive, and one that is empty or holds a = is refused" {
     try expect(env.getVariable("") == null);
     const variables = try env.getVariables();
     defer variables.deinit();
-    try expectEqual(@as(usize, 1), variables.items.len);
+    try expectEqual(@as(usize, 1), variables.len());
 }
 
 test "getVariables lists every variable as name=value, and an empty set as none" {
@@ -64,19 +64,19 @@ test "getVariables lists every variable as name=value, and an empty set as none"
     defer env.destroy();
     const none = try env.getVariables();
     defer none.deinit();
-    try expectEqual(@as(usize, 0), none.items.len);
+    try expectEqual(@as(usize, 0), none.len());
 
     try env.setVariable("ONE", "1", true);
     try env.setVariable("EMPTY", "", true);
     try env.setVariable("EQUALS", "a=b", true);
     const variables = try env.getVariables();
     defer variables.deinit();
-    try expectEqual(@as(usize, 3), variables.items.len);
+    try expectEqual(@as(usize, 3), variables.len());
     // SDL promises no order, so each is looked for.
     for ([_][]const u8{ "ONE=1", "EMPTY=", "EQUALS=a=b" }) |expected| {
         var found: usize = 0;
-        for (variables.items) |variable| {
-            if (std.mem.eql(u8, std.mem.span(variable), expected)) found += 1;
+        for (0..variables.len()) |index| {
+            if (std.mem.eql(u8, variables.at(index), expected)) found += 1;
         }
         try expectEqual(@as(usize, 1), found);
     }
@@ -94,8 +94,8 @@ test "the list is a copy, which outlives a change to the set and the set itself"
         break :list copy;
     };
     defer variables.deinit();
-    try expectEqual(@as(usize, 1), variables.items.len);
-    try expectEqualStrings("ONE=1", std.mem.span(variables.items[0]));
+    try expectEqual(@as(usize, 1), variables.len());
+    try expectEqualStrings("ONE=1", variables.at(0));
 }
 
 test "destroy and deinit free everything a set and its list took" {

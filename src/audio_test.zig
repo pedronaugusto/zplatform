@@ -114,14 +114,14 @@ test "the drivers are listed, and the dummy driver runs headless" {
     try expect(count > 0);
     var dummy = false;
     var disk = false;
-    for (0..@intCast(count)) |index| {
-        const name = audio.getDriver(@intCast(index)).?;
+    for (0..count) |index| {
+        const name = audio.getDriver(index).?;
         dummy = dummy or std.mem.eql(u8, name, "dummy");
         disk = disk or std.mem.eql(u8, name, "disk");
     }
     try expect(dummy and disk);
     try expect(audio.getDriver(count) == null);
-    try expect(audio.getDriver(-1) == null);
+    try expect(audio.getDriver(std.math.maxInt(usize)) == null);
 
     try init.init(flags);
     defer init.quitSubSystem(flags);
@@ -824,7 +824,8 @@ test "a WAV file loads from memory and from a path, and a damaged one fails" {
     const samples = [_]i16{ 0, 1000, -1000, 32767, -32768, 7 };
     const file = wavFile(&samples);
     const io = try iostream.IoStream.fromConstMem(&file);
-    const wav = try audio.loadWavIo(io, true);
+    defer io.close() catch {};
+    const wav = try audio.loadWavIo(io);
     defer wav.deinit();
     try expectEqual(AudioSpec{ .format = .s16le, .channels = 1, .freq = 8000 }, wav.spec);
     var expected: [samples.len * 2]u8 = undefined;
@@ -842,11 +843,12 @@ test "a WAV file loads from memory and from a path, and a damaged one fails" {
 
     try expectError(error.SdlFailed, audio.loadWav(".zig-cache/tmp/zplatform-no-such-sound.wav"));
     const garbage_io = try iostream.IoStream.fromConstMem("RIFF but not a wave at all");
-    try expectError(error.SdlFailed, audio.loadWavIo(garbage_io, true));
+    defer garbage_io.close() catch {};
+    try expectError(error.SdlFailed, audio.loadWavIo(garbage_io));
     // Cut short in its data: SDL's default is to keep what is there.
     const cut = try iostream.IoStream.fromConstMem(file[0 .. file.len - 3]);
     defer cut.close() catch {};
-    const truncated = try audio.loadWavIo(cut, false);
+    const truncated = try audio.loadWavIo(cut);
     defer truncated.deinit();
     try expect(truncated.data.items.len < wav.data.items.len);
 }

@@ -6,6 +6,7 @@ const events = @import("events.zig");
 const init = @import("init.zig");
 const joystick = @import("joystick.zig");
 const loadso = @import("loadso.zig");
+const timer = @import("timer.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 const input_libraries = @import("testing/input_libraries.zig");
@@ -97,7 +98,7 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try expect(id.isVirtual());
     try expectEqualStrings("zplatform stick", try id.getName());
     try expectError(error.SdlFailed, id.getPath());
-    try expectEqual(@as(?c_int, null), id.getPlayerIndex());
+    try expectEqual(@as(?usize, null), id.getPlayerIndex());
     try expectEqual(vendor, id.getVendor());
     try expectEqual(product, id.getProduct());
     try expectEqual(@as(?u16, null), id.getProductVersion());
@@ -149,13 +150,13 @@ test "an open virtual joystick answers every query, and opens are counted" {
     try expectEqual(@as(?[:0]const u8, null), js.getSerial());
     try expectEqual(joystick.Type.flight_stick, js.getType());
     try expectEqual(virtual.id.getGuid().data, js.getGuid().data);
-    try expectEqual(@as(c_int, 2), try js.getNumAxes());
-    try expectEqual(@as(c_int, 4), try js.getNumButtons());
-    try expectEqual(@as(c_int, 1), try js.getNumHats());
+    try expectEqual(@as(usize, 2), try js.getNumAxes());
+    try expectEqual(@as(usize, 4), try js.getNumButtons());
+    try expectEqual(@as(usize, 1), try js.getNumHats());
     // SDL's virtual driver keeps the trackballs a desc declares but never
     // gives them to the joystick (SDL_virtualjoystick.c, VIRTUAL_JoystickOpen
     // sets axes, buttons and hats only): it reports none.
-    try expectEqual(@as(c_int, 0), try js.getNumBalls());
+    try expectEqual(@as(usize, 0), try js.getNumBalls());
     try expectEqual(joystick.ConnectionState.unknown, try js.getConnectionState());
     const power = try js.getPowerInfo();
     try expectEqual(joystick.PowerState.unknown, power.state);
@@ -164,18 +165,21 @@ test "an open virtual joystick answers every query, and opens are counted" {
     try expect(!props.get(.SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, false));
 
     try js.setPlayerIndex(2);
-    try expectEqual(@as(?c_int, 2), js.getPlayerIndex());
-    try expectEqual(@as(?c_int, 2), virtual.id.getPlayerIndex());
+    try expectEqual(@as(?usize, 2), js.getPlayerIndex());
+    try expectEqual(@as(?usize, 2), virtual.id.getPlayerIndex());
     try expectEqual(js, joystick.getFromPlayerIndex(2).?);
     try js.setPlayerIndex(null);
-    try expectEqual(@as(?c_int, null), js.getPlayerIndex());
+    try expectEqual(@as(?usize, null), js.getPlayerIndex());
     try expectEqual(@as(?*Joystick, null), joystick.getFromPlayerIndex(2));
 
     // A device without rumble, LEDs or effects refuses them.
-    try expectError(error.SdlFailed, js.rumble(1, 2, .fromRaw(10)));
-    try expectError(error.SdlFailed, js.rumbleTriggers(1, 2, .fromRaw(10)));
+    try expectError(error.SdlFailed, js.rumble(1, 2, .fromMilliseconds(10)));
+    try expectError(error.SdlFailed, js.rumbleTriggers(1, 2, .fromMilliseconds(10)));
     try expectError(error.SdlFailed, js.setLed(1, 2, 3));
     try expectError(error.SdlFailed, js.sendEffect("effect"));
+    // A stop has nothing to ask it for.
+    try js.rumble(1, 2, .zero);
+    try js.rumbleTriggers(1, 2, .zero);
 }
 
 test "a handle SDL does not know fails each call that can fail" {
@@ -197,7 +201,7 @@ test "a handle SDL does not know fails each call that can fail" {
     try expectError(error.SdlFailed, bad.setPlayerIndex(1));
     // Not connected, but no device of SDL's: a failure, not a disconnection,
     // and SDL's message is still the failed call's.
-    try expectError(error.SdlFailed, bad.rumble(1, 2, .fromRaw(10)));
+    try expectError(error.SdlFailed, bad.rumble(1, 2, .fromMilliseconds(10)));
     try expectEqualStrings("Parameter 'joystick' is invalid", err.lastError());
     try expectError(error.SdlFailed, bad.setVirtualAxis(0, 1));
     try expectEqual(@as(i16, 0), bad.getAxis(0));
@@ -269,10 +273,36 @@ test "the virtual setters reach the reads and the events at the next update" {
     try expectEqual(@as(?i16, null), js.getAxisInitialState(2));
 }
 
+test "an index past int reads as past the end" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const virtual = try joystick.attachVirtual(stick, null);
+    const js = try virtual.id.open();
+    defer js.close();
+    const last_int: usize = std.math.maxInt(c_int);
+    for ([_]usize{ last_int, last_int + 1, std.math.maxInt(usize) }) |index| {
+        try expectEqual(@as(i16, 0), js.getAxis(index));
+        try expect(!js.getButton(index));
+        try expectEqual(Hat.centered, js.getHat(index));
+        try expectEqual(@as(?i16, null), js.getAxisInitialState(index));
+        try expectError(error.SdlFailed, js.getBall(index));
+        try expectError(error.SdlFailed, js.setVirtualAxis(index, 1));
+        try expectError(error.SdlFailed, js.setVirtualButton(index, true));
+        try expectError(error.SdlFailed, js.setVirtualHat(index, .{ .up = true }));
+        try expectError(error.SdlFailed, js.setVirtualBall(index, 1, 1));
+        try expectError(error.SdlFailed, js.setVirtualTouchpad(index, index, true, 0, 0, 0));
+        try expectEqual(@as(?*Joystick, null), joystick.getFromPlayerIndex(index));
+        // A player index is stored, not looked up, so it is refused.
+        try expectError(error.TooLong, js.setPlayerIndex(index));
+    }
+    try expectEqual(@as(?usize, null), js.getPlayerIndex());
+}
+
 /// A virtual joystick's device: it records what SDL asks of it.
 const Device = struct {
     updates: u32 = 0,
-    player_index: c_int = -1,
+    player_index: ?usize = null,
     low: u16 = 0,
     high: u16 = 0,
     left: u16 = 0,
@@ -285,10 +315,15 @@ const Device = struct {
     /// What the device answers SDL.
     accepts: bool = true,
 
+    /// The rumble it runs at: low, high, left trigger, right trigger.
+    fn strengths(self: *const Device) [4]u16 {
+        return .{ self.low, self.high, self.left, self.right };
+    }
+
     pub fn update(self: *Device) void {
         self.updates += 1;
     }
-    pub fn setPlayerIndex(self: *Device, index: c_int) void {
+    pub fn setPlayerIndex(self: *Device, index: ?usize) void {
         self.player_index = index;
     }
     pub fn rumble(self: *Device, low: u16, high: u16) bool {
@@ -337,10 +372,10 @@ test "a virtual joystick's callbacks see each call, and cleanup ends the registr
     const updates = device.updates;
     joystick.update();
     try expect(device.updates > updates);
-    try js.rumble(100, 200, .fromRaw(50));
+    try js.rumble(100, 200, .fromMilliseconds(50));
     try expectEqual(@as(u16, 100), device.low);
     try expectEqual(@as(u16, 200), device.high);
-    try js.rumbleTriggers(300, 400, .fromRaw(50));
+    try js.rumbleTriggers(300, 400, .fromMilliseconds(50));
     try expectEqual(@as(u16, 300), device.left);
     try expectEqual(@as(u16, 400), device.right);
     try js.setLed(1, 2, 3);
@@ -350,11 +385,13 @@ test "a virtual joystick's callbacks see each call, and cleanup ends the registr
     try js.sendEffect("");
     try expectEqual(@as(usize, 0), device.effect_len);
     try js.setPlayerIndex(1);
-    try expectEqual(@as(c_int, 1), device.player_index);
+    try expectEqual(@as(?usize, 1), device.player_index);
+    try js.setPlayerIndex(null);
+    try expectEqual(@as(?usize, null), device.player_index);
 
     // The device's refusal is the call's failure.
     device.accepts = false;
-    try expectError(error.SdlFailed, js.rumble(5, 6, .fromRaw(50)));
+    try expectError(error.SdlFailed, js.rumble(5, 6, .fromMilliseconds(50)));
     try expectError(error.SdlFailed, js.setLed(4, 5, 6));
     try expectError(error.SdlFailed, js.sendEffect("x"));
     device.accepts = true;
@@ -364,6 +401,41 @@ test "a virtual joystick's callbacks see each call, and cleanup ends the registr
     try virtual.detach();
     try expectEqual(@as(u32, 1), device.cleanups);
     try expectEqual(live, callback.live());
+}
+
+test "a rumble of zero or less stops, and half a millisecond is one" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    var device: Device = .{};
+    const virtual = try joystick.attachVirtual(stick, &device);
+    const js = try virtual.id.open();
+    defer js.close();
+
+    // Null has no end.
+    try js.rumble(100, 200, null);
+    try js.rumbleTriggers(300, 400, null);
+    timer.delay(.fromMilliseconds(5));
+    joystick.update();
+    try expectEqual([4]u16{ 100, 200, 300, 400 }, device.strengths());
+
+    // SDL reads 0 as no end, which a duration never is.
+    for ([_]std.Io.Duration{ .zero, .fromMilliseconds(-1) }) |none| {
+        try js.rumble(100, 200, null);
+        try js.rumbleTriggers(300, 400, null);
+        try js.rumble(1, 2, none);
+        try expectEqual([4]u16{ 0, 0, 300, 400 }, device.strengths());
+        try js.rumbleTriggers(3, 4, none);
+        try expectEqual([4]u16{ 0, 0, 0, 0 }, device.strengths());
+    }
+
+    // A part of a millisecond runs, and ends.
+    try js.rumble(5, 6, .fromMicroseconds(500));
+    try js.rumbleTriggers(7, 8, .fromMicroseconds(500));
+    try expectEqual([4]u16{ 5, 6, 7, 8 }, device.strengths());
+    timer.delay(.fromMilliseconds(5));
+    joystick.update();
+    try expectEqual([4]u16{ 0, 0, 0, 0 }, device.strengths());
 }
 
 test "joysticks quitting drop a virtual joystick, which cleanup reports, and detach then fails" {
@@ -397,8 +469,8 @@ test "a joystick detached under an open handle is disconnected, and its calls sa
     try virtual.detach();
     try expect(!js.connected());
     try expectEqual(@as(?bool, null), device.sensors_enabled);
-    try expectError(error.Disconnected, js.rumble(1, 2, .fromRaw(10)));
-    try expectError(error.Disconnected, js.rumbleTriggers(1, 2, .fromRaw(10)));
+    try expectError(error.Disconnected, js.rumble(1, 2, .fromMilliseconds(10)));
+    try expectError(error.Disconnected, js.rumbleTriggers(1, 2, .fromMilliseconds(10)));
     try expectError(error.Disconnected, js.setLed(9, 9, 9));
     try expectError(error.Disconnected, js.sendEffect("x"));
     try expectError(error.Disconnected, js.setVirtualAxis(0, 1));

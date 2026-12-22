@@ -1,8 +1,7 @@
 //! The death tests of the contracts on what SDL is given: a buffer,
 //! rectangle or vertex attribute that does not hold what SDL would read or
-//! write, a negative joystick index SDL would read before its array with, an
-//! event buffer that holds no event, a
-//! HIDAPI reference the program does not hold, a count from an app's stream
+//! write, an event buffer that holds no event, a HIDAPI reference the program
+//! does not hold, a count from an app's stream
 //! that its buffer cannot hold, an async file or an iconv converter used
 //! after its close, a tray, menu or entry used after its end, a window
 //! destroyed while a file dialog has it as its parent, a native hook removed
@@ -60,7 +59,6 @@ const outside_blit = "an unchecked blit was given a rectangle outside its surfac
 const short_rows = "a pixel buffer is shorter than the rows SDL reads from it (render.updateLen)";
 const outside_lock = "Texture.lock was given an area outside the texture";
 const short_attribute = "a vertex attribute holds fewer values than the vertices drawn";
-const negative_index = "a negative index; SDL would read before its array";
 const empty_events = "zplatform.events: drain was given a buffer that holds no event";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
 const partial_sample = "the values are no whole number of samples";
@@ -114,9 +112,6 @@ const cases = [_]Case{
     .{ .name = "geometry-raw-short-colors", .message = short_attribute },
     .{ .name = "geometry-raw-texture-without-uv", .message = "renderGeometryRaw with a texture takes texture coordinates (uv)" },
     .{ .name = "geometry-raw-exact", .message = null },
-    .{ .name = "joystick-axis-negative", .message = negative_index },
-    .{ .name = "joystick-button-negative", .message = negative_index },
-    .{ .name = "joystick-axis-first", .message = null },
     .{ .name = "events-drain-empty-buffer", .message = empty_events },
     .{ .name = "events-drain-buffer-of-one", .message = null },
     .{ .name = "hid-string-empty", .message = empty_string_buffer },
@@ -235,19 +230,19 @@ const Cases = struct {
     pub fn @"convert-pixels-short-source"() !void {
         const src: [image_len]u8 = @splat(0);
         var dst: [image_len]u8 = undefined;
-        try surface.convertPixels(side, side, .argb8888, src[0 .. image_len - 1], pitch, .abgr8888, &dst, pitch);
+        try surface.convertPixels(side, side, .{ .bytes = src[0 .. image_len - 1], .format = .argb8888, .pitch = pitch }, .{ .bytes = &dst, .format = .abgr8888, .pitch = pitch }, .{});
     }
 
     pub fn @"convert-pixels-short-destination"() !void {
         const src: [image_len]u8 = @splat(0);
         var dst: [image_len]u8 = undefined;
-        try surface.convertPixels(side, side, .argb8888, &src, pitch, .abgr8888, dst[0 .. image_len - 1], pitch);
+        try surface.convertPixels(side, side, .{ .bytes = &src, .format = .argb8888, .pitch = pitch }, .{ .bytes = dst[0 .. image_len - 1], .format = .abgr8888, .pitch = pitch }, .{});
     }
 
     pub fn @"convert-pixels-exact"() !void {
         const src: [image_len]u8 = @splat(0);
         var dst: [image_len]u8 = undefined;
-        try surface.convertPixels(side, side, .argb8888, &src, pitch, .abgr8888, &dst, pitch);
+        try surface.convertPixels(side, side, .{ .bytes = &src, .format = .argb8888, .pitch = pitch }, .{ .bytes = &dst, .format = .abgr8888, .pitch = pitch }, .{});
     }
 
     pub fn @"blit-unchecked-outside-source"() !void {
@@ -381,18 +376,6 @@ const Cases = struct {
             std.debug.print("{s}: {d} bytes of the seam's 0x{x} pattern\n", .{ freed_name, name.len, freed_byte });
             std.process.exit(1);
         }
-    }
-
-    pub fn @"joystick-axis-negative"() !void {
-        try readJoystick(-1, 0);
-    }
-
-    pub fn @"joystick-button-negative"() !void {
-        try readJoystick(0, -1);
-    }
-
-    pub fn @"joystick-axis-first"() !void {
-        try readJoystick(0, 0);
     }
 
     pub fn @"hid-string-empty"() !void {
@@ -1018,19 +1001,6 @@ const Poisoning = struct {
         memory[memory.len - 1] = 0;
     }
 };
-
-/// Reads axis `axis` and button `button` of an open virtual joystick with
-/// one of each.
-fn readJoystick(axis: c_int, button: c_int) !void {
-    const joystick = zplatform.joystick;
-    try zplatform.init(.{ .joystick = true });
-    defer zplatform.quit();
-    const virtual = try joystick.attachVirtual(.{ .naxes = 1, .nbuttons = 1 }, null);
-    const js = try virtual.id.open();
-    defer js.close();
-    _ = js.getAxis(axis);
-    _ = js.getButton(button);
-}
 
 fn blitUnchecked(src_rect: Rect, dst_rect: Rect) !void {
     const src = try Surface.create(side, side, .argb8888);

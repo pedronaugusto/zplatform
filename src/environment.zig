@@ -55,7 +55,6 @@ const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 
 const Error = err.Error;
-const Owned = ownership.Owned;
 
 /// SDL's copy of the process's variables, which SDL itself reads. Every call
 /// returns the same one until `zplatform.quit` frees it: do not keep the pointer
@@ -115,9 +114,9 @@ pub const Environment = opaque {
     /// Every variable, as `name=value`, in no order. The value may hold a
     /// `=` too: the first one ends the name. The list and its strings are a
     /// copy, taken under one lock, in one block: `deinit` frees them all.
-    pub fn getVariables(self: *Environment) Error!Owned([]const [*:0]const u8) {
+    pub fn getVariables(self: *Environment) Error!ownership.OwnedStrings {
         const array = try err.nonNull(c.stdinc.SDL_GetEnvironmentVariables(self.toRaw()));
-        return .adopt(ownership.pointerSlice(array, null));
+        return .adopt(array, null);
     }
 
     /// Sets `name` to `value`, both of which SDL copies. With `overwrite`

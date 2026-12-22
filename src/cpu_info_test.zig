@@ -106,20 +106,20 @@ test "the cores, the memory and the page size agree with std's" {
     try expect(cores >= 1);
     // std leaves out, on Linux, the cores this process may not use.
     const usable = try std.Thread.getCpuCount();
-    try expect(@as(usize, @intCast(cores)) >= usable);
+    try expect(cores >= usable);
 
     const mib = 1024 * 1024;
-    const std_ram: i64 = @intCast((try std.process.totalSystemMemory()) / mib);
-    const ram: i64 = cpu_info.getSystemRam() orelse return error.TestUnexpectedResult;
+    const std_ram = (try std.process.totalSystemMemory()) / mib;
+    const ram = cpu_info.getSystemRam() orelse return error.TestUnexpectedResult;
     // Each asks the system its own way: they may differ by what it reserves.
-    try expect(@abs(ram - std_ram) <= 64);
+    try expect(@max(ram, std_ram) - @min(ram, std_ram) <= 64);
 
-    try expectEqual(std.heap.pageSize(), @as(usize, @intCast(cpu_info.getSystemPageSize().?)));
+    try expectEqual(std.heap.pageSize(), cpu_info.getSystemPageSize().?);
 }
 
 test "the cache line is a power of two, or unknown" {
     try headless.setUp();
-    try expectEqual(@as(c_int, 128), cpu_info.cache_line_size);
+    try expectEqual(@as(usize, 128), cpu_info.cache_line_size);
     const line = cpu_info.getCacheLineSize() orelse return;
     try expect(line >= 16 and std.math.isPowerOfTwo(line));
     // SDL has no way to ask these machines, and answers its constant.

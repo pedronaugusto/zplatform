@@ -401,7 +401,7 @@ pub const Device = struct {
     /// list; the check takes each stream's lock once and compares each
     /// stream with those before it, quadratic in the count. Fails as
     /// `bindStream` does, and with `error.TooLong` past SDL's `int`.
-    pub fn bindStreams(self: Device, streams: []const *Stream) BindError!void {
+    pub fn bindStreams(self: Device, streams: []const *Stream) (BindError || err.TooLong)!void {
         const count = aegis.int.cast(c_int, streams.len) catch return error.TooLong;
         try checkUnbound(streams);
         const raw = mirror.cast([]const *c.audio.SDL_AudioStream, streams);
@@ -635,7 +635,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// before keeps its map. SDL copies the map. Fails when `map.len` is
         /// not the input's channel count (SDL's guard against a format changed
         /// on another thread), and for an entry past the last channel.
-        pub fn setInputChannelMap(self: *Self, map: []const c_int) Error!void {
+        pub fn setInputChannelMap(self: *Self, map: []const c_int) (Error || err.TooLong)!void {
             const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
             return err.ok(c.audio.SDL_SetAudioStreamInputChannelMap(self.toRaw(), map.ptr, count));
         }
@@ -643,7 +643,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// Reorders the output's channels, as `setInputChannelMap` does the
         /// input's. A playback device bound to the stream reorders its own way
         /// too. Fails as `setInputChannelMap` does.
-        pub fn setOutputChannelMap(self: *Self, map: []const c_int) Error!void {
+        pub fn setOutputChannelMap(self: *Self, map: []const c_int) (Error || err.TooLong)!void {
             const count = aegis.int.cast(c_int, map.len) catch return error.TooLong;
             return err.ok(c.audio.SDL_SetAudioStreamOutputChannelMap(self.toRaw(), map.ptr, count));
         }
@@ -662,7 +662,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// before: on a bound stream, the first time the device's thread falls
         /// that far behind. 64 KiB or more is copied into a block of its own,
         /// allocated on every call (docs/frame.md).
-        pub fn putData(self: *Self, data: []const u8) Error!void {
+        pub fn putData(self: *Self, data: []const u8) (Error || err.TooLong)!void {
             const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
             return err.ok(c.audio.SDL_PutAudioStreamData(self.toRaw(), data.ptr, len));
         }
@@ -673,7 +673,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// program, naming both; the check takes the stream's lock once more,
         /// and is compiled out of ReleaseFast and ReleaseSmall. Fails as
         /// `putData` does.
-        pub fn putSamples(self: *Self, comptime T: type, samples: []const T) Error!void {
+        pub fn putSamples(self: *Self, comptime T: type, samples: []const T) (Error || err.TooLong)!void {
             if (format_checks) self.checkFormat(.input, T, "putSamples");
             return self.putData(std.mem.sliceAsBytes(samples));
         }
@@ -696,7 +696,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// call runs it before returning the error, and an empty `data` is
         /// released at once. `context` must stay valid until `release` has run.
         /// Fails as `putData` does.
-        pub fn putDataNoCopy(self: *Self, data: []const u8, context: anytype) Error!void {
+        pub fn putDataNoCopy(self: *Self, data: []const u8, context: anytype) (Error || err.TooLong)!void {
             const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
             if (@TypeOf(context) == @TypeOf(null)) {
                 return err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, null, null));
@@ -731,7 +731,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// at the widest format. Up to 1,024 bytes of interleaved data, SDL
         /// interleaves on its stack; above that it allocates a block on every
         /// call.
-        pub fn putPlanarSamples(self: *Self, comptime T: type, channels: []const ?[]const T, samples: usize) Error!void {
+        pub fn putPlanarSamples(self: *Self, comptime T: type, channels: []const ?[]const T, samples: usize) (Error || err.TooLong)!void {
             const bytes = std.math.mul(usize, samples, max_frame_size) catch return error.TooLong;
             _ = aegis.int.cast(c_int, bytes) catch return error.TooLong;
             const count = aegis.int.cast(c_int, samples) catch return error.TooLong;
@@ -756,7 +756,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// none is available. The stream's get callback runs first, during the
         /// call. Fails for a stream with no input or output format, and with
         /// `error.TooLong` past SDL's `int`.
-        pub fn getData(self: *Self, buffer: []u8) Error![]u8 {
+        pub fn getData(self: *Self, buffer: []u8) (Error || err.TooLong)![]u8 {
             const len = aegis.int.cast(c_int, buffer.len) catch return error.TooLong;
             const got = try err.nonNegative(c.audio.SDL_GetAudioStreamData(self.toRaw(), buffer.ptr, len));
             // safe: SDL returns at most len, which is buffer.len, and is not negative here.
@@ -768,7 +768,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// Debug and ReleaseSafe a stream whose output format is another stops
         /// the program, naming both; the check is compiled out of ReleaseFast
         /// and ReleaseSmall. Fails as `getData` does.
-        pub fn getSamples(self: *Self, comptime T: type, buffer: []T) Error![]T {
+        pub fn getSamples(self: *Self, comptime T: type, buffer: []T) (Error || err.TooLong)![]T {
             if (format_checks) self.checkFormat(.output, T, "getSamples");
             const got = try self.getData(std.mem.sliceAsBytes(buffer));
             // SDL returns whole sample frames, so whole samples of T.
@@ -1042,8 +1042,8 @@ fn ReleaseAdapter(comptime Context: type) type {
 
 /// The number of audio drivers this build of SDL has. Any thread may call
 /// it.
-pub fn getNumDrivers() c_int {
-    return c.audio.SDL_GetNumAudioDrivers();
+pub fn getNumDrivers() usize {
+    return ownership.fromCount(c.audio.SDL_GetNumAudioDrivers());
 }
 
 /// The name of audio driver `index`, from 0 to `getNumDrivers() - 1`, in
@@ -1051,8 +1051,8 @@ pub fn getNumDrivers() c_int {
 /// word ("coreaudio", "pipewire", "dummy", "disk") that
 /// `SDL_HINT_AUDIO_DRIVER` takes. The string is SDL's, and lives as long
 /// as the program.
-pub fn getDriver(index: c_int) ?[:0]const u8 {
-    return ownership.borrowed(c.audio.SDL_GetAudioDriver(index));
+pub fn getDriver(index: usize) ?[:0]const u8 {
+    return ownership.borrowed(c.audio.SDL_GetAudioDriver(ownership.toIndex(index)));
 }
 
 /// The name of the audio driver in use, or null when audio is not
@@ -1140,11 +1140,11 @@ pub fn loadWav(path: [:0]const u8) Error!Wav {
     return wav.adopt();
 }
 
-/// Loads a WAV file from `stream`, as `loadWav` does. SDL closes `stream`
-/// before returning when `close_io` is true, even when it fails.
-pub fn loadWavIo(stream: *IoStream, close_io: bool) Error!Wav {
+/// Loads a WAV file from `stream`, as `loadWav` does. The stream stays open,
+/// whether this fails or not, and the caller closes it.
+pub fn loadWavIo(stream: *IoStream) Error!Wav {
     var wav: RawWav = .{};
-    try err.ok(c.audio.SDL_LoadWAV_IO(stream.toRaw(), close_io, &wav.spec, &wav.data, &wav.len));
+    try err.ok(c.audio.SDL_LoadWAV_IO(stream.toRaw(), false, &wav.spec, &wav.data, &wav.len));
     return wav.adopt();
 }
 
@@ -1167,7 +1167,7 @@ const RawWav = struct {
 /// SDL. `dst` holds `src.len` bytes or more; a shorter one stops the
 /// program, in every build. Fails for a format SDL does not mix, and with
 /// `error.TooLong` past SDL's `Uint32`.
-pub fn mix(dst: []u8, src: []const u8, format: Format, volume: f32) Error!void {
+pub fn mix(dst: []u8, src: []const u8, format: Format, volume: f32) (Error || err.TooLong)!void {
     aegis.assert.invariant(dst.len >= src.len, "zplatform.audio: mix was given a destination shorter than its source");
     const len = aegis.int.cast(u32, src.len) catch return error.TooLong;
     return err.ok(c.audio.SDL_MixAudio(dst.ptr, src.ptr, @backingInt(format), len, volume));
@@ -1178,7 +1178,7 @@ pub fn mix(dst: []u8, src: []const u8, format: Format, volume: f32) Error!void {
 /// sound converted once on loading. Fails for a format SDL does not
 /// convert, data that is not a whole number of sample frames, and with
 /// `error.TooLong` past SDL's `int`.
-pub fn convertSamples(input: Spec, data: []const u8, output: Spec) Error!ownership.Owned([]u8) {
+pub fn convertSamples(input: Spec, data: []const u8, output: Spec) (Error || err.TooLong)!ownership.Owned([]u8) {
     const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
     var converted: ?[*]u8 = null;
     var converted_len: c_int = 0;

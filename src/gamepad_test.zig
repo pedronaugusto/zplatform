@@ -155,12 +155,14 @@ test "an open virtual gamepad answers every query" {
     try expectEqual(@as(?[:0]const u8, null), gp.getAppleSfSymbolsNameForAxis(.leftx));
 
     try gp.setPlayerIndex(3);
-    try expectEqual(@as(?c_int, 3), gp.getPlayerIndex());
-    try expectEqual(@as(?c_int, 3), gamepad.getPlayerIndexForId(id));
+    try expectEqual(@as(?usize, 3), gp.getPlayerIndex());
+    try expectEqual(@as(?usize, 3), gamepad.getPlayerIndexForId(id));
     try expectEqual(gp, gamepad.getFromPlayerIndex(3).?);
     try gp.setPlayerIndex(null);
-    try expectEqual(@as(?c_int, null), gp.getPlayerIndex());
+    try expectEqual(@as(?usize, null), gp.getPlayerIndex());
     try expectEqual(@as(?*Gamepad, null), gamepad.getFromPlayerIndex(3));
+    try expectEqual(@as(?*Gamepad, null), gamepad.getFromPlayerIndex(std.math.maxInt(usize)));
+    try expectError(error.TooLong, gp.setPlayerIndex(std.math.maxInt(usize)));
 
     for (std.enums.values(GamepadAxis)) |axis| try expect(gp.hasAxis(axis));
     try expect(gp.hasButton(.south));
@@ -191,8 +193,8 @@ test "an open virtual gamepad answers every query" {
     try expectEqual(@as(usize, 15), buttons);
 
     // Without rumble, LEDs or effects in the device, SDL refuses them.
-    try expectError(error.SdlFailed, gp.rumble(1, 2, .fromRaw(10)));
-    try expectError(error.SdlFailed, gp.rumbleTriggers(1, 2, .fromRaw(10)));
+    try expectError(error.SdlFailed, gp.rumble(1, 2, .fromMilliseconds(10)));
+    try expectError(error.SdlFailed, gp.rumbleTriggers(1, 2, .fromMilliseconds(10)));
     try expectError(error.SdlFailed, gp.setLed(1, 2, 3));
     try expectError(error.SdlFailed, gp.sendEffect("effect"));
 }
@@ -213,7 +215,7 @@ test "a handle SDL does not know fails each call that can fail" {
     try expectError(error.SdlFailed, bad.setPlayerIndex(1));
     // Not connected, but no device of SDL's: a failure, not a disconnection,
     // and SDL's message is still the failed call's.
-    try expectError(error.SdlFailed, bad.rumble(1, 2, .fromRaw(10)));
+    try expectError(error.SdlFailed, bad.rumble(1, 2, .fromMilliseconds(10)));
     try expectEqualStrings("Parameter 'gamepad' is invalid", err.lastError());
     try expectError(error.SdlFailed, bad.setSensorEnabled(.accel, true));
     var data: [3]f32 = undefined;
@@ -294,10 +296,10 @@ test "a virtual gamepad's touchpad and sensors read back, with their events" {
     var buffer: [64]Event = undefined;
     _ = try drain(&buffer);
 
-    try expectEqual(@as(c_int, 1), gp.getNumTouchpads());
-    try expectEqual(@as(c_int, 2), gp.getNumTouchpadFingers(0));
-    try expectEqual(@as(c_int, 0), gp.getNumTouchpadFingers(1));
-    try expectEqual(@as(c_int, 0), gp.getNumTouchpadFingers(-1));
+    try expectEqual(@as(usize, 1), gp.getNumTouchpads());
+    try expectEqual(@as(usize, 2), gp.getNumTouchpadFingers(0));
+    try expectEqual(@as(usize, 0), gp.getNumTouchpadFingers(1));
+    try expectEqual(@as(usize, 0), gp.getNumTouchpadFingers(std.math.maxInt(usize)));
     try js.setVirtualTouchpad(0, 1, true, 0.25, 0.75, 0.5);
     try expectError(error.SdlFailed, js.setVirtualTouchpad(0, 2, true, 0, 0, 0));
     try expectError(error.SdlFailed, js.setVirtualTouchpad(1, 0, true, 0, 0, 0));
@@ -320,6 +322,8 @@ test "a virtual gamepad's touchpad and sensors read back, with their events" {
     try expect(!(try gp.getTouchpadFinger(0, 0)).down);
     try expectError(error.SdlFailed, gp.getTouchpadFinger(0, 2));
     try expectError(error.SdlFailed, gp.getTouchpadFinger(1, 0));
+    try expectError(error.SdlFailed, gp.getTouchpadFinger(0, std.math.maxInt(usize)));
+    try expectError(error.SdlFailed, gp.getTouchpadFinger(std.math.maxInt(usize), 0));
 
     var data: [4]f32 = @splat(-1);
     try gp.getSensorData(.accel, &data);
@@ -385,7 +389,7 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
 
     const all = try gamepad.getMappings();
     var found = false;
-    for (all.items) |mapping| found = found or std.mem.find(u8, std.mem.span(mapping), "zplatform mapped") != null;
+    for (0..all.len()) |index| found = found or std.mem.find(u8, all.at(index), "zplatform mapped") != null;
     all.deinit();
     try expect(found);
 
@@ -402,21 +406,24 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     // A stream that fails after whole lines adds none of them; one it added
     // would lower the count below.
     var broken: Broken = .{ .text = lines };
-    try expectError(error.SdlFailed, gamepad.addMappingsFromIo(try iostream.IoStream.open(&broken), true));
-    try expectEqual(@as(u32, 1), broken.closes);
+    const broken_io = try iostream.IoStream.open(&broken);
+    try expectError(error.SdlFailed, gamepad.addMappingsFromIo(broken_io));
+    try expectEqual(@as(u32, 0), broken.closes);
+    try broken_io.close();
     const io = try iostream.IoStream.fromConstMem(lines);
-    const counted: c_int = switch (builtin.target.os.tag) {
+    defer io.close() catch {};
+    const counted: usize = switch (builtin.target.os.tag) {
         .macos => 2,
         .linux, .windows => 1,
         else => @compileError("count the lines above that name this platform"),
     };
-    try expectEqual(counted, try gamepad.addMappingsFromIo(io, true));
+    try expectEqual(counted, try gamepad.addMappingsFromIo(io));
     try expectError(error.SdlFailed, gamepad.addMappingsFromFile("zplatform-no-such-mappings.txt"));
     const path = ".zig-cache/zplatform-gamepad-mappings.txt";
     try iostream.saveFile(path, lines);
     defer _ = c.filesystem.SDL_RemovePath(path);
     // Known already, they are replaced, which SDL does not count.
-    try expectEqual(@as(c_int, 0), try gamepad.addMappingsFromFile(path));
+    try expectEqual(@as(usize, 0), try gamepad.addMappingsFromFile(path));
 
     // A device's own mapping, which an open gamepad takes at once.
     const virtual = try joystick.attachVirtual(pad, null);
@@ -578,9 +585,15 @@ test "a gamepad's rumble, LED, effects and sensors reach the device" {
     const props = try gp.getProperties();
     try expect(props.get(.SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false));
     try expect(props.get(.SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false));
-    try gp.rumble(1000, 2000, .fromRaw(100));
+    try gp.rumble(1000, 2000, .fromMilliseconds(100));
     try expectEqual(@as(u16, 1000), device.low);
-    try gp.rumbleTriggers(1, 2, .fromRaw(100));
+    try gp.rumbleTriggers(1, 2, .fromMilliseconds(100));
+    try gp.rumble(3000, 4000, null);
+    try expectEqual(@as(u16, 3000), device.low);
+    try gp.rumble(1, 2, .zero);
+    try expectEqual(@as(u16, 0), device.low);
+    try gp.rumbleTriggers(1, 2, null);
+    try gp.rumbleTriggers(1, 2, .zero);
     try gp.setLed(7, 8, 9);
     try expectEqual([3]u8{ 7, 8, 9 }, device.led);
     try gp.sendEffect("go");
@@ -617,8 +630,8 @@ test "a gamepad detached under an open handle is disconnected, and its calls say
     try expectEqual(live, callback.live());
     try expect(!gp.connected());
     try expect(!js.connected());
-    try expectError(error.Disconnected, gp.rumble(1, 2, .fromRaw(10)));
-    try expectError(error.Disconnected, gp.rumbleTriggers(1, 2, .fromRaw(10)));
+    try expectError(error.Disconnected, gp.rumble(1, 2, .fromMilliseconds(10)));
+    try expectError(error.Disconnected, gp.rumbleTriggers(1, 2, .fromMilliseconds(10)));
     try expectError(error.Disconnected, gp.setLed(9, 9, 9));
     try expectError(error.Disconnected, gp.sendEffect("x"));
     try expectError(error.Disconnected, gp.setSensorEnabled(.accel, true));
