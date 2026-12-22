@@ -1,5 +1,6 @@
 //! SDL_keycode.h, SDL 3.4.22.
 const scancode = @import("scancode.zig");
+const unsigned = @import("enum.zig").unsigned;
 
 pub const SDL_Keycode = u32;
 
@@ -7,7 +8,7 @@ pub const SDLK_EXTENDED_MASK: u32 = 1 << 29;
 pub const SDLK_SCANCODE_MASK: u32 = 1 << 30;
 
 pub inline fn SDL_SCANCODE_TO_KEYCODE(X: scancode.SDL_Scancode) SDL_Keycode {
-    return @as(SDL_Keycode, X) | SDLK_SCANCODE_MASK;
+    return @as(SDL_Keycode, unsigned(X)) | SDLK_SCANCODE_MASK;
 }
 
 pub const SDLK_UNKNOWN: SDL_Keycode = 0x00000000;

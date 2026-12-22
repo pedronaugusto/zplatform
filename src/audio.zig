@@ -54,6 +54,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const c_enum = @import("c/enum.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
@@ -137,7 +138,7 @@ pub const AudioFormat = enum(c.audio.SDL_AudioFormat) {
     /// The format with these properties, as SDL's
     /// `SDL_DEFINE_AUDIO_FORMAT` makes it. `bits` is the size of a sample.
     pub fn define(signed: bool, big_endian_order: bool, float: bool, bits: u8) AudioFormat {
-        return @fromBackingInt(c.audio.SDL_DEFINE_AUDIO_FORMAT(@intFromBool(signed), @intFromBool(big_endian_order), @intFromBool(float), bits));
+        return @fromBackingInt(c_enum.fromUnsigned(c.audio.SDL_DEFINE_AUDIO_FORMAT(@intFromBool(signed), @intFromBool(big_endian_order), @intFromBool(float), bits)));
     }
 
     /// The size of a sample, in bits.

@@ -1,6 +1,8 @@
 //! SDL_assert.h, SDL 3.4.22.
 
-pub const SDL_AssertState = c_uint;
+const CEnum = @import("enum.zig").CEnum;
+
+pub const SDL_AssertState = CEnum;
 pub const SDL_ASSERTION_RETRY: SDL_AssertState = 0;
 pub const SDL_ASSERTION_BREAK: SDL_AssertState = 1;
 pub const SDL_ASSERTION_ABORT: SDL_AssertState = 2;

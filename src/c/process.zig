@@ -1,12 +1,13 @@
 //! SDL_process.h, SDL 3.4.22.
 const SDL_IOStream = @import("iostream.zig").SDL_IOStream;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_Process = opaque {};
 
 pub extern fn SDL_CreateProcess(args: ?[*:null]const ?[*:0]const u8, pipe_stdio: bool) ?*SDL_Process;
 
-pub const SDL_ProcessIO = c_uint;
+pub const SDL_ProcessIO = CEnum;
 pub const SDL_PROCESS_STDIO_INHERITED: SDL_ProcessIO = 0;
 pub const SDL_PROCESS_STDIO_NULL: SDL_ProcessIO = 1;
 pub const SDL_PROCESS_STDIO_APP: SDL_ProcessIO = 2;

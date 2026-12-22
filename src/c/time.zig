@@ -1,5 +1,6 @@
 //! SDL_time.h, SDL 3.4.22.
 const SDL_Time = @import("stdinc.zig").SDL_Time;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_DateTime = extern struct {
     year: c_int,
@@ -13,12 +14,12 @@ pub const SDL_DateTime = extern struct {
     utc_offset: c_int,
 };
 
-pub const SDL_DateFormat = c_uint;
+pub const SDL_DateFormat = CEnum;
 pub const SDL_DATE_FORMAT_YYYYMMDD: SDL_DateFormat = 0;
 pub const SDL_DATE_FORMAT_DDMMYYYY: SDL_DateFormat = 1;
 pub const SDL_DATE_FORMAT_MMDDYYYY: SDL_DateFormat = 2;
 
-pub const SDL_TimeFormat = c_uint;
+pub const SDL_TimeFormat = CEnum;
 pub const SDL_TIME_FORMAT_24HR: SDL_TimeFormat = 0;
 pub const SDL_TIME_FORMAT_12HR: SDL_TimeFormat = 1;
 

@@ -3,6 +3,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
+const c_enum = @import("../c/enum.zig");
 
 /// An event's type, as SDL's `SDL_EventType`. The fields are the types
 /// SDL 3.4.22 names. The app's own types, from `events.registerEvents`,
@@ -292,6 +293,13 @@ pub const EventType = enum(c.events.SDL_EventType) {
     /// The last window event type.
     pub const window_last: EventType = @fromBackingInt(c.events.SDL_EVENT_WINDOW_LAST);
 
+    /// The type as the `Uint32` an event's `type` field and SDL's queue
+    /// functions hold: `event.common.type = kind.toRaw()`. `Event.getType`
+    /// goes the other way.
+    pub fn toRaw(self: EventType) u32 {
+        return c_enum.unsigned(@backingInt(self));
+    }
+
     /// Whether this is one of the app's own types, from `user` to `last`.
     pub fn isUser(self: EventType) bool {
         const raw = @backingInt(self);
@@ -324,10 +332,9 @@ pub const Range = struct {
     /// The type `index` places after `first`, which must be in the range:
     /// a type of a block `events.registerEvents` handed out.
     pub fn at(self: Range, index: u32) EventType {
-        const raw = std.math.add(c.events.SDL_EventType, @backingInt(self.first), index) catch
-            std.math.maxInt(c.events.SDL_EventType);
-        aegis.assert.invariant(raw <= @backingInt(self.last), "zplatform.events: an event type past the end of its range");
-        return @fromBackingInt(raw);
+        const raw = std.math.add(u32, self.first.toRaw(), index) catch std.math.maxInt(u32);
+        aegis.assert.invariant(raw <= self.last.toRaw(), "zplatform.events: an event type past the end of its range");
+        return @fromBackingInt(c_enum.fromUnsigned(raw));
     }
 
     /// Whether `event_type` is in the range.

@@ -5,6 +5,7 @@ const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_Rect = @import("rect.zig").SDL_Rect;
 const SDL_Scancode = @import("scancode.zig").SDL_Scancode;
 const SDL_Window = @import("video.zig").SDL_Window;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_KeyboardID = u32;
 
@@ -25,7 +26,7 @@ pub extern fn SDL_GetKeyName(key: SDL_Keycode) ?[*:0]const u8;
 pub extern fn SDL_GetKeyFromName(name: ?[*:0]const u8) SDL_Keycode;
 pub extern fn SDL_StartTextInput(window: ?*SDL_Window) bool;
 
-pub const SDL_TextInputType = c_uint;
+pub const SDL_TextInputType = CEnum;
 pub const SDL_TEXTINPUT_TYPE_TEXT: SDL_TextInputType = 0;
 pub const SDL_TEXTINPUT_TYPE_TEXT_NAME: SDL_TextInputType = 1;
 pub const SDL_TEXTINPUT_TYPE_TEXT_EMAIL: SDL_TextInputType = 2;
@@ -36,7 +37,7 @@ pub const SDL_TEXTINPUT_TYPE_NUMBER: SDL_TextInputType = 6;
 pub const SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN: SDL_TextInputType = 7;
 pub const SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE: SDL_TextInputType = 8;
 
-pub const SDL_Capitalization = c_uint;
+pub const SDL_Capitalization = CEnum;
 pub const SDL_CAPITALIZE_NONE: SDL_Capitalization = 0;
 pub const SDL_CAPITALIZE_SENTENCES: SDL_Capitalization = 1;
 pub const SDL_CAPITALIZE_WORDS: SDL_Capitalization = 2;

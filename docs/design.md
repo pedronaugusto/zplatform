@@ -200,7 +200,7 @@ src/
                   setup, the allocation check, the death tests
 tools/          harvest.zig: the header harvester behind section 1 and the ledger
 ci/             preflight.json, workflow.json, layers.zig, ledger.zon, coverage.zig,
-                test_setup.zig, consumer.zig, abi_drift.zig
+                c_enums.zig, test_setup.zig, consumer.zig, abi_drift.zig
 tests/          smoke.c (the C smoke test)
 bench/          dynapi.zig: the dynamic API's jump (section 2)
 examples/       the README's code, compiled and run
@@ -888,10 +888,12 @@ hosted run passes, D3D12 on WARP is unproven.
 
 - landing: the source checks (coverage, test setup and the consumer check
   among them), the README's snippets, and the Debug suite on native Linux,
-  macOS and Windows; the macOS job also compiles the other macOS
-  architecture;
-- release: the ReleaseSafe suite on every host and ReleaseFast on Linux,
-  the hardened run, and the cross job, which compiles every target of
+  macOS and Windows. Compiling is nearly all of a suite's time, so the hosts
+  share what does not depend on them (docs/testing.md): each target's ABI is
+  checked on one host, and the tests are analysed for the msvc ABI on Linux;
+- release: the ReleaseSafe suite on every host, with the C smoke test over a
+  sanitized SDL and on macOS the other macOS architecture, and ReleaseFast on
+  Linux, the hardened run, and the cross job, which compiles every target of
   `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl,
   and Windows x86_64 and aarch64 (gnu), linked against the Windows SDK on
   the Windows runner; and the D3D12-on-WARP proof (`gpu-warp`) on

@@ -19,6 +19,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const c_enum = @import("c/enum.zig");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
@@ -99,7 +100,7 @@ pub const KeyboardState = struct {
     /// Whether the key at `position` is down. False for a value past the
     /// array, which no key reports.
     pub fn isPressed(self: KeyboardState, position: Scancode) bool {
-        const index = @backingInt(position);
+        const index = c_enum.unsigned(@backingInt(position));
         return index < self.keys.len and self.keys[index];
     }
 };

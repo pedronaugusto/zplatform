@@ -10,19 +10,31 @@ whole gate as CI does. The `test` step holds:
 
 - the package's tests, rooted at `src/tests.zig`, linked against the `SDL3`
   library a consumer gets;
-- the death tests of the thread checks and of the caller-buffer contracts,
-  each built in Debug, ReleaseSafe and ReleaseFast;
+- the death tests of the thread checks and of the caller-buffer contracts;
 - the README's examples, built and run on SDL's dummy video and audio
   drivers and the software renderer;
-- the ABI check: SDL's declarations compared while it compiles, for the
-  target and every other target the host builds, and the macros run beside
-  C's (BINDING.md, "The ABI check");
-- the C smoke test, a C program over SDL's own API against an SDL built
-  with Zig's C sanitizer;
+- in Debug, the ABI check, as no mode changes what it compares: SDL's
+  declarations compared while it compiles, and the macros run beside C's
+  (BINDING.md, "The ABI check"). It is for the host and for the host's share
+  of the other targets: a Mac checks the other macOS architecture, a Windows
+  host the msvc ABI, which no other host builds, and a Linux host the rest. A
+  musl target's is checked where the tests are built for it. `zig build abi`
+  checks every target the host builds;
+- in ReleaseSafe, the C smoke test, a C program over SDL's own API against
+  an SDL built with Zig's C sanitizer (`zig build smoke` in any mode), and on
+  a Mac SDL built for the other macOS architecture;
 - the build's own tests: which Linux headers are configured (below), the
-  header harvester, and the ABI drift program's;
+  header harvester's and the ABI drift program's;
+- on Linux, as no host changes the result, the package's tests analysed for
+  the msvc ABI, where every C enum is signed. `zig build host-free` does it on
+  any host;
 - one run of each benchmark with `--smoke`, which checks it works and
   measures nothing.
+
+Everything in the step is built in the mode it is given, and the hosted tiers
+give it all three: Debug on every host, ReleaseSafe on every host, ReleaseFast
+on Linux. On a Mac or on Windows, a change is checked as the hosts together
+check it by `zig build test abi host-free smoke`, in each mode.
 
 For a target the host cannot run, each program is compiled and linked, and
 not run. Zig links a program only when something asks for its file, so

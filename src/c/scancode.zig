@@ -1,6 +1,8 @@
 //! SDL_scancode.h, SDL 3.4.22.
 
-pub const SDL_Scancode = c_uint;
+const CEnum = @import("enum.zig").CEnum;
+
+pub const SDL_Scancode = CEnum;
 pub const SDL_SCANCODE_UNKNOWN: SDL_Scancode = 0;
 pub const SDL_SCANCODE_A: SDL_Scancode = 4;
 pub const SDL_SCANCODE_B: SDL_Scancode = 5;

@@ -3,6 +3,7 @@ const SDL_Colorspace = @import("pixels.zig").SDL_Colorspace;
 const SDL_PixelFormat = @import("pixels.zig").SDL_PixelFormat;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_Surface = @import("surface.zig").SDL_Surface;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_CameraID = u32;
 
@@ -17,7 +18,7 @@ pub const SDL_CameraSpec = extern struct {
     framerate_denominator: c_int,
 };
 
-pub const SDL_CameraPosition = c_uint;
+pub const SDL_CameraPosition = CEnum;
 pub const SDL_CAMERA_POSITION_UNKNOWN: SDL_CameraPosition = 0;
 pub const SDL_CAMERA_POSITION_FRONT_FACING: SDL_CameraPosition = 1;
 pub const SDL_CAMERA_POSITION_BACK_FACING: SDL_CameraPosition = 2;

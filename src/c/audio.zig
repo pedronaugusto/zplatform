@@ -2,6 +2,8 @@
 const builtin = @import("builtin");
 const SDL_IOStream = @import("iostream.zig").SDL_IOStream;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
+const CEnum = @import("enum.zig").CEnum;
+const unsigned = @import("enum.zig").unsigned;
 
 /// SDL_endian.h's SDL_BYTEORDER, which picks the native aliases of SDL_AudioFormat.
 const big_endian = builtin.target.cpu.arch.endian() == .big;
@@ -18,7 +20,7 @@ pub inline fn SDL_DEFINE_AUDIO_FORMAT(signed: c_int, bigendian: c_int, flt: c_in
         (@as(c_uint, @bitCast(size)) & SDL_AUDIO_MASK_BITSIZE);
 }
 
-pub const SDL_AudioFormat = c_uint;
+pub const SDL_AudioFormat = CEnum;
 pub const SDL_AUDIO_UNKNOWN: SDL_AudioFormat = 0x0000;
 pub const SDL_AUDIO_U8: SDL_AudioFormat = 0x0008;
 pub const SDL_AUDIO_S8: SDL_AudioFormat = 0x8008;
@@ -33,7 +35,7 @@ pub const SDL_AUDIO_S32: SDL_AudioFormat = if (big_endian) 0x9020 else 0x8020;
 pub const SDL_AUDIO_F32: SDL_AudioFormat = if (big_endian) 0x9120 else 0x8120;
 
 pub inline fn SDL_AUDIO_BITSIZE(x: SDL_AudioFormat) c_uint {
-    return x & SDL_AUDIO_MASK_BITSIZE;
+    return unsigned(x) & SDL_AUDIO_MASK_BITSIZE;
 }
 
 pub inline fn SDL_AUDIO_BYTESIZE(x: SDL_AudioFormat) c_uint {
@@ -41,11 +43,11 @@ pub inline fn SDL_AUDIO_BYTESIZE(x: SDL_AudioFormat) c_uint {
 }
 
 pub inline fn SDL_AUDIO_ISFLOAT(x: SDL_AudioFormat) c_uint {
-    return x & SDL_AUDIO_MASK_FLOAT;
+    return unsigned(x) & SDL_AUDIO_MASK_FLOAT;
 }
 
 pub inline fn SDL_AUDIO_ISBIGENDIAN(x: SDL_AudioFormat) c_uint {
-    return x & SDL_AUDIO_MASK_BIG_ENDIAN;
+    return unsigned(x) & SDL_AUDIO_MASK_BIG_ENDIAN;
 }
 
 pub inline fn SDL_AUDIO_ISLITTLEENDIAN(x: SDL_AudioFormat) bool {
@@ -53,7 +55,7 @@ pub inline fn SDL_AUDIO_ISLITTLEENDIAN(x: SDL_AudioFormat) bool {
 }
 
 pub inline fn SDL_AUDIO_ISSIGNED(x: SDL_AudioFormat) c_uint {
-    return x & SDL_AUDIO_MASK_SIGNED;
+    return unsigned(x) & SDL_AUDIO_MASK_SIGNED;
 }
 
 pub inline fn SDL_AUDIO_ISINT(x: SDL_AudioFormat) bool {

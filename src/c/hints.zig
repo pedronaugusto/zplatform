@@ -1,5 +1,7 @@
 //! SDL_hints.h, SDL 3.4.22.
 
+const CEnum = @import("enum.zig").CEnum;
+
 pub const SDL_HINT_ALLOW_ALT_TAB_WHILE_GRABBED = "SDL_ALLOW_ALT_TAB_WHILE_GRABBED";
 pub const SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY = "SDL_ANDROID_ALLOW_RECREATE_ACTIVITY";
 pub const SDL_HINT_ANDROID_BLOCK_ON_PAUSE = "SDL_ANDROID_BLOCK_ON_PAUSE";
@@ -268,7 +270,7 @@ pub const SDL_HINT_ASSERT = "SDL_ASSERT";
 pub const SDL_HINT_PEN_MOUSE_EVENTS = "SDL_PEN_MOUSE_EVENTS";
 pub const SDL_HINT_PEN_TOUCH_EVENTS = "SDL_PEN_TOUCH_EVENTS";
 
-pub const SDL_HintPriority = c_uint;
+pub const SDL_HintPriority = CEnum;
 pub const SDL_HINT_DEFAULT: SDL_HintPriority = 0;
 pub const SDL_HINT_NORMAL: SDL_HintPriority = 1;
 pub const SDL_HINT_OVERRIDE: SDL_HintPriority = 2;

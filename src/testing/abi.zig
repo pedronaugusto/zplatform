@@ -739,6 +739,30 @@ fn isOmitted(comptime T: type, comptime name: []const u8) bool {
     return false;
 }
 
+/// The prefixes of SDL's enumerators that begin with another enum's prefix, of
+/// another integer type on every ABI but msvc, where both enums are `int`.
+const longer_prefixes = [_][]const u8{"SDL_GAMEPAD_BUTTON_LABEL_"};
+
+/// Whether `name` is of an enum whose prefix only begins with `prefix`.
+fn isOfLongerPrefix(comptime name: []const u8, comptime prefix: []const u8) bool {
+    for (longer_prefixes) |longer| {
+        if (longer.len > prefix.len and std.mem.startsWith(u8, name, longer)) return true;
+    }
+    return false;
+}
+
+/// `name` is a raw constant of `Raw`, or of the other sign: one that C writes as
+/// an unsigned literal has the type of an enum on every ABI but msvc.
+fn checkOmitted(comptime what: []const u8, comptime name: []const u8, comptime Raw: type) void {
+    for (c.files) |File| {
+        if (!@hasDecl(File, name)) continue;
+        const Constant = @TypeOf(@field(File, name));
+        if (@typeInfo(Constant) != .int or @sizeOf(Constant) != @sizeOf(Raw)) fail(what ++ ": " ++ name ++ " is not a " ++ @typeName(Raw));
+        return;
+    }
+    fail(what ++ ": the raw layer declares no " ++ name);
+}
+
 /// Every raw constant of type `T.Raw` named with `T.raw_prefix` is one of
 /// `names` or listed in `T.raw_omitted`, and every omitted name is such a
 /// constant that `names` does not hold.
@@ -747,7 +771,7 @@ fn checkComplete(comptime what: []const u8, comptime T: type, comptime names: []
     for (c.files) |File| {
         for (@typeInfo(File).@"struct".decl_names) |decl| {
             if (!std.mem.startsWith(u8, decl, prefix)) continue;
-            if (@TypeOf(@field(File, decl)) != T.Raw) continue;
+            if (@TypeOf(@field(File, decl)) != T.Raw or isOfLongerPrefix(decl, prefix)) continue;
             var named = false;
             for (names) |name| named = named or std.mem.eql(u8, prefix ++ upper(name), decl);
             if (!named and !isOmitted(T, decl)) fail(what ++ " has no value for " ++ decl ++ "; add one, or list it in `raw_omitted` with the reason");
@@ -755,7 +779,7 @@ fn checkComplete(comptime what: []const u8, comptime T: type, comptime names: []
     }
     if (@hasDecl(T, "raw_omitted")) {
         for (T.raw_omitted) |omitted| {
-            _ = rawConstant(what ++ ".raw_omitted", omitted, T.Raw);
+            checkOmitted(what ++ ".raw_omitted", omitted, T.Raw);
             for (names) |name| {
                 if (std.mem.eql(u8, prefix ++ upper(name), omitted)) fail(what ++ " both names and omits " ++ omitted);
             }

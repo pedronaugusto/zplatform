@@ -1,10 +1,11 @@
 //! SDL_hidapi.h, SDL 3.4.22.
 const std = @import("std");
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_hid_device = opaque {};
 
-pub const SDL_hid_bus_type = c_uint;
+pub const SDL_hid_bus_type = CEnum;
 pub const SDL_HID_API_BUS_UNKNOWN: SDL_hid_bus_type = 0x00;
 pub const SDL_HID_API_BUS_USB: SDL_hid_bus_type = 0x01;
 pub const SDL_HID_API_BUS_BLUETOOTH: SDL_hid_bus_type = 0x02;

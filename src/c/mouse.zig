@@ -1,12 +1,13 @@
 //! SDL_mouse.h, SDL 3.4.22.
 const SDL_Surface = @import("surface.zig").SDL_Surface;
 const SDL_Window = @import("video.zig").SDL_Window;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_MouseID = u32;
 
 pub const SDL_Cursor = opaque {};
 
-pub const SDL_SystemCursor = c_uint;
+pub const SDL_SystemCursor = CEnum;
 pub const SDL_SYSTEM_CURSOR_DEFAULT: SDL_SystemCursor = 0;
 pub const SDL_SYSTEM_CURSOR_TEXT: SDL_SystemCursor = 1;
 pub const SDL_SYSTEM_CURSOR_WAIT: SDL_SystemCursor = 2;
@@ -29,7 +30,7 @@ pub const SDL_SYSTEM_CURSOR_SW_RESIZE: SDL_SystemCursor = 18;
 pub const SDL_SYSTEM_CURSOR_W_RESIZE: SDL_SystemCursor = 19;
 pub const SDL_SYSTEM_CURSOR_COUNT: SDL_SystemCursor = 20;
 
-pub const SDL_MouseWheelDirection = c_uint;
+pub const SDL_MouseWheelDirection = CEnum;
 pub const SDL_MOUSEWHEEL_NORMAL: SDL_MouseWheelDirection = 0;
 pub const SDL_MOUSEWHEEL_FLIPPED: SDL_MouseWheelDirection = 1;
 

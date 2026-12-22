@@ -18,6 +18,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
+const c_enum = @import("c/enum.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
@@ -421,14 +422,14 @@ pub const Colorspace = enum(c.pixels.SDL_Colorspace) {
         matrix_coefficients: MatrixCoefficients,
         chroma_location: ChromaLocation,
     ) Colorspace {
-        return @fromBackingInt(c.pixels.SDL_DEFINE_COLORSPACE(
+        return @fromBackingInt(c_enum.fromUnsigned(c.pixels.SDL_DEFINE_COLORSPACE(
             @backingInt(color_type),
             @backingInt(color_range),
             @backingInt(color_primaries),
             @backingInt(transfer_characteristics),
             @backingInt(matrix_coefficients),
             @backingInt(chroma_location),
-        ));
+        )));
     }
 
     /// The color type, or null for one this SDL does not name.

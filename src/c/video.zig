@@ -5,13 +5,14 @@ const SDL_Point = @import("rect.zig").SDL_Point;
 const SDL_Rect = @import("rect.zig").SDL_Rect;
 const SDL_FunctionPointer = @import("stdinc.zig").SDL_FunctionPointer;
 const SDL_Surface = @import("surface.zig").SDL_Surface;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_DisplayID = u32;
 pub const SDL_WindowID = u32;
 
 pub const SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER = "SDL.video.wayland.wl_display";
 
-pub const SDL_SystemTheme = c_uint;
+pub const SDL_SystemTheme = CEnum;
 pub const SDL_SYSTEM_THEME_UNKNOWN: SDL_SystemTheme = 0;
 pub const SDL_SYSTEM_THEME_LIGHT: SDL_SystemTheme = 1;
 pub const SDL_SYSTEM_THEME_DARK: SDL_SystemTheme = 2;
@@ -30,7 +31,7 @@ pub const SDL_DisplayMode = extern struct {
     internal: ?*SDL_DisplayModeData,
 };
 
-pub const SDL_DisplayOrientation = c_uint;
+pub const SDL_DisplayOrientation = CEnum;
 pub const SDL_ORIENTATION_UNKNOWN: SDL_DisplayOrientation = 0;
 pub const SDL_ORIENTATION_LANDSCAPE: SDL_DisplayOrientation = 1;
 pub const SDL_ORIENTATION_LANDSCAPE_FLIPPED: SDL_DisplayOrientation = 2;
@@ -91,7 +92,7 @@ pub inline fn SDL_WINDOWPOS_ISCENTERED(X: c_uint) bool {
     return (X & 0xFFFF0000) == SDL_WINDOWPOS_CENTERED_MASK;
 }
 
-pub const SDL_FlashOperation = c_uint;
+pub const SDL_FlashOperation = CEnum;
 pub const SDL_FLASH_CANCEL: SDL_FlashOperation = 0;
 pub const SDL_FLASH_BRIEFLY: SDL_FlashOperation = 1;
 pub const SDL_FLASH_UNTIL_FOCUSED: SDL_FlashOperation = 2;
@@ -118,7 +119,7 @@ pub const SDL_EGLAttribArrayCallback = ?*const fn (userdata: ?*anyopaque) callco
 /// Returns an array terminated by `EGL_NONE` (0x3038), not by zero.
 pub const SDL_EGLIntArrayCallback = ?*const fn (userdata: ?*anyopaque, display: SDL_EGLDisplay, config: SDL_EGLConfig) callconv(.c) ?[*]SDL_EGLint;
 
-pub const SDL_GLAttr = c_uint;
+pub const SDL_GLAttr = CEnum;
 pub const SDL_GL_RED_SIZE: SDL_GLAttr = 0;
 pub const SDL_GL_GREEN_SIZE: SDL_GLAttr = 1;
 pub const SDL_GL_BLUE_SIZE: SDL_GLAttr = 2;
@@ -340,7 +341,7 @@ pub extern fn SDL_SetWindowModal(window: ?*SDL_Window, modal: bool) bool;
 pub extern fn SDL_SetWindowFocusable(window: ?*SDL_Window, focusable: bool) bool;
 pub extern fn SDL_ShowWindowSystemMenu(window: ?*SDL_Window, x: c_int, y: c_int) bool;
 
-pub const SDL_HitTestResult = c_uint;
+pub const SDL_HitTestResult = CEnum;
 pub const SDL_HITTEST_NORMAL: SDL_HitTestResult = 0;
 pub const SDL_HITTEST_DRAGGABLE: SDL_HitTestResult = 1;
 pub const SDL_HITTEST_RESIZE_TOPLEFT: SDL_HitTestResult = 2;

@@ -3,18 +3,19 @@ const builtin = @import("builtin");
 const SDL_AtomicInt = @import("atomic.zig").SDL_AtomicInt;
 const SDL_FunctionPointer = @import("stdinc.zig").SDL_FunctionPointer;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_Thread = opaque {};
 pub const SDL_ThreadID = u64;
 pub const SDL_TLSID = SDL_AtomicInt;
 
-pub const SDL_ThreadPriority = c_uint;
+pub const SDL_ThreadPriority = CEnum;
 pub const SDL_THREAD_PRIORITY_LOW: SDL_ThreadPriority = 0;
 pub const SDL_THREAD_PRIORITY_NORMAL: SDL_ThreadPriority = 1;
 pub const SDL_THREAD_PRIORITY_HIGH: SDL_ThreadPriority = 2;
 pub const SDL_THREAD_PRIORITY_TIME_CRITICAL: SDL_ThreadPriority = 3;
 
-pub const SDL_ThreadState = c_uint;
+pub const SDL_ThreadState = CEnum;
 pub const SDL_THREAD_UNKNOWN: SDL_ThreadState = 0;
 pub const SDL_THREAD_ALIVE: SDL_ThreadState = 1;
 pub const SDL_THREAD_DETACHED: SDL_ThreadState = 2;
@@ -27,17 +28,20 @@ pub extern fn SDL_CreateThreadWithPropertiesRuntime(props: SDL_PropertiesID, pfn
 
 // SDL_BeginThreadFunction and SDL_EndThreadFunction, which C passes to the
 // `Runtime` functions: on Windows the C runtime's `_beginthreadex` and
-// `_endthreadex`, which <process.h> declares dllimport, so C passes the
-// address it reads from `__imp__beginthreadex`; NULL elsewhere.
+// `_endthreadex`; NULL elsewhere. MinGW's <process.h> declares them
+// dllimport, so C passes the address it reads from `__imp__beginthreadex`.
+// On the msvc ABI Zig links the C runtime statically, and the two are plain
+// symbols of the program.
+const from_dll = builtin.target.abi != .msvc;
 const _beginthreadex = fn (_Security: ?*anyopaque, _StackSize: c_uint, _StartAddress: ?*const fn (?*anyopaque) callconv(.winapi) c_uint, _ArgList: ?*anyopaque, _InitFlag: c_uint, _ThrdAddr: ?*c_uint) callconv(.c) usize;
 const _endthreadex = fn (_Retval: c_uint) callconv(.c) void;
 
 inline fn SDL_BeginThreadFunction() SDL_FunctionPointer {
-    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _beginthreadex, .{ .name = "_beginthreadex", .is_dll_import = true })) else null;
+    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _beginthreadex, .{ .name = "_beginthreadex", .is_dll_import = from_dll })) else null;
 }
 
 inline fn SDL_EndThreadFunction() SDL_FunctionPointer {
-    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _endthreadex, .{ .name = "_endthreadex", .is_dll_import = true })) else null;
+    return if (builtin.target.os.tag == .windows) @ptrCast(@extern(*const _endthreadex, .{ .name = "_endthreadex", .is_dll_import = from_dll })) else null;
 }
 
 pub inline fn SDL_CreateThread(@"fn": SDL_ThreadFunction, name: ?[*:0]const u8, data: ?*anyopaque) ?*SDL_Thread {

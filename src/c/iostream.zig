@@ -1,7 +1,8 @@
 //! SDL_iostream.h, SDL 3.4.22.
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
+const CEnum = @import("enum.zig").CEnum;
 
-pub const SDL_IOStatus = c_uint;
+pub const SDL_IOStatus = CEnum;
 pub const SDL_IO_STATUS_READY: SDL_IOStatus = 0;
 pub const SDL_IO_STATUS_ERROR: SDL_IOStatus = 1;
 pub const SDL_IO_STATUS_EOF: SDL_IOStatus = 2;
@@ -9,7 +10,7 @@ pub const SDL_IO_STATUS_NOT_READY: SDL_IOStatus = 3;
 pub const SDL_IO_STATUS_READONLY: SDL_IOStatus = 4;
 pub const SDL_IO_STATUS_WRITEONLY: SDL_IOStatus = 5;
 
-pub const SDL_IOWhence = c_uint;
+pub const SDL_IOWhence = CEnum;
 pub const SDL_IO_SEEK_SET: SDL_IOWhence = 0;
 pub const SDL_IO_SEEK_CUR: SDL_IOWhence = 1;
 pub const SDL_IO_SEEK_END: SDL_IOWhence = 2;

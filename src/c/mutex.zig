@@ -2,6 +2,7 @@
 //! (`SDL_CAPABILITY`, `SDL_ACQUIRE`, ...) are clang attributes, not API.
 const SDL_AtomicInt = @import("atomic.zig").SDL_AtomicInt;
 const SDL_ThreadID = @import("thread.zig").SDL_ThreadID;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_Mutex = opaque {};
 
@@ -40,7 +41,7 @@ pub extern fn SDL_BroadcastCondition(cond: ?*SDL_Condition) void;
 pub extern fn SDL_WaitCondition(cond: ?*SDL_Condition, mutex: ?*SDL_Mutex) void;
 pub extern fn SDL_WaitConditionTimeout(cond: ?*SDL_Condition, mutex: ?*SDL_Mutex, timeoutMS: i32) bool;
 
-pub const SDL_InitStatus = c_uint;
+pub const SDL_InitStatus = CEnum;
 pub const SDL_INIT_STATUS_UNINITIALIZED: SDL_InitStatus = 0;
 pub const SDL_INIT_STATUS_INITIALIZING: SDL_InitStatus = 1;
 pub const SDL_INIT_STATUS_INITIALIZED: SDL_InitStatus = 2;

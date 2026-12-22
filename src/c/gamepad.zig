@@ -7,10 +7,11 @@ const SDL_JoystickID = @import("joystick.zig").SDL_JoystickID;
 const SDL_PowerState = @import("power.zig").SDL_PowerState;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_SensorType = @import("sensor.zig").SDL_SensorType;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_Gamepad = opaque {};
 
-pub const SDL_GamepadType = c_uint;
+pub const SDL_GamepadType = CEnum;
 pub const SDL_GAMEPAD_TYPE_UNKNOWN: SDL_GamepadType = 0;
 pub const SDL_GAMEPAD_TYPE_STANDARD: SDL_GamepadType = 1;
 pub const SDL_GAMEPAD_TYPE_XBOX360: SDL_GamepadType = 2;
@@ -56,7 +57,7 @@ pub const SDL_GAMEPAD_BUTTON_MISC5: SDL_GamepadButton = 24;
 pub const SDL_GAMEPAD_BUTTON_MISC6: SDL_GamepadButton = 25;
 pub const SDL_GAMEPAD_BUTTON_COUNT: SDL_GamepadButton = 26;
 
-pub const SDL_GamepadButtonLabel = c_uint;
+pub const SDL_GamepadButtonLabel = CEnum;
 pub const SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN: SDL_GamepadButtonLabel = 0;
 pub const SDL_GAMEPAD_BUTTON_LABEL_A: SDL_GamepadButtonLabel = 1;
 pub const SDL_GAMEPAD_BUTTON_LABEL_B: SDL_GamepadButtonLabel = 2;
@@ -77,7 +78,7 @@ pub const SDL_GAMEPAD_AXIS_LEFT_TRIGGER: SDL_GamepadAxis = 4;
 pub const SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: SDL_GamepadAxis = 5;
 pub const SDL_GAMEPAD_AXIS_COUNT: SDL_GamepadAxis = 6;
 
-pub const SDL_GamepadBindingType = c_uint;
+pub const SDL_GamepadBindingType = CEnum;
 pub const SDL_GAMEPAD_BINDTYPE_NONE: SDL_GamepadBindingType = 0;
 pub const SDL_GAMEPAD_BINDTYPE_BUTTON: SDL_GamepadBindingType = 1;
 pub const SDL_GAMEPAD_BINDTYPE_AXIS: SDL_GamepadBindingType = 2;

@@ -89,6 +89,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zig build check-test-setup`, run as one of preflight's extra checks:
   every test begins with `try headless.setUp();` or
   `try headless.requireSeam();`.
+- `zig build check-c-enums`, another of them: the raw layer's C enums have
+  the integer the target's C compiler gives them, `int` on the msvc ABI and
+  `unsigned int` elsewhere for an enum with no negative value.
 - The README, whose Zig blocks are regions of the programs in `examples/`
   (a window with its renderer and event loop, text input with an input
   method, properties, the raw layer, the memory seam), each built and run on

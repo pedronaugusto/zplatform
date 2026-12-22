@@ -1,10 +1,11 @@
 //! SDL_filesystem.h, SDL 3.4.22.
 const SDL_Time = @import("stdinc.zig").SDL_Time;
+const CEnum = @import("enum.zig").CEnum;
 
 pub extern fn SDL_GetBasePath() ?[*:0]const u8;
 pub extern fn SDL_GetPrefPath(org: ?[*:0]const u8, app: ?[*:0]const u8) ?[*:0]u8;
 
-pub const SDL_Folder = c_uint;
+pub const SDL_Folder = CEnum;
 pub const SDL_FOLDER_HOME: SDL_Folder = 0;
 pub const SDL_FOLDER_DESKTOP: SDL_Folder = 1;
 pub const SDL_FOLDER_DOCUMENTS: SDL_Folder = 2;
@@ -20,7 +21,7 @@ pub const SDL_FOLDER_COUNT: SDL_Folder = 11;
 
 pub extern fn SDL_GetUserFolder(folder: SDL_Folder) ?[*:0]const u8;
 
-pub const SDL_PathType = c_uint;
+pub const SDL_PathType = CEnum;
 pub const SDL_PATHTYPE_NONE: SDL_PathType = 0;
 pub const SDL_PATHTYPE_FILE: SDL_PathType = 1;
 pub const SDL_PATHTYPE_DIRECTORY: SDL_PathType = 2;
@@ -39,7 +40,7 @@ pub const SDL_GLOB_CASEINSENSITIVE: SDL_GlobFlags = 1 << 0;
 
 pub extern fn SDL_CreateDirectory(path: ?[*:0]const u8) bool;
 
-pub const SDL_EnumerationResult = c_uint;
+pub const SDL_EnumerationResult = CEnum;
 pub const SDL_ENUM_CONTINUE: SDL_EnumerationResult = 0;
 pub const SDL_ENUM_SUCCESS: SDL_EnumerationResult = 1;
 pub const SDL_ENUM_FAILURE: SDL_EnumerationResult = 2;

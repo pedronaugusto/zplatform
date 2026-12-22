@@ -33,8 +33,9 @@ const SDL_TouchID = @import("touch.zig").SDL_TouchID;
 const SDL_DisplayID = @import("video.zig").SDL_DisplayID;
 const SDL_Window = @import("video.zig").SDL_Window;
 const SDL_WindowID = @import("video.zig").SDL_WindowID;
+const CEnum = @import("enum.zig").CEnum;
 
-pub const SDL_EventType = c_uint;
+pub const SDL_EventType = CEnum;
 pub const SDL_EVENT_FIRST: SDL_EventType = 0x0;
 
 pub const SDL_EVENT_QUIT: SDL_EventType = 0x100;
@@ -641,7 +642,7 @@ pub const SDL_Event = extern union {
 
 pub extern fn SDL_PumpEvents() void;
 
-pub const SDL_EventAction = c_uint;
+pub const SDL_EventAction = CEnum;
 pub const SDL_ADDEVENT: SDL_EventAction = 0;
 pub const SDL_PEEKEVENT: SDL_EventAction = 1;
 pub const SDL_GETEVENT: SDL_EventAction = 2;

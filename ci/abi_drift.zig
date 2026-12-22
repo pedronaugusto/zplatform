@@ -22,8 +22,8 @@
 //! compile of the declarations, which decides everything but the macros, and
 //! where that passes one build and run of the macro comparisons.
 //!
-//! It prints one line per mutation and exits 1 unless every one was refused
-//! for its own reason.
+//! It prints one line per mutation, on stderr, which the build shows, and exits
+//! 1 unless every one was refused for its own reason.
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -100,8 +100,8 @@ const mutations = [_]Mutation{
     .{
         .what = "a macro's body off by one",
         .file = "pixels",
-        .before = "return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else (format >> 8) & 0xFF;",
-        .after = "return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else ((format >> 8) & 0xFF) + 1;",
+        .before = "return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else (unsigned(format) >> 8) & 0xFF;",
+        .after = "return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else ((unsigned(format) >> 8) & 0xFF) + 1;",
         .declaration = "SDL_BITSPERPIXEL",
     },
 };
@@ -129,8 +129,8 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(a);
     var buffer: [4096]u8 = undefined;
-    var stdout = Io.File.stdout().writerStreaming(io, &buffer);
-    const out = &stdout.interface;
+    var stderr = Io.File.stderr().writerStreaming(io, &buffer);
+    const out = &stderr.interface;
     if (args.len != 7) {
         try out.writeAll("usage: abi_drift <zig> <package root> <sdl root> <sdl_h.zig> <sdl_lists.zig> <aegis root>\n");
         try out.flush();

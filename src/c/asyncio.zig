@@ -1,13 +1,15 @@
 //! SDL_asyncio.h, SDL 3.4.22.
 
+const CEnum = @import("enum.zig").CEnum;
+
 pub const SDL_AsyncIO = opaque {};
 
-pub const SDL_AsyncIOTaskType = c_uint;
+pub const SDL_AsyncIOTaskType = CEnum;
 pub const SDL_ASYNCIO_TASK_READ: SDL_AsyncIOTaskType = 0;
 pub const SDL_ASYNCIO_TASK_WRITE: SDL_AsyncIOTaskType = 1;
 pub const SDL_ASYNCIO_TASK_CLOSE: SDL_AsyncIOTaskType = 2;
 
-pub const SDL_AsyncIOResult = c_uint;
+pub const SDL_AsyncIOResult = CEnum;
 pub const SDL_ASYNCIO_COMPLETE: SDL_AsyncIOResult = 0;
 pub const SDL_ASYNCIO_FAILURE: SDL_AsyncIOResult = 1;
 pub const SDL_ASYNCIO_CANCELED: SDL_AsyncIOResult = 2;

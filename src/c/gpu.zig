@@ -5,6 +5,7 @@ const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_Rect = @import("rect.zig").SDL_Rect;
 const SDL_FlipMode = @import("surface.zig").SDL_FlipMode;
 const SDL_Window = @import("video.zig").SDL_Window;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_GPUDevice = opaque {};
 pub const SDL_GPUBuffer = opaque {};
@@ -20,29 +21,29 @@ pub const SDL_GPUComputePass = opaque {};
 pub const SDL_GPUCopyPass = opaque {};
 pub const SDL_GPUFence = opaque {};
 
-pub const SDL_GPUPrimitiveType = c_uint;
+pub const SDL_GPUPrimitiveType = CEnum;
 pub const SDL_GPU_PRIMITIVETYPE_TRIANGLELIST: SDL_GPUPrimitiveType = 0;
 pub const SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP: SDL_GPUPrimitiveType = 1;
 pub const SDL_GPU_PRIMITIVETYPE_LINELIST: SDL_GPUPrimitiveType = 2;
 pub const SDL_GPU_PRIMITIVETYPE_LINESTRIP: SDL_GPUPrimitiveType = 3;
 pub const SDL_GPU_PRIMITIVETYPE_POINTLIST: SDL_GPUPrimitiveType = 4;
 
-pub const SDL_GPULoadOp = c_uint;
+pub const SDL_GPULoadOp = CEnum;
 pub const SDL_GPU_LOADOP_LOAD: SDL_GPULoadOp = 0;
 pub const SDL_GPU_LOADOP_CLEAR: SDL_GPULoadOp = 1;
 pub const SDL_GPU_LOADOP_DONT_CARE: SDL_GPULoadOp = 2;
 
-pub const SDL_GPUStoreOp = c_uint;
+pub const SDL_GPUStoreOp = CEnum;
 pub const SDL_GPU_STOREOP_STORE: SDL_GPUStoreOp = 0;
 pub const SDL_GPU_STOREOP_DONT_CARE: SDL_GPUStoreOp = 1;
 pub const SDL_GPU_STOREOP_RESOLVE: SDL_GPUStoreOp = 2;
 pub const SDL_GPU_STOREOP_RESOLVE_AND_STORE: SDL_GPUStoreOp = 3;
 
-pub const SDL_GPUIndexElementSize = c_uint;
+pub const SDL_GPUIndexElementSize = CEnum;
 pub const SDL_GPU_INDEXELEMENTSIZE_16BIT: SDL_GPUIndexElementSize = 0;
 pub const SDL_GPU_INDEXELEMENTSIZE_32BIT: SDL_GPUIndexElementSize = 1;
 
-pub const SDL_GPUTextureFormat = c_uint;
+pub const SDL_GPUTextureFormat = CEnum;
 pub const SDL_GPU_TEXTUREFORMAT_INVALID: SDL_GPUTextureFormat = 0;
 pub const SDL_GPU_TEXTUREFORMAT_A8_UNORM: SDL_GPUTextureFormat = 1;
 pub const SDL_GPU_TEXTUREFORMAT_R8_UNORM: SDL_GPUTextureFormat = 2;
@@ -158,20 +159,20 @@ pub const SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_READ: SDL_GPUTextureUsageFlags = 
 pub const SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE: SDL_GPUTextureUsageFlags = 1 << 5;
 pub const SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_SIMULTANEOUS_READ_WRITE: SDL_GPUTextureUsageFlags = 1 << 6;
 
-pub const SDL_GPUTextureType = c_uint;
+pub const SDL_GPUTextureType = CEnum;
 pub const SDL_GPU_TEXTURETYPE_2D: SDL_GPUTextureType = 0;
 pub const SDL_GPU_TEXTURETYPE_2D_ARRAY: SDL_GPUTextureType = 1;
 pub const SDL_GPU_TEXTURETYPE_3D: SDL_GPUTextureType = 2;
 pub const SDL_GPU_TEXTURETYPE_CUBE: SDL_GPUTextureType = 3;
 pub const SDL_GPU_TEXTURETYPE_CUBE_ARRAY: SDL_GPUTextureType = 4;
 
-pub const SDL_GPUSampleCount = c_uint;
+pub const SDL_GPUSampleCount = CEnum;
 pub const SDL_GPU_SAMPLECOUNT_1: SDL_GPUSampleCount = 0;
 pub const SDL_GPU_SAMPLECOUNT_2: SDL_GPUSampleCount = 1;
 pub const SDL_GPU_SAMPLECOUNT_4: SDL_GPUSampleCount = 2;
 pub const SDL_GPU_SAMPLECOUNT_8: SDL_GPUSampleCount = 3;
 
-pub const SDL_GPUCubeMapFace = c_uint;
+pub const SDL_GPUCubeMapFace = CEnum;
 pub const SDL_GPU_CUBEMAPFACE_POSITIVEX: SDL_GPUCubeMapFace = 0;
 pub const SDL_GPU_CUBEMAPFACE_NEGATIVEX: SDL_GPUCubeMapFace = 1;
 pub const SDL_GPU_CUBEMAPFACE_POSITIVEY: SDL_GPUCubeMapFace = 2;
@@ -187,11 +188,11 @@ pub const SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ: SDL_GPUBufferUsageFlags = 1
 pub const SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_READ: SDL_GPUBufferUsageFlags = 1 << 4;
 pub const SDL_GPU_BUFFERUSAGE_COMPUTE_STORAGE_WRITE: SDL_GPUBufferUsageFlags = 1 << 5;
 
-pub const SDL_GPUTransferBufferUsage = c_uint;
+pub const SDL_GPUTransferBufferUsage = CEnum;
 pub const SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD: SDL_GPUTransferBufferUsage = 0;
 pub const SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD: SDL_GPUTransferBufferUsage = 1;
 
-pub const SDL_GPUShaderStage = c_uint;
+pub const SDL_GPUShaderStage = CEnum;
 pub const SDL_GPU_SHADERSTAGE_VERTEX: SDL_GPUShaderStage = 0;
 pub const SDL_GPU_SHADERSTAGE_FRAGMENT: SDL_GPUShaderStage = 1;
 
@@ -204,7 +205,7 @@ pub const SDL_GPU_SHADERFORMAT_DXIL: SDL_GPUShaderFormat = 1 << 3;
 pub const SDL_GPU_SHADERFORMAT_MSL: SDL_GPUShaderFormat = 1 << 4;
 pub const SDL_GPU_SHADERFORMAT_METALLIB: SDL_GPUShaderFormat = 1 << 5;
 
-pub const SDL_GPUVertexElementFormat = c_uint;
+pub const SDL_GPUVertexElementFormat = CEnum;
 pub const SDL_GPU_VERTEXELEMENTFORMAT_INVALID: SDL_GPUVertexElementFormat = 0;
 pub const SDL_GPU_VERTEXELEMENTFORMAT_INT: SDL_GPUVertexElementFormat = 1;
 pub const SDL_GPU_VERTEXELEMENTFORMAT_INT2: SDL_GPUVertexElementFormat = 2;
@@ -237,24 +238,24 @@ pub const SDL_GPU_VERTEXELEMENTFORMAT_USHORT4_NORM: SDL_GPUVertexElementFormat =
 pub const SDL_GPU_VERTEXELEMENTFORMAT_HALF2: SDL_GPUVertexElementFormat = 29;
 pub const SDL_GPU_VERTEXELEMENTFORMAT_HALF4: SDL_GPUVertexElementFormat = 30;
 
-pub const SDL_GPUVertexInputRate = c_uint;
+pub const SDL_GPUVertexInputRate = CEnum;
 pub const SDL_GPU_VERTEXINPUTRATE_VERTEX: SDL_GPUVertexInputRate = 0;
 pub const SDL_GPU_VERTEXINPUTRATE_INSTANCE: SDL_GPUVertexInputRate = 1;
 
-pub const SDL_GPUFillMode = c_uint;
+pub const SDL_GPUFillMode = CEnum;
 pub const SDL_GPU_FILLMODE_FILL: SDL_GPUFillMode = 0;
 pub const SDL_GPU_FILLMODE_LINE: SDL_GPUFillMode = 1;
 
-pub const SDL_GPUCullMode = c_uint;
+pub const SDL_GPUCullMode = CEnum;
 pub const SDL_GPU_CULLMODE_NONE: SDL_GPUCullMode = 0;
 pub const SDL_GPU_CULLMODE_FRONT: SDL_GPUCullMode = 1;
 pub const SDL_GPU_CULLMODE_BACK: SDL_GPUCullMode = 2;
 
-pub const SDL_GPUFrontFace = c_uint;
+pub const SDL_GPUFrontFace = CEnum;
 pub const SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE: SDL_GPUFrontFace = 0;
 pub const SDL_GPU_FRONTFACE_CLOCKWISE: SDL_GPUFrontFace = 1;
 
-pub const SDL_GPUCompareOp = c_uint;
+pub const SDL_GPUCompareOp = CEnum;
 pub const SDL_GPU_COMPAREOP_INVALID: SDL_GPUCompareOp = 0;
 pub const SDL_GPU_COMPAREOP_NEVER: SDL_GPUCompareOp = 1;
 pub const SDL_GPU_COMPAREOP_LESS: SDL_GPUCompareOp = 2;
@@ -265,7 +266,7 @@ pub const SDL_GPU_COMPAREOP_NOT_EQUAL: SDL_GPUCompareOp = 6;
 pub const SDL_GPU_COMPAREOP_GREATER_OR_EQUAL: SDL_GPUCompareOp = 7;
 pub const SDL_GPU_COMPAREOP_ALWAYS: SDL_GPUCompareOp = 8;
 
-pub const SDL_GPUStencilOp = c_uint;
+pub const SDL_GPUStencilOp = CEnum;
 pub const SDL_GPU_STENCILOP_INVALID: SDL_GPUStencilOp = 0;
 pub const SDL_GPU_STENCILOP_KEEP: SDL_GPUStencilOp = 1;
 pub const SDL_GPU_STENCILOP_ZERO: SDL_GPUStencilOp = 2;
@@ -276,7 +277,7 @@ pub const SDL_GPU_STENCILOP_INVERT: SDL_GPUStencilOp = 6;
 pub const SDL_GPU_STENCILOP_INCREMENT_AND_WRAP: SDL_GPUStencilOp = 7;
 pub const SDL_GPU_STENCILOP_DECREMENT_AND_WRAP: SDL_GPUStencilOp = 8;
 
-pub const SDL_GPUBlendOp = c_uint;
+pub const SDL_GPUBlendOp = CEnum;
 pub const SDL_GPU_BLENDOP_INVALID: SDL_GPUBlendOp = 0;
 pub const SDL_GPU_BLENDOP_ADD: SDL_GPUBlendOp = 1;
 pub const SDL_GPU_BLENDOP_SUBTRACT: SDL_GPUBlendOp = 2;
@@ -284,7 +285,7 @@ pub const SDL_GPU_BLENDOP_REVERSE_SUBTRACT: SDL_GPUBlendOp = 3;
 pub const SDL_GPU_BLENDOP_MIN: SDL_GPUBlendOp = 4;
 pub const SDL_GPU_BLENDOP_MAX: SDL_GPUBlendOp = 5;
 
-pub const SDL_GPUBlendFactor = c_uint;
+pub const SDL_GPUBlendFactor = CEnum;
 pub const SDL_GPU_BLENDFACTOR_INVALID: SDL_GPUBlendFactor = 0;
 pub const SDL_GPU_BLENDFACTOR_ZERO: SDL_GPUBlendFactor = 1;
 pub const SDL_GPU_BLENDFACTOR_ONE: SDL_GPUBlendFactor = 2;
@@ -306,25 +307,25 @@ pub const SDL_GPU_COLORCOMPONENT_G: SDL_GPUColorComponentFlags = 1 << 1;
 pub const SDL_GPU_COLORCOMPONENT_B: SDL_GPUColorComponentFlags = 1 << 2;
 pub const SDL_GPU_COLORCOMPONENT_A: SDL_GPUColorComponentFlags = 1 << 3;
 
-pub const SDL_GPUFilter = c_uint;
+pub const SDL_GPUFilter = CEnum;
 pub const SDL_GPU_FILTER_NEAREST: SDL_GPUFilter = 0;
 pub const SDL_GPU_FILTER_LINEAR: SDL_GPUFilter = 1;
 
-pub const SDL_GPUSamplerMipmapMode = c_uint;
+pub const SDL_GPUSamplerMipmapMode = CEnum;
 pub const SDL_GPU_SAMPLERMIPMAPMODE_NEAREST: SDL_GPUSamplerMipmapMode = 0;
 pub const SDL_GPU_SAMPLERMIPMAPMODE_LINEAR: SDL_GPUSamplerMipmapMode = 1;
 
-pub const SDL_GPUSamplerAddressMode = c_uint;
+pub const SDL_GPUSamplerAddressMode = CEnum;
 pub const SDL_GPU_SAMPLERADDRESSMODE_REPEAT: SDL_GPUSamplerAddressMode = 0;
 pub const SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT: SDL_GPUSamplerAddressMode = 1;
 pub const SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE: SDL_GPUSamplerAddressMode = 2;
 
-pub const SDL_GPUPresentMode = c_uint;
+pub const SDL_GPUPresentMode = CEnum;
 pub const SDL_GPU_PRESENTMODE_VSYNC: SDL_GPUPresentMode = 0;
 pub const SDL_GPU_PRESENTMODE_IMMEDIATE: SDL_GPUPresentMode = 1;
 pub const SDL_GPU_PRESENTMODE_MAILBOX: SDL_GPUPresentMode = 2;
 
-pub const SDL_GPUSwapchainComposition = c_uint;
+pub const SDL_GPUSwapchainComposition = CEnum;
 pub const SDL_GPU_SWAPCHAINCOMPOSITION_SDR: SDL_GPUSwapchainComposition = 0;
 pub const SDL_GPU_SWAPCHAINCOMPOSITION_SDR_LINEAR: SDL_GPUSwapchainComposition = 1;
 pub const SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR: SDL_GPUSwapchainComposition = 2;

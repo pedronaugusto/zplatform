@@ -1,6 +1,7 @@
 //! SDL_pen.h, SDL 3.4.22.
 const SDL_MouseID = @import("mouse.zig").SDL_MouseID;
 const SDL_TouchID = @import("touch.zig").SDL_TouchID;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_PenID = u32;
 
@@ -17,7 +18,7 @@ pub const SDL_PEN_INPUT_BUTTON_5: SDL_PenInputFlags = 1 << 5;
 pub const SDL_PEN_INPUT_ERASER_TIP: SDL_PenInputFlags = 1 << 30;
 pub const SDL_PEN_INPUT_IN_PROXIMITY: SDL_PenInputFlags = 1 << 31;
 
-pub const SDL_PenAxis = c_uint;
+pub const SDL_PenAxis = CEnum;
 pub const SDL_PEN_AXIS_PRESSURE: SDL_PenAxis = 0;
 pub const SDL_PEN_AXIS_XTILT: SDL_PenAxis = 1;
 pub const SDL_PEN_AXIS_YTILT: SDL_PenAxis = 2;

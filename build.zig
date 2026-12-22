@@ -37,7 +37,10 @@ pub fn dev(b: *std.Build, tools: type) void {
     const p = package.builder;
     const sdl = p.dependency("sdl", .{});
 
-    const test_step = b.step("test", "Run zplatform's tests, the ABI check, the C smoke test and the build's own tests");
+    const test_step = b.step("test", "Run zplatform's tests and the ABI check; in ReleaseSafe the C smoke test, and on Linux the checks no host changes (host-free)");
+    // Checks whose result is the same on every host. One host's tests run them.
+    const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI");
+    if (b.graph.host.result.os.tag == .linux and hostSystem(target)) test_step.dependOn(host_free);
 
     //=====================================================================
     // The package's tests, from src/tests.zig, against the library a
@@ -46,15 +49,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     const tests = b.addTest(.{
         .name = "zplatform-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = p.path("src/tests.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-                .{ .name = "shakedown", .module = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown") },
-            },
-        }),
+        .root_module = testsModule(b, p, target, optimize),
     });
     tests.root_module.linkLibrary(package.artifact("SDL3"));
     sdl_build.addAppleSdk(p, tests.root_module, target);
@@ -67,48 +62,18 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The thread checks' death tests: a program that runs each case in a
     // child of its own and judges how the child ended
     // (src/testing/thread_death.zig). The checks fire in Debug and
-    // ReleaseSafe and are compiled out in ReleaseFast, so the program is built
-    // in all three whatever the gate's mode, each over zplatform built in that
-    // mode; SDL is the gate's, as the checks are zplatform's own code.
-    for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| {
-        const thread_death = b.addExecutable(.{
-            .name = b.fmt("thread-death-{t}", .{mode}),
-            .root_module = b.createModule(.{
-                .root_source_file = p.path("src/testing/thread_death.zig"),
-                .target = target,
-                .optimize = mode,
-                .imports = &.{.{ .name = "zplatform", .module = zplatformModule(p, package, target, mode) }},
-            }),
-        });
-        if (canRun(b, target.result)) {
-            const run = b.addRunArtifact(thread_death);
-            run.expectExitCode(0);
-            test_step.dependOn(&run.step);
-        } else dependOnLinked(test_step, thread_death);
-    }
+    // ReleaseSafe and are compiled out in ReleaseFast. This program and the
+    // ones below are built in the mode the tests are, and say what each case
+    // must do in it. The hosted tiers run the tests in all three modes.
+    addDeathTest(b, p, package, test_step, "thread", target, optimize);
 
     // The caller-buffer contracts' death tests: a short buffer, a
     // rectangle outside its surface or texture, a vertex attribute short of
     // the vertices drawn, a gamepad open across a mapping reload
     // (src/testing/buffer_death.zig). Those checks are
     // aegis invariants, on in every build, so each case must stop its child
-    // in all three modes, each over zplatform built in that mode.
-    for ([_]std.lang.Optimize{ .debug, .safe, .fast }) |mode| {
-        const buffer_death = b.addExecutable(.{
-            .name = b.fmt("buffer-death-{t}", .{mode}),
-            .root_module = b.createModule(.{
-                .root_source_file = p.path("src/testing/buffer_death.zig"),
-                .target = target,
-                .optimize = mode,
-                .imports = &.{.{ .name = "zplatform", .module = zplatformModule(p, package, target, mode) }},
-            }),
-        });
-        if (canRun(b, target.result)) {
-            const run = b.addRunArtifact(buffer_death);
-            run.expectExitCode(0);
-            test_step.dependOn(&run.step);
-        } else dependOnLinked(test_step, buffer_death);
-    }
+    // in all three modes.
+    addDeathTest(b, p, package, test_step, "buffer", target, optimize);
 
     // The D3D12 proof on WARP: SDL's Direct3D 12 GPU backend creates a
     // device on a GPU-less Windows machine's only adapter and clears,
@@ -171,13 +136,26 @@ pub fn dev(b: *std.Build, tools: type) void {
     //=====================================================================
 
     const abi_step = b.step("abi", "Check zplatform.c against SDL's header (run natively, compiled for the other targets this host builds)");
-    addAbi(b, p, sdl, abi_step, target, optimize);
+    // The tests take it in Debug alone because the ABI does not depend on the
+    // mode, and for no other reason: `zig build abi` passes in every mode. The one
+    // thing in SDL's headers that does depend on it is SDL_ASSERT_LEVEL, which
+    // the raw layer leaves out. A target that has no owner (`abiOwner`) is
+    // checked wherever the tests are built for it.
+    const both: []const *std.Build.Step = &.{ abi_step, test_step };
+    const own = optimize == .debug and (hostSystem(target) or !isListed(target.result));
+    addAbi(b, p, sdl, if (own) both else both[0..1], target, optimize);
     if (hostSystem(target)) for (family_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
-        addAbi(b, p, sdl, abi_step, other, optimize);
+        const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag;
+        addAbi(b, p, sdl, if (mine) both else both[0..1], other, optimize);
     };
-    test_step.dependOn(abi_step);
+
+    // The tests analysed for the msvc ABI, where every C enum is signed. Only a
+    // Windows host links them; the analysis needs no SDK, emits nothing and
+    // takes a second.
+    const msvc = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
+    host_free.dependOn(&b.addTest(.{ .name = "msvc-analysis", .root_module = testsModule(b, p, msvc, optimize) }).step);
 
     // The ABI check's proof: each kind of drift it must refuse, made in a
     // scratch copy of the sources, refused with the declaration's name
@@ -228,12 +206,14 @@ pub fn dev(b: *std.Build, tools: type) void {
         run.expectExitCode(0);
         smoke_step.dependOn(&run.step);
     } else dependOnLinked(smoke_step, smoke);
-    test_step.dependOn(smoke_step);
+    // It builds all of SDL a second time, so the tests take it in ReleaseSafe,
+    // which the release tier runs on every host.
+    if (optimize == .safe) test_step.dependOn(smoke_step);
 
     // A macOS target needs Apple's SDK, which only a Mac has, so the release
     // tier's cross job (on Linux) leaves it out: a Mac's own run compiles
-    // the library for the other macOS architecture.
-    if (hostSystem(target)) for (family_targets) |query| {
+    // the library for the other macOS architecture, in ReleaseSafe as above.
+    if (optimize == .safe and hostSystem(target)) for (family_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (other.result.os.tag != .macos or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         test_step.dependOn(&sdl_build.library(p, sdl, other, optimize, .{}).step);
@@ -258,6 +238,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         const run = b.addRunArtifact(configured_tests);
         run.setCwd(p.path("."));
         run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
+        // In the tests on every host: their runner alone hands it the directory.
         test_step.dependOn(&run.step);
     }
 
@@ -291,6 +272,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     // Every test begins with the test setup, so that none reaches SDL before
     // the memory seam and the headless drivers are in place.
     _ = preflight.addCheck(b, p, "check-test-setup", "ci/test_setup.zig");
+    // The raw layer's enums have the integer the target's C compiler gives
+    // them, also on the msvc ABI, which only a Windows host checks.
+    _ = preflight.addCheck(b, p, "check-c-enums", "ci/c_enums.zig");
     // No fuzz targets yet: the parsers' targets (BMP, PNG, WAV, gamepad
     // mappings) come with the API that takes their input.
     // The benchmarks: the dynamic API's jump against SDL's implementation
@@ -334,36 +318,80 @@ fn benchImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.l
 /// The examples under examples/, by file name.
 const examples = [_][]const u8{ "window", "text_input", "properties", "raw", "memory" };
 
-/// Module `zplatform` as build() makes it, in `mode`, over the gate's SDL
-/// library.
-fn zplatformModule(p: *std.Build, package: *std.Build.Dependency, target: std.Build.ResolvedTarget, mode: std.lang.Optimize) *std.Build.Module {
-    const module = p.createModule(.{
-        .root_source_file = p.path("src/zplatform.zig"),
-        .target = target,
-        .optimize = mode,
-        .imports = &.{
-            .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = mode }).module("aegis") },
-        },
-    });
-    module.linkLibrary(package.artifact("SDL3"));
-    sdl_build.addAppleSdk(p, module, target);
-    return module;
-}
-
-/// The ABI check of `target` under `step`: its declarations compiled, never
+/// The ABI check of `target` under each of `steps`: its declarations compiled, never
 /// linked (`abi.Check`), and its macros run where the host runs the target,
 /// linked otherwise.
 fn addAbi(
     b: *std.Build,
     package: *std.Build,
     sdl: *std.Build.Dependency,
-    step: *std.Build.Step,
+    steps: []const *std.Build.Step,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
 ) void {
     const check = abi.addCheck(b, package, sdl, target, optimize);
-    step.dependOn(&check.declarations.step);
-    if (canRun(b, target.result)) step.dependOn(&b.addRunArtifact(check.macros).step) else dependOnLinked(step, check.macros);
+    const run: ?*std.Build.Step.Run = if (canRun(b, target.result)) b.addRunArtifact(check.macros) else null;
+    for (steps) |step| {
+        step.dependOn(&check.declarations.step);
+        if (run) |r| step.dependOn(&r.step) else dependOnLinked(step, check.macros);
+    }
+}
+
+/// The system whose hosts' tests check the ABI of `target`, so that the three
+/// hosts of the hosted suites check each target once: a Mac and a Windows host
+/// what only they build, a Windows host its own gnu target too, a Linux host
+/// the rest. `zig build abi` checks all this host builds.
+///
+/// The tests check it in Debug alone. The landing tier runs them so on all three
+/// hosts, and a release tag needs that tier green on its commit beside the
+/// release tier, whose Windows and macOS suites are ReleaseSafe.
+fn abiOwner(target: std.Target) std.Target.Os.Tag {
+    return switch (target.os.tag) {
+        .macos => .macos,
+        .windows => if (target.abi == .msvc or target.cpu.arch == .x86_64) .windows else .linux,
+        else => .linux,
+    };
+}
+
+/// The tests, linked to no SDL yet.
+fn testsModule(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = p.path("src/tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "aegis", .module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+            .{ .name = "shakedown", .module = b.dependency("shakedown", .{ .target = target, .optimize = optimize }).module("shakedown") },
+        },
+    });
+}
+
+/// A program that runs each of its cases in a child of its own and judges how
+/// the child ended: src/testing/<name>_death.zig, run in `step`, or linked
+/// where the host cannot run the target.
+fn addDeathTest(
+    b: *std.Build,
+    p: *std.Build,
+    package: *std.Build.Dependency,
+    step: *std.Build.Step,
+    name: []const u8,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+) void {
+    const program = b.addExecutable(.{
+        .name = b.fmt("{s}-death", .{name}),
+        .root_module = b.createModule(.{
+            .root_source_file = p.path(b.fmt("src/testing/{s}_death.zig", .{name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
+        }),
+    });
+    if (canRun(b, target.result)) {
+        const run = b.addRunArtifact(program);
+        run.expectExitCode(0);
+        step.dependOn(&run.step);
+    } else dependOnLinked(step, program);
 }
 
 /// The targets the family builds (docs/design.md §2).
@@ -390,6 +418,14 @@ fn hostBuilds(b: *std.Build, target: std.Target) bool {
 /// given, whatever CPU model (hosted suites name one with `-Dcpu`).
 fn hostSystem(target: std.Build.ResolvedTarget) bool {
     return target.query.cpu_arch == null and target.query.os_tag == null and target.query.abi == null;
+}
+
+/// Whether `target` is one of `family_targets`.
+fn isListed(target: std.Target) bool {
+    for (family_targets) |query| {
+        if (query.cpu_arch.? == target.cpu.arch and query.os_tag.? == target.os.tag and (query.abi orelse target.abi) == target.abi) return true;
+    }
+    return false;
 }
 
 fn sameTriple(x: std.Target, y: std.Target) bool {

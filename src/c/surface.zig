@@ -6,6 +6,7 @@ const SDL_Palette = @import("pixels.zig").SDL_Palette;
 const SDL_PixelFormat = @import("pixels.zig").SDL_PixelFormat;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_Rect = @import("rect.zig").SDL_Rect;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_SurfaceFlags = u32;
 pub const SDL_SURFACE_PREALLOCATED: SDL_SurfaceFlags = 0x00000001;
@@ -23,7 +24,7 @@ pub const SDL_SCALEMODE_NEAREST: SDL_ScaleMode = 0;
 pub const SDL_SCALEMODE_LINEAR: SDL_ScaleMode = 1;
 pub const SDL_SCALEMODE_PIXELART: SDL_ScaleMode = 2;
 
-pub const SDL_FlipMode = c_uint;
+pub const SDL_FlipMode = CEnum;
 pub const SDL_FLIP_NONE: SDL_FlipMode = 0;
 pub const SDL_FLIP_HORIZONTAL: SDL_FlipMode = 1;
 pub const SDL_FLIP_VERTICAL: SDL_FlipMode = 2;

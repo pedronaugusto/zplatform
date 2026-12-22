@@ -1,5 +1,7 @@
 //! SDL_blendmode.h, SDL 3.4.22.
 
+const CEnum = @import("enum.zig").CEnum;
+
 pub const SDL_BlendMode = u32;
 pub const SDL_BLENDMODE_NONE: SDL_BlendMode = 0x00000000;
 pub const SDL_BLENDMODE_BLEND: SDL_BlendMode = 0x00000001;
@@ -10,14 +12,14 @@ pub const SDL_BLENDMODE_MOD: SDL_BlendMode = 0x00000004;
 pub const SDL_BLENDMODE_MUL: SDL_BlendMode = 0x00000008;
 pub const SDL_BLENDMODE_INVALID: SDL_BlendMode = 0x7FFFFFFF;
 
-pub const SDL_BlendOperation = c_uint;
+pub const SDL_BlendOperation = CEnum;
 pub const SDL_BLENDOPERATION_ADD: SDL_BlendOperation = 0x1;
 pub const SDL_BLENDOPERATION_SUBTRACT: SDL_BlendOperation = 0x2;
 pub const SDL_BLENDOPERATION_REV_SUBTRACT: SDL_BlendOperation = 0x3;
 pub const SDL_BLENDOPERATION_MINIMUM: SDL_BlendOperation = 0x4;
 pub const SDL_BLENDOPERATION_MAXIMUM: SDL_BlendOperation = 0x5;
 
-pub const SDL_BlendFactor = c_uint;
+pub const SDL_BlendFactor = CEnum;
 pub const SDL_BLENDFACTOR_ZERO: SDL_BlendFactor = 0x1;
 pub const SDL_BLENDFACTOR_ONE: SDL_BlendFactor = 0x2;
 pub const SDL_BLENDFACTOR_SRC_COLOR: SDL_BlendFactor = 0x3;

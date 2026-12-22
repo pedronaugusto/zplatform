@@ -8,6 +8,7 @@
 //! callback included, on a target whose header shows them.
 const SDL_DisplayID = @import("video.zig").SDL_DisplayID;
 const SDL_Window = @import("video.zig").SDL_Window;
+const CEnum = @import("enum.zig").CEnum;
 
 // Windows (SDL_PLATFORM_WINDOWS).
 const tagMSG = opaque {};
@@ -59,7 +60,7 @@ pub extern fn SDL_SendAndroidMessage(command: u32, param: c_int) bool;
 pub extern fn SDL_IsTablet() bool;
 pub extern fn SDL_IsTV() bool;
 
-pub const SDL_Sandbox = c_uint;
+pub const SDL_Sandbox = CEnum;
 pub const SDL_SANDBOX_NONE: SDL_Sandbox = 0;
 pub const SDL_SANDBOX_UNKNOWN_CONTAINER: SDL_Sandbox = 1;
 pub const SDL_SANDBOX_FLATPAK: SDL_Sandbox = 2;

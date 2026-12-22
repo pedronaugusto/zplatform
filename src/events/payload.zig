@@ -20,6 +20,7 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
+const fromUnsigned = @import("../c/enum.zig").fromUnsigned;
 const ownership = @import("../ownership.zig");
 const timer = @import("../timer.zig");
 const video = @import("../video.zig");
@@ -989,8 +990,7 @@ pub const UserEvent = extern struct {
     }
 };
 
-/// SDL's `Uint32` event type as an `EventType`. Every target zplatform
-/// builds for has a 32-bit `unsigned int`, which the coercion requires.
+/// SDL's `Uint32` event type as an `EventType`, the inverse of its `toRaw`.
 pub fn typeOf(raw: u32) EventType {
-    return @fromBackingInt(@as(c.events.SDL_EventType, raw));
+    return @fromBackingInt(fromUnsigned(raw));
 }

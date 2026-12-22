@@ -1,3 +1,4 @@
+const builtin = @import("builtin");
 const std = @import("std");
 const c = @import("c.zig");
 const app = @import("app.zig");
@@ -161,14 +162,26 @@ test "an exported main is SDL's C main function for the app's own" {
     try expectEqual(@as(c_int, 1), exported_main(0, null));
 }
 
-test "setMainReady leaves init working, and the Windows and GDK calls are refused elsewhere" {
+test "setMainReady leaves init working, a window class registers on Windows alone, and the GDK call is refused" {
     try headless.setUp();
     app.setMainReady();
     try expect(app.isMainReady());
-    try expectError(error.SdlFailed, app.registerApp("zplatform test", 0, null));
-    try expect(std.mem.find(u8, @import("error.zig").lastError(), "not supported") != null);
-    try expectError(error.SdlFailed, app.registerApp(null, 0, null));
-    app.unregisterApp();
+    if (builtin.target.os.tag == .windows) {
+        // Counted: the class goes with the last of the two.
+        try app.registerApp("zplatform test", 0, null);
+        try app.registerApp(null, 0, null);
+        app.unregisterApp();
+        app.unregisterApp();
+        // One too many does nothing.
+        app.unregisterApp();
+        try app.registerApp("zplatform test", 0, null);
+        app.unregisterApp();
+    } else {
+        try expectError(error.SdlFailed, app.registerApp("zplatform test", 0, null));
+        try expect(std.mem.find(u8, @import("error.zig").lastError(), "not supported") != null);
+        try expectError(error.SdlFailed, app.registerApp(null, 0, null));
+        app.unregisterApp();
+    }
     @import("error.zig").clearError();
     app.gdkSuspendComplete();
     try expect(std.mem.find(u8, @import("error.zig").lastError(), "not supported") != null);

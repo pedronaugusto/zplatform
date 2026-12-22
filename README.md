@@ -511,8 +511,7 @@ bay ci     # the whole gate, as CI runs it
   alignment and signedness, each struct's fields by offset, each constant's
   value, each macro and inline function against SDL's own in C. The API's
   typed IDs, flags, enums and struct mirrors against their raw twins. It
-  is compiled for the host and every other target it builds, and the macros
-  run on the host.
+  is compiled for every target, and the macros run on each host.
 - A C smoke test over SDL's own API, against an SDL built with Zig's C
   sanitizer.
 - Death tests: a main-thread call made on another thread, and an object used

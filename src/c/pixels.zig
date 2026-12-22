@@ -1,6 +1,9 @@
 //! SDL_pixels.h, SDL 3.4.22.
 const builtin = @import("builtin");
 const stdinc = @import("stdinc.zig");
+const CEnum = @import("enum.zig").CEnum;
+const unsigned = @import("enum.zig").unsigned;
+const fromUnsigned = @import("enum.zig").fromUnsigned;
 
 /// SDL_endian.h's SDL_BYTEORDER, which picks the `*32` aliases of SDL_PixelFormat.
 const big_endian = builtin.target.cpu.arch.endian() == .big;
@@ -10,7 +13,7 @@ pub const SDL_ALPHA_OPAQUE_FLOAT: f32 = 1.0;
 pub const SDL_ALPHA_TRANSPARENT: u8 = 0;
 pub const SDL_ALPHA_TRANSPARENT_FLOAT: f32 = 0.0;
 
-pub const SDL_PixelType = c_uint;
+pub const SDL_PixelType = CEnum;
 pub const SDL_PIXELTYPE_UNKNOWN: SDL_PixelType = 0;
 pub const SDL_PIXELTYPE_INDEX1: SDL_PixelType = 1;
 pub const SDL_PIXELTYPE_INDEX4: SDL_PixelType = 2;
@@ -25,12 +28,12 @@ pub const SDL_PIXELTYPE_ARRAYF16: SDL_PixelType = 10;
 pub const SDL_PIXELTYPE_ARRAYF32: SDL_PixelType = 11;
 pub const SDL_PIXELTYPE_INDEX2: SDL_PixelType = 12;
 
-pub const SDL_BitmapOrder = c_uint;
+pub const SDL_BitmapOrder = CEnum;
 pub const SDL_BITMAPORDER_NONE: SDL_BitmapOrder = 0;
 pub const SDL_BITMAPORDER_4321: SDL_BitmapOrder = 1;
 pub const SDL_BITMAPORDER_1234: SDL_BitmapOrder = 2;
 
-pub const SDL_PackedOrder = c_uint;
+pub const SDL_PackedOrder = CEnum;
 pub const SDL_PACKEDORDER_NONE: SDL_PackedOrder = 0;
 pub const SDL_PACKEDORDER_XRGB: SDL_PackedOrder = 1;
 pub const SDL_PACKEDORDER_RGBX: SDL_PackedOrder = 2;
@@ -41,7 +44,7 @@ pub const SDL_PACKEDORDER_BGRX: SDL_PackedOrder = 6;
 pub const SDL_PACKEDORDER_ABGR: SDL_PackedOrder = 7;
 pub const SDL_PACKEDORDER_BGRA: SDL_PackedOrder = 8;
 
-pub const SDL_ArrayOrder = c_uint;
+pub const SDL_ArrayOrder = CEnum;
 pub const SDL_ARRAYORDER_NONE: SDL_ArrayOrder = 0;
 pub const SDL_ARRAYORDER_RGB: SDL_ArrayOrder = 1;
 pub const SDL_ARRAYORDER_RGBA: SDL_ArrayOrder = 2;
@@ -50,7 +53,7 @@ pub const SDL_ARRAYORDER_BGR: SDL_ArrayOrder = 4;
 pub const SDL_ARRAYORDER_BGRA: SDL_ArrayOrder = 5;
 pub const SDL_ARRAYORDER_ABGR: SDL_ArrayOrder = 6;
 
-pub const SDL_PackedLayout = c_uint;
+pub const SDL_PackedLayout = CEnum;
 pub const SDL_PACKEDLAYOUT_NONE: SDL_PackedLayout = 0;
 pub const SDL_PACKEDLAYOUT_332: SDL_PackedLayout = 1;
 pub const SDL_PACKEDLAYOUT_4444: SDL_PackedLayout = 2;
@@ -70,23 +73,23 @@ pub inline fn SDL_DEFINE_PIXELFORMAT(@"type": c_int, order: c_int, layout: c_int
 }
 
 pub inline fn SDL_PIXELFLAG(format: SDL_PixelFormat) c_uint {
-    return (format >> 28) & 0x0F;
+    return (unsigned(format) >> 28) & 0x0F;
 }
 
 pub inline fn SDL_PIXELTYPE(format: SDL_PixelFormat) c_uint {
-    return (format >> 24) & 0x0F;
+    return (unsigned(format) >> 24) & 0x0F;
 }
 
 pub inline fn SDL_PIXELORDER(format: SDL_PixelFormat) c_uint {
-    return (format >> 20) & 0x0F;
+    return (unsigned(format) >> 20) & 0x0F;
 }
 
 pub inline fn SDL_PIXELLAYOUT(format: SDL_PixelFormat) c_uint {
-    return (format >> 16) & 0x0F;
+    return (unsigned(format) >> 16) & 0x0F;
 }
 
 pub inline fn SDL_BITSPERPIXEL(format: SDL_PixelFormat) c_uint {
-    return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else (format >> 8) & 0xFF;
+    return if (SDL_ISPIXELFORMAT_FOURCC(format)) 0 else (unsigned(format) >> 8) & 0xFF;
 }
 
 pub inline fn SDL_BYTESPERPIXEL(format: SDL_PixelFormat) c_uint {
@@ -96,7 +99,7 @@ pub inline fn SDL_BYTESPERPIXEL(format: SDL_PixelFormat) c_uint {
             format == SDL_PIXELFORMAT_YVYU or
             format == SDL_PIXELFORMAT_P010) 2 else 1;
     }
-    return (format >> 0) & 0xFF;
+    return (unsigned(format) >> 0) & 0xFF;
 }
 
 pub inline fn SDL_ISPIXELFORMAT_INDEXED(format: SDL_PixelFormat) bool {
@@ -152,7 +155,7 @@ pub inline fn SDL_ISPIXELFORMAT_FOURCC(format: SDL_PixelFormat) bool {
     return format != 0 and SDL_PIXELFLAG(format) != 1;
 }
 
-pub const SDL_PixelFormat = c_uint;
+pub const SDL_PixelFormat = CEnum;
 pub const SDL_PIXELFORMAT_UNKNOWN: SDL_PixelFormat = 0;
 pub const SDL_PIXELFORMAT_INDEX1LSB: SDL_PixelFormat = 0x11100100;
 pub const SDL_PIXELFORMAT_INDEX1MSB: SDL_PixelFormat = 0x11200100;
@@ -227,17 +230,17 @@ pub const SDL_PIXELFORMAT_XRGB32: SDL_PixelFormat = if (big_endian) 0x16161804 e
 pub const SDL_PIXELFORMAT_BGRX32: SDL_PixelFormat = if (big_endian) 0x16661804 else 0x16161804;
 pub const SDL_PIXELFORMAT_XBGR32: SDL_PixelFormat = if (big_endian) 0x16561804 else 0x16261804;
 
-pub const SDL_ColorType = c_uint;
+pub const SDL_ColorType = CEnum;
 pub const SDL_COLOR_TYPE_UNKNOWN: SDL_ColorType = 0;
 pub const SDL_COLOR_TYPE_RGB: SDL_ColorType = 1;
 pub const SDL_COLOR_TYPE_YCBCR: SDL_ColorType = 2;
 
-pub const SDL_ColorRange = c_uint;
+pub const SDL_ColorRange = CEnum;
 pub const SDL_COLOR_RANGE_UNKNOWN: SDL_ColorRange = 0;
 pub const SDL_COLOR_RANGE_LIMITED: SDL_ColorRange = 1;
 pub const SDL_COLOR_RANGE_FULL: SDL_ColorRange = 2;
 
-pub const SDL_ColorPrimaries = c_uint;
+pub const SDL_ColorPrimaries = CEnum;
 pub const SDL_COLOR_PRIMARIES_UNKNOWN: SDL_ColorPrimaries = 0;
 pub const SDL_COLOR_PRIMARIES_BT709: SDL_ColorPrimaries = 1;
 pub const SDL_COLOR_PRIMARIES_UNSPECIFIED: SDL_ColorPrimaries = 2;
@@ -253,7 +256,7 @@ pub const SDL_COLOR_PRIMARIES_SMPTE432: SDL_ColorPrimaries = 12;
 pub const SDL_COLOR_PRIMARIES_EBU3213: SDL_ColorPrimaries = 22;
 pub const SDL_COLOR_PRIMARIES_CUSTOM: SDL_ColorPrimaries = 31;
 
-pub const SDL_TransferCharacteristics = c_uint;
+pub const SDL_TransferCharacteristics = CEnum;
 pub const SDL_TRANSFER_CHARACTERISTICS_UNKNOWN: SDL_TransferCharacteristics = 0;
 pub const SDL_TRANSFER_CHARACTERISTICS_BT709: SDL_TransferCharacteristics = 1;
 pub const SDL_TRANSFER_CHARACTERISTICS_UNSPECIFIED: SDL_TransferCharacteristics = 2;
@@ -274,7 +277,7 @@ pub const SDL_TRANSFER_CHARACTERISTICS_SMPTE428: SDL_TransferCharacteristics = 1
 pub const SDL_TRANSFER_CHARACTERISTICS_HLG: SDL_TransferCharacteristics = 18;
 pub const SDL_TRANSFER_CHARACTERISTICS_CUSTOM: SDL_TransferCharacteristics = 31;
 
-pub const SDL_MatrixCoefficients = c_uint;
+pub const SDL_MatrixCoefficients = CEnum;
 pub const SDL_MATRIX_COEFFICIENTS_IDENTITY: SDL_MatrixCoefficients = 0;
 pub const SDL_MATRIX_COEFFICIENTS_BT709: SDL_MatrixCoefficients = 1;
 pub const SDL_MATRIX_COEFFICIENTS_UNSPECIFIED: SDL_MatrixCoefficients = 2;
@@ -291,39 +294,39 @@ pub const SDL_MATRIX_COEFFICIENTS_CHROMA_DERIVED_CL: SDL_MatrixCoefficients = 13
 pub const SDL_MATRIX_COEFFICIENTS_ICTCP: SDL_MatrixCoefficients = 14;
 pub const SDL_MATRIX_COEFFICIENTS_CUSTOM: SDL_MatrixCoefficients = 31;
 
-pub const SDL_ChromaLocation = c_uint;
+pub const SDL_ChromaLocation = CEnum;
 pub const SDL_CHROMA_LOCATION_NONE: SDL_ChromaLocation = 0;
 pub const SDL_CHROMA_LOCATION_LEFT: SDL_ChromaLocation = 1;
 pub const SDL_CHROMA_LOCATION_CENTER: SDL_ChromaLocation = 2;
 pub const SDL_CHROMA_LOCATION_TOPLEFT: SDL_ChromaLocation = 3;
 
 pub inline fn SDL_DEFINE_COLORSPACE(@"type": SDL_ColorType, range: SDL_ColorRange, primaries: SDL_ColorPrimaries, transfer: SDL_TransferCharacteristics, matrix: SDL_MatrixCoefficients, chroma: SDL_ChromaLocation) u32 {
-    return (@as(u32, @"type") << 28) | (@as(u32, range) << 24) | (@as(u32, chroma) << 20) |
-        (@as(u32, primaries) << 10) | (@as(u32, transfer) << 5) | (@as(u32, matrix) << 0);
+    return (@as(u32, unsigned(@"type")) << 28) | (@as(u32, unsigned(range)) << 24) | (@as(u32, unsigned(chroma)) << 20) |
+        (@as(u32, unsigned(primaries)) << 10) | (@as(u32, unsigned(transfer)) << 5) | (@as(u32, unsigned(matrix)) << 0);
 }
 
 pub inline fn SDL_COLORSPACETYPE(cspace: SDL_Colorspace) SDL_ColorType {
-    return (cspace >> 28) & 0x0F;
+    return fromUnsigned((unsigned(cspace) >> 28) & 0x0F);
 }
 
 pub inline fn SDL_COLORSPACERANGE(cspace: SDL_Colorspace) SDL_ColorRange {
-    return (cspace >> 24) & 0x0F;
+    return fromUnsigned((unsigned(cspace) >> 24) & 0x0F);
 }
 
 pub inline fn SDL_COLORSPACECHROMA(cspace: SDL_Colorspace) SDL_ChromaLocation {
-    return (cspace >> 20) & 0x0F;
+    return fromUnsigned((unsigned(cspace) >> 20) & 0x0F);
 }
 
 pub inline fn SDL_COLORSPACEPRIMARIES(cspace: SDL_Colorspace) SDL_ColorPrimaries {
-    return (cspace >> 10) & 0x1F;
+    return fromUnsigned((unsigned(cspace) >> 10) & 0x1F);
 }
 
 pub inline fn SDL_COLORSPACETRANSFER(cspace: SDL_Colorspace) SDL_TransferCharacteristics {
-    return (cspace >> 5) & 0x1F;
+    return fromUnsigned((unsigned(cspace) >> 5) & 0x1F);
 }
 
 pub inline fn SDL_COLORSPACEMATRIX(cspace: SDL_Colorspace) SDL_MatrixCoefficients {
-    return cspace & 0x1F;
+    return fromUnsigned(unsigned(cspace) & 0x1F);
 }
 
 pub inline fn SDL_ISCOLORSPACE_MATRIX_BT601(cspace: SDL_Colorspace) bool {
@@ -346,7 +349,7 @@ pub inline fn SDL_ISCOLORSPACE_FULL_RANGE(cspace: SDL_Colorspace) bool {
     return SDL_COLORSPACERANGE(cspace) == SDL_COLOR_RANGE_FULL;
 }
 
-pub const SDL_Colorspace = c_uint;
+pub const SDL_Colorspace = CEnum;
 pub const SDL_COLORSPACE_UNKNOWN: SDL_Colorspace = 0;
 pub const SDL_COLORSPACE_SRGB: SDL_Colorspace = 0x120005A0;
 pub const SDL_COLORSPACE_SRGB_LINEAR: SDL_Colorspace = 0x12000500;

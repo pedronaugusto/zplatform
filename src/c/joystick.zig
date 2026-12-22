@@ -3,11 +3,12 @@ const SDL_GUID = @import("guid.zig").SDL_GUID;
 const SDL_PowerState = @import("power.zig").SDL_PowerState;
 const SDL_PropertiesID = @import("properties.zig").SDL_PropertiesID;
 const SDL_SensorType = @import("sensor.zig").SDL_SensorType;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_Joystick = opaque {};
 pub const SDL_JoystickID = u32;
 
-pub const SDL_JoystickType = c_uint;
+pub const SDL_JoystickType = CEnum;
 pub const SDL_JOYSTICK_TYPE_UNKNOWN: SDL_JoystickType = 0;
 pub const SDL_JOYSTICK_TYPE_GAMEPAD: SDL_JoystickType = 1;
 pub const SDL_JOYSTICK_TYPE_WHEEL: SDL_JoystickType = 2;

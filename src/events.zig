@@ -226,7 +226,7 @@ pub fn addEvents(list: []Event) Error!usize {
 /// `SDL_PEEKEVENT`. Returns the part filled. It does not pump. Fails when
 /// events are not running. Any thread may call it.
 pub fn peepEvents(buffer: []Event, range: Range) Error![]Event {
-    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_PEEKEVENT, @backingInt(range.first), @backingInt(range.last));
+    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw());
     return filled(buffer, count);
 }
 
@@ -236,7 +236,7 @@ pub fn peepEvents(buffer: []Event, range: Range) Error![]Event {
 /// this thread's from now on (`payload.zig`). Fails when events are not
 /// running. Any thread may call it.
 pub fn getEvents(buffer: []Event, range: Range) Error![]Event {
-    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_GETEVENT, @backingInt(range.first), @backingInt(range.last));
+    const count = c.events.SDL_PeepEvents(mirror.cast([*]c.events.SDL_Event, buffer.ptr), countOf(buffer.len), c.events.SDL_GETEVENT, range.first.toRaw(), range.last.toRaw());
     return filled(buffer, count);
 }
 
@@ -244,32 +244,32 @@ pub fn getEvents(buffer: []Event, range: Range) Error![]Event {
 /// with no buffer. It does not pump. Fails when events are not running.
 /// Any thread may call it.
 pub fn countEvents(range: Range) Error!usize {
-    const count = try err.nonNegative(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, @backingInt(range.first), @backingInt(range.last)));
+    const count = try err.nonNegative(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw()));
     return aegis.int.cast(usize, count) catch aegis.assert.never("a count nonNegative passed is negative");
 }
 
 /// Whether an event of `event_type` is queued. It does not pump. Any thread
 /// may call it.
 pub fn hasEvent(event_type: EventType) bool {
-    return c.events.SDL_HasEvent(@backingInt(event_type));
+    return c.events.SDL_HasEvent(event_type.toRaw());
 }
 
 /// Whether an event with a type in `range` is queued. It does not pump.
 /// Any thread may call it.
 pub fn hasEvents(range: Range) bool {
-    return c.events.SDL_HasEvents(@backingInt(range.first), @backingInt(range.last));
+    return c.events.SDL_HasEvents(range.first.toRaw(), range.last.toRaw());
 }
 
 /// Drops the queued events of `event_type`. It does not pump: events the
 /// platform has not handed SDL yet arrive later. Any thread may call it.
 pub fn flushEvent(event_type: EventType) void {
-    c.events.SDL_FlushEvent(@backingInt(event_type));
+    c.events.SDL_FlushEvent(event_type.toRaw());
 }
 
 /// Drops the queued events whose types are in `range`, as `flushEvent`
 /// does. Any thread may call it.
 pub fn flushEvents(range: Range) void {
-    c.events.SDL_FlushEvents(@backingInt(range.first), @backingInt(range.last));
+    c.events.SDL_FlushEvents(range.first.toRaw(), range.last.toRaw());
 }
 
 /// Adds `pushed` to the back of the queue, after the filter and the
@@ -307,12 +307,12 @@ pub const PushError = Error || error{
 /// takes one small allocation the first time a block of 256 types is
 /// touched. Any thread may call it.
 pub fn setEventEnabled(event_type: EventType, enabled: bool) void {
-    c.events.SDL_SetEventEnabled(@backingInt(event_type), enabled);
+    c.events.SDL_SetEventEnabled(event_type.toRaw(), enabled);
 }
 
 /// Whether events of `event_type` are on. Any thread may call it.
 pub fn eventEnabled(event_type: EventType) bool {
-    return c.events.SDL_EventEnabled(@backingInt(event_type));
+    return c.events.SDL_EventEnabled(event_type.toRaw());
 }
 
 /// Reserves `count` event types of the app's own, consecutive, and returns

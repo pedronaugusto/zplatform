@@ -1,5 +1,6 @@
 //! SDL_messagebox.h, SDL 3.4.22.
 const SDL_Window = @import("video.zig").SDL_Window;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_MessageBoxFlags = u32;
 pub const SDL_MESSAGEBOX_ERROR: SDL_MessageBoxFlags = 0x00000010;
@@ -24,7 +25,7 @@ pub const SDL_MessageBoxColor = extern struct {
     b: u8,
 };
 
-pub const SDL_MessageBoxColorType = c_uint;
+pub const SDL_MessageBoxColorType = CEnum;
 pub const SDL_MESSAGEBOX_COLOR_BACKGROUND: SDL_MessageBoxColorType = 0;
 pub const SDL_MESSAGEBOX_COLOR_TEXT: SDL_MessageBoxColorType = 1;
 pub const SDL_MESSAGEBOX_COLOR_BUTTON_BORDER: SDL_MessageBoxColorType = 2;

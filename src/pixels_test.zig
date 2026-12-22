@@ -1,6 +1,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const c = @import("c.zig");
+const c_enum = @import("c/enum.zig");
 const err = @import("error.zig");
 const pixels = @import("pixels.zig");
 const allocation = @import("testing/allocation.zig");
@@ -201,7 +202,7 @@ test "a colorspace is its parts, and define packs them back" {
     try expectEqual(@as(?pixels.TransferCharacteristics, .custom), custom.transfer());
     try expectEqual(@as(?pixels.ChromaLocation, .topleft), custom.chroma());
     // A part this SDL does not name reads as null.
-    const odd: Colorspace = @fromBackingInt(0xf000_0000);
+    const odd: Colorspace = @fromBackingInt(c_enum.fromUnsigned(0xf000_0000));
     try expectEqual(@as(?pixels.ColorType, null), odd.colorType());
 }
 

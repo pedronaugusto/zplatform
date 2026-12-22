@@ -1,8 +1,10 @@
 //! SDL_properties.h, SDL 3.4.22.
 
+const CEnum = @import("enum.zig").CEnum;
+
 pub const SDL_PropertiesID = u32;
 
-pub const SDL_PropertyType = c_uint;
+pub const SDL_PropertyType = CEnum;
 pub const SDL_PROPERTY_TYPE_INVALID: SDL_PropertyType = 0;
 pub const SDL_PROPERTY_TYPE_POINTER: SDL_PropertyType = 1;
 pub const SDL_PROPERTY_TYPE_STRING: SDL_PropertyType = 2;

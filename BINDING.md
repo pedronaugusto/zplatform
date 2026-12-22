@@ -56,9 +56,11 @@ Rules:
 - **Structs and unions** are `extern struct`/`extern union`, with fields in
   C order and named as in C.
 - **Function pointer types** are `?*const fn (...) callconv(.c) R`.
-- **Enums.** A C `enum` is a plain integer alias of the type clang gives it
-  (`c_uint` when no enumerator is negative, else `c_int`), followed by one
-  `pub const` per enumerator with its value as a literal.
+- **Enums.** A C `enum` is a plain integer alias of the type clang gives it:
+  `c_int` when an enumerator is negative, else `CEnum` (`src/c/enum.zig`),
+  which is `c_uint`, and `c_int` on the msvc ABI. One `pub const` per
+  enumerator follows, with its value as a literal. `zig build check-c-enums`
+  refuses `c_uint`, which only a Windows host's ABI check would find wrong.
 - **Constants.** Every `#define` SDL documents as API (flags, hint names,
   property names, `SDL_*_VERSION`, pixel formats) is a `pub const` with its
   literal value, typed when SDL's type is known. Function-like macros are

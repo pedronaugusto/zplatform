@@ -18,6 +18,7 @@ const SDL_ScaleMode = @import("surface.zig").SDL_ScaleMode;
 const SDL_Surface = @import("surface.zig").SDL_Surface;
 const SDL_Window = @import("video.zig").SDL_Window;
 const SDL_WindowFlags = @import("video.zig").SDL_WindowFlags;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_SOFTWARE_RENDERER = "software";
 pub const SDL_GPU_RENDERER = "gpu";
@@ -28,7 +29,7 @@ pub const SDL_Vertex = extern struct {
     tex_coord: SDL_FPoint,
 };
 
-pub const SDL_TextureAccess = c_uint;
+pub const SDL_TextureAccess = CEnum;
 pub const SDL_TEXTUREACCESS_STATIC: SDL_TextureAccess = 0;
 pub const SDL_TEXTUREACCESS_STREAMING: SDL_TextureAccess = 1;
 pub const SDL_TEXTUREACCESS_TARGET: SDL_TextureAccess = 2;
@@ -39,7 +40,7 @@ pub const SDL_TEXTURE_ADDRESS_AUTO: SDL_TextureAddressMode = 0;
 pub const SDL_TEXTURE_ADDRESS_CLAMP: SDL_TextureAddressMode = 1;
 pub const SDL_TEXTURE_ADDRESS_WRAP: SDL_TextureAddressMode = 2;
 
-pub const SDL_RendererLogicalPresentation = c_uint;
+pub const SDL_RendererLogicalPresentation = CEnum;
 pub const SDL_LOGICAL_PRESENTATION_DISABLED: SDL_RendererLogicalPresentation = 0;
 pub const SDL_LOGICAL_PRESENTATION_STRETCH: SDL_RendererLogicalPresentation = 1;
 pub const SDL_LOGICAL_PRESENTATION_LETTERBOX: SDL_RendererLogicalPresentation = 2;

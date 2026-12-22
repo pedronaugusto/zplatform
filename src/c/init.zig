@@ -1,5 +1,6 @@
 //! SDL_init.h, SDL 3.4.22.
 const SDL_Event = @import("events.zig").SDL_Event;
+const CEnum = @import("enum.zig").CEnum;
 
 pub const SDL_InitFlags = u32;
 pub const SDL_INIT_AUDIO: SDL_InitFlags = 0x00000010;
@@ -11,7 +12,7 @@ pub const SDL_INIT_EVENTS: SDL_InitFlags = 0x00004000;
 pub const SDL_INIT_SENSOR: SDL_InitFlags = 0x00008000;
 pub const SDL_INIT_CAMERA: SDL_InitFlags = 0x00010000;
 
-pub const SDL_AppResult = c_uint;
+pub const SDL_AppResult = CEnum;
 pub const SDL_APP_CONTINUE: SDL_AppResult = 0;
 pub const SDL_APP_SUCCESS: SDL_AppResult = 1;
 pub const SDL_APP_FAILURE: SDL_AppResult = 2;

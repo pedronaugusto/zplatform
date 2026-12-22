@@ -35,7 +35,7 @@ fn finish() void {
 /// SDL keeps it.
 fn eventOf(event_type: EventType) Event {
     var event: Event = .zero;
-    event.common.type = @backingInt(event_type);
+    event.common.type = event_type.toRaw();
     event.common.timestamp = .fromRaw(1);
     return event;
 }
@@ -43,7 +43,7 @@ fn eventOf(event_type: EventType) Event {
 /// The app's own event of type `user + offset`, with `code`.
 fn userEvent(offset: u32, code: i32) Event {
     var event: Event = .zero;
-    event.user.type = c.events.SDL_EVENT_USER + offset;
+    event.user.type = EventType.user.toRaw() + offset;
     event.user.code = code;
     event.user.timestamp = .fromRaw(1);
     return event;
@@ -109,7 +109,7 @@ test "the app's own types are user, and types SDL does not name are other" {
         const got = try drain(&buffer);
         try expectEqual(@as(usize, 1), got.len);
         try expectEqualStrings(case[1], @tagName(got[0].kind()));
-        try expectEqual(case[0], @backingInt(got[0].getType()));
+        try expectEqual(case[0], got[0].getType().toRaw());
     }
     try expect(EventType.user.isUser());
     try expect(EventType.last.isUser());

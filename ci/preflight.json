@@ -7,6 +7,7 @@
     "build": "the build's own files build.zig imports: SDL's source lists and configuration tables, and the Linux system headers' generation"
   },
   "extra_checks": [
+    ["zig", "build", "check-c-enums"],
     ["zig", "build", "check-consumer"],
     ["zig", "build", "check-coverage"],
     ["zig", "build", "check-test-setup"]

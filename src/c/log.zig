@@ -1,6 +1,8 @@
 //! SDL_log.h, SDL 3.4.22.
 
-pub const SDL_LogCategory = c_uint;
+const CEnum = @import("enum.zig").CEnum;
+
+pub const SDL_LogCategory = CEnum;
 pub const SDL_LOG_CATEGORY_APPLICATION: SDL_LogCategory = 0;
 pub const SDL_LOG_CATEGORY_ERROR: SDL_LogCategory = 1;
 pub const SDL_LOG_CATEGORY_ASSERT: SDL_LogCategory = 2;
@@ -22,7 +24,7 @@ pub const SDL_LOG_CATEGORY_RESERVED9: SDL_LogCategory = 17;
 pub const SDL_LOG_CATEGORY_RESERVED10: SDL_LogCategory = 18;
 pub const SDL_LOG_CATEGORY_CUSTOM: SDL_LogCategory = 19;
 
-pub const SDL_LogPriority = c_uint;
+pub const SDL_LogPriority = CEnum;
 pub const SDL_LOG_PRIORITY_INVALID: SDL_LogPriority = 0;
 pub const SDL_LOG_PRIORITY_TRACE: SDL_LogPriority = 1;
 pub const SDL_LOG_PRIORITY_VERBOSE: SDL_LogPriority = 2;
