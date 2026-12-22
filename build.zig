@@ -2,6 +2,7 @@ const std = @import("std");
 const sdl_build = @import("build/sdl.zig");
 const linux = @import("build/linux.zig");
 const abi = @import("build/abi.zig");
+const probes = @import("build/linux/probes.zig");
 
 /// The package: module `zplatform`, which links SDL 3.4.22 built from source,
 /// and the `SDL3` static library with SDL's public headers. There are no
@@ -53,7 +54,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     const test_step = b.step("test", "Run zplatform's tests and the ABI check; in ReleaseSafe the C smoke test, and on Linux the checks no host changes (host-free)");
     // Checks whose result is the same on every host. One host's tests run them.
-    const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI");
+    const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI, and the Linux configuration's probes");
     if (b.graph.host.result.os.tag == .linux and hostSystem(target)) test_step.dependOn(host_free);
 
     //=====================================================================
@@ -252,27 +253,47 @@ pub fn dev(b: *std.Build, tools: type) void {
     };
 
     //=====================================================================
-    // The build's own tests: which Linux headers are configured (for
-    // x86_64-linux-gnu, on any host), and the harvester behind the coverage
-    // check.
+    // The build's own tests: SDL's configuration on Linux and the system
+    // headers configured for it, on any host, and the harvester behind the
+    // coverage check.
     //=====================================================================
 
+    // What build/linux/config.zig says each Linux target has, compiled and
+    // linked for it, and the configured headers with it.
+    const probes_step = b.step("linux-probes", "Build the probes of SDL's Linux configuration for every Linux target");
+    probes.add(b, probes_step, sdl, linux.addHeaders, p);
+    host_free.dependOn(probes_step);
+
+    // The table against SDL's CMake files, and the headers against the
+    // upstream files they are made from.
     const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
-    if (linux.configuredHeaders(p, sdl, linux_target)) |configured| {
-        const configured_tests = b.addTest(.{
-            .name = "linux-configured",
-            .root_module = b.createModule(.{
-                .root_source_file = p.path("build/linux/configured_test.zig"),
-                .target = b.graph.host,
-                .optimize = optimize,
-            }),
-        });
-        const run = b.addRunArtifact(configured_tests);
-        run.setCwd(p.path("."));
-        run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
-        // In the tests on every host: their runner alone hands it the directory.
-        test_step.dependOn(&run.step);
-    }
+    if (linux.configuredHeaders(p, sdl, linux_target)) |configured| if (probes.inputs(b, p)) |inputs| {
+        for ([_][]const u8{ "config", "configured" }) |name| {
+            const run = b.addRunArtifact(b.addTest(.{
+                .name = b.fmt("linux-{s}", .{name}),
+                .root_module = b.createModule(.{
+                    .root_source_file = p.path(b.fmt("build/linux/{s}_test.zig", .{name})),
+                    .target = b.graph.host,
+                    .optimize = optimize,
+                }),
+            }));
+            run.setCwd(p.path("."));
+            run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
+            run.addDirectoryArg2(inputs, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_INPUTS=" });
+            run.addDirectoryArg2(sdl.path("."), .{ .prefix = "--preflight-env=ZPLATFORM_SDL=" });
+            // In the tests on every host: their runner alone hands it the directory.
+            test_step.dependOn(&run.step);
+        }
+    };
+    const page = b.addRunArtifact(b.addExecutable(.{
+        .name = "linux-config",
+        .root_module = b.createModule(.{ .root_source_file = p.path("build/linux/page.zig"), .target = b.graph.host }),
+    }));
+    page.setCwd(p.path("."));
+    page.addDirectoryArg2(sdl.path("."), .{});
+    page.addArg("docs/linux-config.md");
+    page.has_side_effects = true;
+    b.step("linux-config", "Write docs/linux-config.md from build/linux/config.zig").dependOn(&page.step);
 
     const harvest_tests = b.addTest(.{
         .name = "harvest",

@@ -114,9 +114,12 @@ pub fn library(
     // (std/Build/Step/ConfigHeader.zig, addValueInner, Zig 0.17.1), and `put`
     // replaces the value of an existing key. Order of calls is therefore:
     // the base table (every key), then the SIMD keys for the CPU, then the
-    // OS table, then (Linux only) linux.zig.
-    config_h.addValues(base_config);
-    config_h.addValues(simdConfig(target.result.cpu.arch));
+    // OS table. Linux has a table of its own, with every key
+    // (build/linux/config.zig).
+    if (target.result.os.tag != .linux) {
+        config_h.addValues(base_config);
+        config_h.addValues(simdConfig(target.result.cpu.arch));
+    }
 
     // SDL_REVISION as SDL's CMake writes it from a git checkout of the tag:
     // "SDL-${SDL3_VERSION}-${git describe}". No vendor string, as upstream's
@@ -688,7 +691,8 @@ const windows_libraries = [_][]const u8{
 /// Vulkan, the GPU renderer, Steam storage, dummy camera). Every other key is
 /// off here. The OS tables below turn on what their OS adds. Keys whose
 /// template line also expands `@KEY@` are off or null here, so the line
-/// expands to the same thing as an unset CMake variable.
+/// expands to the same thing as an unset CMake variable. Linux does not start
+/// from it (build/linux/config.zig).
 const base_config = .{
     .SDL_PLATFORM_PRIVATE = false,
     .HAVE_GCC_ATOMICS = true,

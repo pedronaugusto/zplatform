@@ -1,0 +1,63 @@
+<!-- Written by `bay dev linux-config` from build/linux/config.zig; edit that. -->
+# SDL's configuration on Linux
+
+SDL's CMake writes `SDL_build_config.h` from what it finds on the machine it
+runs on. This build has no such machine: it writes the same header, from
+SDL's own template, for each Linux target from any host. This page gives each
+define's value and the commands of SDL's CMake that set it.
+
+`-` means the define is left out. A value `from 2.38` is set for a target whose
+glibc is 2.38 or newer.
+
+"How" is one of these:
+
+- **probe**: a check compiles something. Where the define has the check's
+  result under another name, the check is shown too.
+- **package**: SDL's CMake looks for a library, by pkg-config, a CMake module or
+  a file's name. Releases and sonames are in a table below.
+- **platform**: Linux always gets this value, or an option's default gives it.
+- **other platform**: it is set only in branches Linux does not take.
+- **never**: no command sets it.
+- **departure**: SDL's CMake may set it, and this build leaves it out.
+
+A command is shown with the blocks it is in. `...` stands for a C program or
+the rest of a long list.
+
+## What the tests check
+
+`bay test` checks these, for the pinned SDL:
+
+- The table has each define of SDL's template once, and no other.
+- The commands and blocks shown are those of SDL's CMake files, and so are the
+  numbers under "SDL's CMake files". An SDL update that sets a define otherwise
+  makes this page differ from what `bay dev linux-config` writes.
+- "Never" is said of the defines no command sets, and of no others.
+- Each "probe" define that is on, but one, is used the way its check uses it
+  (`build/linux/probes.c`): the function links, the header has what the check
+  asks for, the compiler takes the instructions. The test compiles and links
+  that program with Zig's compiler and libc for x86_64 and aarch64 with glibc
+  2.31 (Zig's default) and musl, and for x86_64 with glibc 2.17, 2.27, 2.29,
+  2.30 and 2.38. It does not run the program.
+- Each package is pinned at the release given, and a soname's line is as quoted
+  where the pin holds it.
+- Each system header the build configures passes what the last table says.
+
+No test checks these:
+
+- The "How" and "Why" columns, apart from "never". They were read from SDL's
+  CMake files and from upstream's sources.
+- The values against a CMake run on a Linux machine.
+- `SDL_VIDEO_OPENGL_ES`, whose header SDL needs only in a build without desktop
+  OpenGL. It is not pinned.
+- A define that is left out though a check would find it. SDL then uses code of
+  its own.
+- A build for the machine it runs on, without `-Dtarget`. Zig then compiles with
+  the glibc and kernel headers installed there, and the probes use the ones that
+  come with Zig. The defines that need the machine's kernel headers are
+  `HAVE_LINUX_INPUT_H`, `SDL_INPUT_LINUXEV`, `SDL_INPUT_LINUXKD`,
+  `SDL_JOYSTICK_LINUX`, `SDL_HAPTIC_LINUX` and `SDL_CAMERA_DRIVER_V4L2`.
+
+## SDL_build_config.h
+
+| Define | glibc | musl | How | Set by | Why |
+|---|---|---|---|---|---|

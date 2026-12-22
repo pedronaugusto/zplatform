@@ -23,11 +23,12 @@ whole gate as CI does. The `test` step holds:
 - in ReleaseSafe, the C smoke test, a C program over SDL's own API against
   an SDL built with Zig's C sanitizer (`zig build smoke` in any mode), and on
   a Mac SDL built for the other macOS architecture;
-- the build's own tests: which Linux headers are configured (below), the
-  header harvester's and the ABI drift program's;
-- on Linux, as no host changes the result, the package's tests analysed for
-  the msvc ABI, where every C enum is signed. `zig build host-free` does it on
-  any host;
+- the build's own tests: SDL's configuration on Linux and the Linux headers
+  (below), the header harvester's and the ABI drift program's;
+- on Linux, the checks whose result no host changes: the probes of that
+  configuration built for every Linux target, and the package's tests analysed
+  for the msvc ABI, where every C enum is signed. `zig build host-free` runs
+  them on any host;
 - one run of each benchmark with `--smoke`, which checks it works and
   measures nothing.
 
@@ -51,6 +52,7 @@ Steps of their own: `check-coverage` (docs/coverage.md), `check-test-setup`
 (below), `check-consumer` (a project that depends on zplatform through
 `b.dependency`, built with nothing fetched and run: a window on the dummy
 driver, a frame drawn and read back, an event pushed and polled),
+`linux-probes` (below), `linux-config` (writes `docs/linux-config.md`),
 `abi-drift` (the ABI check's mutations), `gpu-warp` (below) and `bench`.
 
 ## Headless setup
@@ -145,19 +147,26 @@ backend renders on WARP.
 SDL's Linux build needs 20 headers that upstream projects write when they
 are configured or built (glib's `glibconfig.h`, D-Bus's `dbus-arch-deps.h`,
 PipeWire's `version.h` and the like). zplatform's build writes them from the
-pinned sources, with the target's values. In this release their text is not
-compared with upstream's own configure output, and neither is
-`SDL_build_config.h`. What stands behind them:
+pinned sources, with the target's values. In this release neither they nor
+`SDL_build_config.h` are compared with upstream's own configure output. What
+stands behind them:
 
 - SDL's C sources compile with them for each Linux target, x86_64 and
   aarch64, glibc and musl, in the cross job;
 - the whole test suite runs, on the SDL built with them, on hosted Linux
   runners: x86_64 in every tier, aarch64 in the nightly;
 - `build/linux/configured_test.zig` checks, on any host, that the build
-  configures exactly the 20 it lists.
+  configures exactly the 20 that `build/linux/headers.zig` lists, and compares
+  them with the upstream files they are made from;
+- `build/linux/config_test.zig` compares `SDL_build_config.h`'s table with SDL's
+  template and with the commands of SDL's CMake;
+- the `linux-probes` step compiles and links, for each Linux target, a program
+  that uses what the table says the target has, and compares what the headers
+  say of the compiler and the libc with Zig's.
 
 A wrong value that still compiles, in a driver no headless test starts (X11,
-Wayland, the audio servers), would pass all three.
+Wayland, the audio servers), could pass all of these. `docs/linux-config.md`
+says what each test compares, and what none does.
 
 ## Seeds
 

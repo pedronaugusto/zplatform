@@ -109,7 +109,7 @@ The targets are the ones the family builds: Linux x86_64 and aarch64 (glibc;
 musl too, see below), macOS aarch64 and x86_64, and Windows x86_64 and aarch64
 (gnu ABI, plus MSVC on x86_64). There is no CMake. `build.zig` lists every
 translation unit explicitly per target, with no globs. It writes SDL's
-`SDL_build_config.h` from a Zig table, one table per OS.
+`SDL_build_config.h` from a Zig table, one table per OS (Linux's is below).
 
 **Linux system headers.** SDL needs headers, but no libraries, from about
 twenty projects: libX11 and its extensions with xorgproto, xcb, xkbcommon,
@@ -125,17 +125,21 @@ and EGL/GL. Three kinds of files are involved:
    `wayland-protocols/` and over wayland's own `wayland.xml`. Nothing
    generated is checked in.
 3. **Configured headers** (`glibconfig.h`, `dbus-arch-deps.h`, liburing's
-   `compat.h` and `io_uring_version.h`, and any xcb header SDL reaches) are
-   generated per target, in `build.zig`. They encode the target's type sizes,
-   so one checked-in copy would be wrong for a cross target. The rules:
+   `compat.h` and `io_uring_version.h`, and others) are generated per target,
+   in `build/linux.zig`. They encode the target's type sizes, so one
+   checked-in copy would be wrong for a cross target. The rules:
    - Where the template style fits, `b.addConfigHeader` reads it from the
      hash-pinned source.
-   - Where it does not (meson's `#mesondefine`, xcb's XML), a small Zig
-     generator step reads the upstream template or XML and writes the header.
+   - Where upstream makes the header with a script (glib's, alsa-lib's), a
+     small Zig generator (`build/linux/gen.zig`) reads that script or its
+     template and writes the header.
    - No generated output is checked in, and nothing needs Python or meson.
-   - A test checks that the build configures exactly the headers it lists.
-     Their text is not compared with upstream's own configure output
-     (docs/testing.md, "The Linux headers").
+   - Tests compare the headers with the upstream files they are made from,
+     and with Zig's compiler and libc (docs/testing.md, "The Linux headers").
+4. **`SDL_build_config.h`** is written from SDL's template and one table,
+   `build/linux/config.zig`. `docs/linux-config.md` shows the table beside the
+   commands of SDL's CMake that set each define, and a test fails when an SDL
+   update changes them.
 
 **macOS** needs Apple's SDK for its frameworks (Cocoa, Metal, QuartzCore,
 GameController, CoreHaptics, AVFoundation, CoreAudio, AudioToolbox, IOKit,
@@ -151,7 +155,7 @@ once found). MSVC builds use the Windows SDK, so they build on a Windows host,
 as zjolt's do.
 
 **musl** builds, for x86_64 and aarch64, with the same drivers and a few
-`SDL_build_config.h` keys of its own (`build/linux.zig`). CI's release tier
+`SDL_build_config.h` keys of its own (`docs/linux-config.md`). CI's release tier
 compiles both targets in its cross job, and the nightly tier runs the whole
 suite on each, Debug, on the Linux runners. Zig links a musl program
 statically, and a static musl program cannot `dlopen`, so it runs only the
@@ -168,9 +172,11 @@ way:
 
 ```
 build.zig  build.zig.zon  README.md  CHANGELOG.md  LICENSE  UPSTREAM.md  BINDING.md  glint.json
-docs/       design.md (this), frame.md, threading.md, coverage.md, testing.md
+docs/       design.md (this), frame.md, threading.md, coverage.md, testing.md,
+            linux-config.md (written by `bay dev linux-config`)
 build/      sdl.zig (SDL's sources and configuration per OS), linux.zig and
-            linux/ (the Linux system headers and their generators, section 2),
+            linux/ (SDL's configuration on Linux, the system headers and
+            their generators, and the tests of both, section 2),
             abi.zig (the ABI check's build)
 src/
   zplatform.zig   the root: re-exports each subsystem namespace, and not the
@@ -953,7 +959,7 @@ Each step is bound, wrapped, tested and counted before the next one starts.
 - SDL is a hash-pinned `build.zig.zon` dependency, with retrofit for any
   patch, and no copy in the repo.
 - SDL's dynamic API stays on. Its cost is measured and stated.
-- Configured headers are generated per target in `build.zig`, with no
+- Configured headers are generated per target in `build/linux.zig`, with no
   Python, no meson and no checked-in output.
 - D3D12 is proven on a hosted Windows runner through WARP before it counts
   as tested.

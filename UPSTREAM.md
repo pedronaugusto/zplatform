@@ -21,7 +21,8 @@ run with its defaults (and `SDL_HIDAPI_LIBUSB=OFF`) for aarch64-macos (Xcode
 SDK), x86_64-windows-gnu and aarch64-windows-gnu (Zig 0.17.1's mingw-w64
 headers). The `#define`s that `build/sdl.zig` generates for those targets are
 identical to CMake's, and its translation units are the ones CMake compiles:
-249 on macOS and 265 on Windows.
+249 on macOS and 265 on Windows. The Linux values were not compared with a
+CMake run; `docs/linux-config.md` shows where each comes from.
 
 ## Linux pins from GitLab path archives
 
@@ -49,6 +50,7 @@ ships configured. The build configures it from `Xcursor.h.in`.
 | `pipewire_src` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=src/pipewire` | `*.h`, `version.h.in` |
 | `pipewire_spa` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include` | include path |
 | `pulseaudio` | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=src/pulse` | `*.h`, `version.h.in` |
+| `pulseaudio_meson` (tests only) | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=meson.build` | `meson.build` |
 | `dbus` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus` | `*.h`, `dbus-arch-deps.h.in` |
 | `libx11` | libX11, `libX11-1.8.14` | `/xorg/lib/libx11/-/archive/libX11-1.8.14/libx11-libX11-1.8.14.tar.gz?path=include` | include path; `X11/XlibConf.h.in` |
 | `xorgproto` | xorgproto, `xorgproto-2026.1` | `/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include` | include path |

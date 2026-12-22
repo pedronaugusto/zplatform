@@ -2,7 +2,8 @@
 //! script rather than a template. It is built for the host and run by
 //! `build/linux.zig`. Each subcommand reads the upstream script or template
 //! from the pinned source and does what that script does, for the inputs
-//! SDL's Linux build reaches.
+//! SDL's Linux build reaches. build/linux/configured_test.zig holds the output
+//! to the upstream files it is made from.
 //!
 //!   glib-versions   <gen-visibility-macros.py> <gversionmacros.h.in> <glib version> <out>
 //!   glib-visibility <gen-visibility-macros.py> <NAMESPACE> <glib version> <out>
@@ -246,14 +247,14 @@ fn glibVisibility(arena: Allocator, script: []const u8, ns: []const u8, current_
 // ---------------------------------------------------------------------------
 // glib: gobject/glib-mkenums
 
-const InputFile = struct {
+pub const InputFile = struct {
     path: []const u8,
     /// The name sorting and @basename@ use.
     name: []const u8,
     contents: []const u8 = "",
 };
 
-const MkenumsOptions = struct {
+pub const MkenumsOptions = struct {
     idprefix: []const u8 = "",
 };
 
@@ -649,7 +650,7 @@ fn parseEntries(arena: Allocator, r: *Reader) !?EnumBody {
     }
 }
 
-fn mkenums(arena: Allocator, template_text: []const u8, files_in: []InputFile, opts: MkenumsOptions) ![]u8 {
+pub fn mkenums(arena: Allocator, template_text: []const u8, files_in: []InputFile, opts: MkenumsOptions) ![]u8 {
     const t = try readTemplate(arena, template_text);
     const comment_tmpl = if (t.comment.len > 0) t.comment else "/* @comment@ */";
     var out: std.ArrayList(u8) = .empty;

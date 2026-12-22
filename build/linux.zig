@@ -1,6 +1,7 @@
 //! SDL's Linux build: the system headers SDL compiles against (every library is
 //! opened at run time), the headers generated per target, the Wayland protocol
-//! code, the Linux-only sources and the Linux keys of SDL_build_config.h.
+//! code and the Linux-only sources. The keys of SDL_build_config.h are in
+//! build/linux/config.zig.
 //!
 //! Every driver SDL's CMake builds on Linux by default is compiled, each one
 //! against the headers of its own upstream, pinned in build.zig.zon. SDL opens
@@ -94,6 +95,7 @@
 //! a program gets only the drivers that need no library: offscreen and dummy
 //! video, dummy and disk audio, evdev and hidraw input, V4L2.
 const std = @import("std");
+const config = @import("linux/config.zig");
 
 // ---------------------------------------------------------------------------
 // Versions of the pinned upstreams that the generated headers need. They
@@ -103,7 +105,7 @@ const glib_version = "2.90.3";
 const dbus_version = .{ 1, 16, 6 };
 const wayland_version = .{ 1, 26, 0 };
 const pulseaudio_version = .{ 17, 0 };
-/// pulseaudio meson.build:25-26.
+/// pulseaudio meson.build:25-26, which build/linux/configured_test.zig reads.
 const pulseaudio_api_version = 12;
 const pulseaudio_protocol_version = 35;
 const pipewire_version = .{ 1, 6, 12 };
@@ -113,40 +115,8 @@ const fribidi_version = .{ 1, 0, 18 };
 /// fribidi meson.build, `interface_version`.
 const fribidi_interface_version = 4;
 const alsa_version = "1.2.16.1";
-const xkbcommon_version = .{ 1, 13, 3 };
-const libdecor_version = .{ 0, 2, 5 };
 const expat_version = "2.11.0";
 const xcursor_version = .{ 1, 2, 3 };
-
-/// The sonames SDL opens at run time: the names SDL's CMake records when it
-/// finds each library (target_get_dynamic_library, cmake/macros.cmake), as
-/// the pinned upstreams name them.
-const sonames = .{
-    .asound = "libasound.so.2",
-    .jack = "libjack.so.0",
-    .pipewire = "libpipewire-0.3.so.0",
-    .pulse = "libpulse.so.0",
-    .sndio = "libsndio.so.7",
-    .usb = "libusb-1.0.so.0",
-    .udev = "libudev.so.1",
-    .drm = "libdrm.so.2",
-    .gbm = "libgbm.so.1",
-    .wayland_client = "libwayland-client.so.0",
-    .wayland_cursor = "libwayland-cursor.so.0",
-    .wayland_egl = "libwayland-egl.so.1",
-    .decor = "libdecor-0.so.0",
-    .xkbcommon = "libxkbcommon.so.0",
-    .x11 = "libX11.so.6",
-    .xcursor = "libXcursor.so.1",
-    .xext = "libXext.so.6",
-    .xfixes = "libXfixes.so.3",
-    .xi = "libXi.so.6",
-    .xrandr = "libXrandr.so.2",
-    .xss = "libXss.so.1",
-    .xtst = "libXtst.so.6",
-    .fribidi = "libfribidi.so.0",
-    .thai = "libthai.so.0",
-};
 
 /// The lazy dependencies, each kept for the SDL source that includes it.
 const Deps = struct {
@@ -285,9 +255,9 @@ const Tools = struct {
 var tools_memo: ?struct { b: *std.Build, tools: Tools } = null;
 
 /// Adds to `module` (SDL's C module) everything a Linux `target` needs, and sets
-/// on `config_h` (SDL_build_config.h, cmake style) every key whose Linux value
-/// differs from the value `sdl.zig` sets for all targets. Called by `sdl.zig`
-/// only when `target.result.os.tag == .linux`.
+/// every key of `config_h` (SDL_build_config.h, cmake style) from
+/// build/linux/config.zig. Called by `sdl.zig` only when
+/// `target.result.os.tag == .linux`.
 pub fn configure(
     b: *std.Build,
     sdl: *std.Build.Dependency,
@@ -310,12 +280,22 @@ pub fn configure(
     const deps = lazyDeps(b) orelse return;
     const generated = generate(b, sdl, deps, target);
 
-    config_h.addValues(linuxConfig(t));
+    config.apply(config_h, t);
 
     // CheckPTHREAD (cmake/sdlchecks.cmake) on Linux: -D_REENTRANT, and
     // -pthread at link time, which Zig's libc linking already covers.
     module.addCMacro("_REENTRANT", "1");
 
+    addIncludePaths(b, deps, generated, module);
+
+    const src = sdl.path("src");
+    module.addCSourceFiles(.{ .root = src, .files = &linux_sources, .flags = &c_flags });
+    for (generated.protocol_sources) |file| {
+        module.addCSourceFile(.{ .file = file, .flags = &c_flags });
+    }
+}
+
+fn addIncludePaths(b: *std.Build, deps: Deps, generated: Generated, module: *std.Build.Module) void {
     // Include order: the Wayland protocol headers, the generated and staged
     // headers, then each upstream's own include directory where its layout is
     // the installed one. All are system include directories, as SDL's CMake
@@ -351,22 +331,26 @@ pub fn configure(
         .{ deps.libthai, "include" },
     };
     for (plain_includes) |inc| module.addSystemIncludePath(inc[0].path(inc[1]));
+}
 
-    const src = sdl.path("src");
-    module.addCSourceFiles(.{ .root = src, .files = &linux_sources, .flags = &c_flags });
-    for (generated.protocol_sources) |file| {
-        module.addCSourceFile(.{ .file = file, .flags = &c_flags });
-    }
+/// Puts the include directories SDL's own sources are compiled with on `module`,
+/// for the programs of build/linux/probes.zig. False while a
+/// lazy dependency is still to be fetched.
+pub fn addHeaders(b: *std.Build, sdl: *std.Build.Dependency, module: *std.Build.Module, target: std.Build.ResolvedTarget) bool {
+    const deps = lazyDeps(b) orelse return false;
+    addIncludePaths(b, deps, generate(b, sdl, deps, target), module);
+    module.addAfterIncludePath(sdl.path("src/video/khronos"));
+    return true;
 }
 
 /// SDL_AddCommonCompilerFlags for clang, as sdl.zig compiles SDL's other
 /// sources.
 const c_flags = @import("sdl.zig").c_flags;
 
-/// Every header the Linux build configures for `target`, in one directory by
-/// project and path in its build tree, which build/linux/configured_test.zig
-/// checks holds exactly the headers it lists. Null while a lazy dependency is
-/// still to be fetched: the build is configured again once it is.
+/// Every header the Linux build configures for `target`, in one directory with
+/// one directory for each project, for build/linux/configured_test.zig. Null
+/// while a lazy dependency is still to be fetched: the build is configured
+/// again once it is.
 pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
     const deps = lazyDeps(b) orelse return null;
     const generated = generate(b, sdl, deps, target);
@@ -976,7 +960,8 @@ fn glibConfig(t: std.Target) GlibConfig {
         .g_dir_separator = "/",
         .g_searchpath_separator = ":",
         .G_ATOMIC_LOCK_FREE = true,
-        // free_sized() is in glibc from 2.43, newer than any target here.
+        // free_sized() is in glibc from 2.43. GLib works without it, so it
+        // stays off for every target.
         .G_HAVE_FREE_SIZED = false,
         .G_HAVE_GROWING_STACK = 0,
         .GLIB_HAVE_ALLOCA_H = true,
@@ -1061,289 +1046,6 @@ const GlibConfig = struct {
     GIO_STATIC_COMPILATION: ?bool,
     GMODULE_STATIC_COMPILATION: ?bool,
     GI_STATIC_COMPILATION: ?bool,
-};
-
-// ---------------------------------------------------------------------------
-// SDL_build_config.h
-
-fn dynamic(comptime soname: []const u8) []const u8 {
-    return "\"" ++ soname ++ "\"";
-}
-
-/// The Linux keys of SDL_build_config.h, as SDL's CMake sets them on a glibc
-/// system with every backend's headers present. The few that depend on the
-/// glibc version follow the target's.
-fn linuxConfig(t: std.Target) LinuxConfig {
-    const musl = t.abi.isMusl();
-    const glibc_2_38 = if (t.os.versionRange().gnuLibCVersion()) |v|
-        v.order(.{ .major = 2, .minor = 38, .patch = 0 }) != .lt
-    else
-        false;
-    return .{
-        .HAVE_ALLOCA_H = true,
-        .HAVE_ICONV_H = true,
-        .HAVE_MALLOC_H = true,
-        .HAVE_DLOPEN = true,
-        .HAVE_FDATASYNC = true,
-        .HAVE_GETHOSTNAME = true,
-        .HAVE_SETENV = true,
-        .HAVE_UNSETENV = true,
-        .HAVE_BCOPY = true,
-        .HAVE_WCSLCPY = glibc_2_38,
-        .HAVE_WCSLCAT = glibc_2_38,
-        .HAVE_STRLCPY = glibc_2_38 or musl,
-        .HAVE_STRLCAT = glibc_2_38 or musl,
-        .HAVE_INDEX = true,
-        .HAVE_RINDEX = true,
-        .HAVE_ISINFF = !musl,
-        .HAVE_ISNANF = !musl,
-        .HAVE_FOPEN64 = !musl,
-        .HAVE_FSEEKO64 = !musl,
-        .HAVE_MEMFD_CREATE = true,
-        .HAVE_POSIX_FALLOCATE = true,
-        .HAVE_SIGACTION = true,
-        .HAVE_SIGTIMEDWAIT = true,
-        .HAVE_SA_SIGACTION = true,
-        .HAVE_ST_MTIM = true,
-        .HAVE_SETJMP = true,
-        .HAVE_NANOSLEEP = true,
-        .HAVE_GMTIME_R = true,
-        .HAVE_LOCALTIME_R = true,
-        .HAVE_NL_LANGINFO = true,
-        .HAVE_SYSCONF = true,
-        .HAVE_CLOCK_GETTIME = true,
-        .HAVE_GETPAGESIZE = true,
-        .HAVE_ICONV = true,
-        .HAVE_PTHREAD_CONDATTR_SETCLOCK = true,
-        .HAVE_PTHREAD_SETNAME_NP = true,
-        // CheckPTHREAD: sem_clockwait (glibc 2.30) when present, and then
-        // HAVE_SEM_TIMEDWAIT is left unset. musl has only sem_timedwait.
-        .HAVE_SEM_CLOCKWAIT = !musl,
-        .HAVE_SEM_TIMEDWAIT = musl,
-        .HAVE_GETAUXVAL = true,
-        .HAVE_PPOLL = true,
-        .HAVE_GETRESUID = true,
-        .HAVE_GETRESGID = true,
-        .HAVE_DBUS_DBUS_H = true,
-        .HAVE_FCITX = true,
-        .HAVE_IBUS_IBUS_H = true,
-        .HAVE_INOTIFY_INIT1 = true,
-        .HAVE_INOTIFY = true,
-        .HAVE_LIBUSB = true,
-        .HAVE_O_CLOEXEC = true,
-        .HAVE_LINUX_INPUT_H = true,
-        .HAVE_LIBUDEV_H = true,
-        .HAVE_LIBDECOR_H = true,
-        .HAVE_FRIBIDI_H = true,
-        .SDL_FRIBIDI_DYNAMIC = dynamic(sonames.fribidi),
-        .HAVE_LIBTHAI_H = true,
-        .SDL_LIBTHAI_DYNAMIC = dynamic(sonames.thai),
-        .HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP = true,
-
-        .SDL_AUDIO_DRIVER_ALSA = true,
-        .SDL_AUDIO_DRIVER_ALSA_DYNAMIC = dynamic(sonames.asound),
-        .SDL_AUDIO_DRIVER_JACK = true,
-        .SDL_AUDIO_DRIVER_JACK_DYNAMIC = dynamic(sonames.jack),
-        .SDL_AUDIO_DRIVER_PIPEWIRE = true,
-        .SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC = dynamic(sonames.pipewire),
-        .SDL_AUDIO_DRIVER_PULSEAUDIO = true,
-        .SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC = dynamic(sonames.pulse),
-        .SDL_AUDIO_DRIVER_SNDIO = true,
-        .SDL_AUDIO_DRIVER_SNDIO_DYNAMIC = dynamic(sonames.sndio),
-        .SDL_INPUT_LINUXEV = true,
-        .SDL_INPUT_LINUXKD = true,
-        .SDL_JOYSTICK_LINUX = true,
-        .SDL_HAPTIC_LINUX = true,
-        .SDL_LIBUSB_DYNAMIC = dynamic(sonames.usb),
-        .SDL_UDEV_DYNAMIC = dynamic(sonames.udev),
-        .SDL_PROCESS_POSIX = true,
-        .SDL_SENSOR_DUMMY = true,
-        .SDL_LOADSO_DLOPEN = true,
-        .SDL_THREAD_PTHREAD = true,
-        .SDL_THREAD_PTHREAD_RECURSIVE_MUTEX = true,
-        .SDL_TIME_UNIX = true,
-        .SDL_TIMER_UNIX = true,
-
-        .SDL_VIDEO_DRIVER_KMSDRM = true,
-        .SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC = dynamic(sonames.drm),
-        .SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC_GBM = dynamic(sonames.gbm),
-        .SDL_VIDEO_DRIVER_WAYLAND = true,
-        .SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC = dynamic(sonames.wayland_client),
-        .SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR = dynamic(sonames.wayland_cursor),
-        .SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL = dynamic(sonames.wayland_egl),
-        .SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR = dynamic(sonames.decor),
-        .SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON = dynamic(sonames.xkbcommon),
-        .SDL_VIDEO_DRIVER_X11 = true,
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC = dynamic(sonames.x11),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XCURSOR = dynamic(sonames.xcursor),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XEXT = dynamic(sonames.xext),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XFIXES = dynamic(sonames.xfixes),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XINPUT2 = dynamic(sonames.xi),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XRANDR = dynamic(sonames.xrandr),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XSS = dynamic(sonames.xss),
-        .SDL_VIDEO_DRIVER_X11_DYNAMIC_XTEST = dynamic(sonames.xtst),
-        .SDL_VIDEO_DRIVER_X11_HAS_XKBLIB = true,
-        .SDL_VIDEO_DRIVER_X11_SUPPORTS_GENERIC_EVENTS = true,
-        .SDL_VIDEO_DRIVER_X11_XCURSOR = true,
-        .SDL_VIDEO_DRIVER_X11_XDBE = true,
-        .SDL_VIDEO_DRIVER_X11_XFIXES = true,
-        .SDL_VIDEO_DRIVER_X11_XINPUT2 = true,
-        .SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_MULTITOUCH = true,
-        .SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_SCROLLINFO = true,
-        .SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_GESTURE = true,
-        .SDL_VIDEO_DRIVER_X11_XRANDR = true,
-        .SDL_VIDEO_DRIVER_X11_XSCRNSAVER = true,
-        .SDL_VIDEO_DRIVER_X11_XSHAPE = true,
-        .SDL_VIDEO_DRIVER_X11_XSYNC = true,
-        .SDL_VIDEO_DRIVER_X11_XTEST = true,
-        .SDL_VIDEO_OPENGL_ES = true,
-        .SDL_VIDEO_OPENGL_GLX = true,
-        .SDL_POWER_LINUX = true,
-        .SDL_FILESYSTEM_UNIX = true,
-        .SDL_FSOPS_POSIX = true,
-        .SDL_CAMERA_DRIVER_V4L2 = true,
-        .SDL_CAMERA_DRIVER_PIPEWIRE = true,
-        .SDL_CAMERA_DRIVER_PIPEWIRE_DYNAMIC = dynamic(sonames.pipewire),
-        .DYNAPI_NEEDS_DLOPEN = true,
-        .SDL_USE_IME = true,
-        .SDL_XKBCOMMON_VERSION_MAJOR = xkbcommon_version[0],
-        .SDL_XKBCOMMON_VERSION_MINOR = xkbcommon_version[1],
-        .SDL_XKBCOMMON_VERSION_PATCH = xkbcommon_version[2],
-        .SDL_LIBDECOR_VERSION_MAJOR = libdecor_version[0],
-        .SDL_LIBDECOR_VERSION_MINOR = libdecor_version[1],
-        .SDL_LIBDECOR_VERSION_PATCH = libdecor_version[2],
-    };
-}
-
-const LinuxConfig = struct {
-    HAVE_ALLOCA_H: bool,
-    HAVE_ICONV_H: bool,
-    HAVE_MALLOC_H: bool,
-    HAVE_DLOPEN: bool,
-    HAVE_FDATASYNC: bool,
-    HAVE_GETHOSTNAME: bool,
-    HAVE_SETENV: bool,
-    HAVE_UNSETENV: bool,
-    HAVE_BCOPY: bool,
-    HAVE_WCSLCPY: bool,
-    HAVE_WCSLCAT: bool,
-    HAVE_STRLCPY: bool,
-    HAVE_STRLCAT: bool,
-    HAVE_INDEX: bool,
-    HAVE_RINDEX: bool,
-    HAVE_ISINFF: bool,
-    HAVE_ISNANF: bool,
-    HAVE_FOPEN64: bool,
-    HAVE_FSEEKO64: bool,
-    HAVE_MEMFD_CREATE: bool,
-    HAVE_POSIX_FALLOCATE: bool,
-    HAVE_SIGACTION: bool,
-    HAVE_SIGTIMEDWAIT: bool,
-    HAVE_SA_SIGACTION: bool,
-    HAVE_ST_MTIM: bool,
-    HAVE_SETJMP: bool,
-    HAVE_NANOSLEEP: bool,
-    HAVE_GMTIME_R: bool,
-    HAVE_LOCALTIME_R: bool,
-    HAVE_NL_LANGINFO: bool,
-    HAVE_SYSCONF: bool,
-    HAVE_CLOCK_GETTIME: bool,
-    HAVE_GETPAGESIZE: bool,
-    HAVE_ICONV: bool,
-    HAVE_PTHREAD_CONDATTR_SETCLOCK: bool,
-    HAVE_PTHREAD_SETNAME_NP: bool,
-    HAVE_SEM_CLOCKWAIT: bool,
-    HAVE_SEM_TIMEDWAIT: bool,
-    HAVE_GETAUXVAL: bool,
-    HAVE_PPOLL: bool,
-    HAVE_GETRESUID: bool,
-    HAVE_GETRESGID: bool,
-    HAVE_DBUS_DBUS_H: bool,
-    HAVE_FCITX: bool,
-    HAVE_IBUS_IBUS_H: bool,
-    HAVE_INOTIFY_INIT1: bool,
-    HAVE_INOTIFY: bool,
-    HAVE_LIBUSB: bool,
-    HAVE_O_CLOEXEC: bool,
-    HAVE_LINUX_INPUT_H: bool,
-    HAVE_LIBUDEV_H: bool,
-    HAVE_LIBDECOR_H: bool,
-    HAVE_FRIBIDI_H: bool,
-    SDL_FRIBIDI_DYNAMIC: []const u8,
-    HAVE_LIBTHAI_H: bool,
-    SDL_LIBTHAI_DYNAMIC: []const u8,
-    HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP: bool,
-    SDL_AUDIO_DRIVER_ALSA: bool,
-    SDL_AUDIO_DRIVER_ALSA_DYNAMIC: []const u8,
-    SDL_AUDIO_DRIVER_JACK: bool,
-    SDL_AUDIO_DRIVER_JACK_DYNAMIC: []const u8,
-    SDL_AUDIO_DRIVER_PIPEWIRE: bool,
-    SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC: []const u8,
-    SDL_AUDIO_DRIVER_PULSEAUDIO: bool,
-    SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC: []const u8,
-    SDL_AUDIO_DRIVER_SNDIO: bool,
-    SDL_AUDIO_DRIVER_SNDIO_DYNAMIC: []const u8,
-    SDL_INPUT_LINUXEV: bool,
-    SDL_INPUT_LINUXKD: bool,
-    SDL_JOYSTICK_LINUX: bool,
-    SDL_HAPTIC_LINUX: bool,
-    SDL_LIBUSB_DYNAMIC: []const u8,
-    SDL_UDEV_DYNAMIC: []const u8,
-    SDL_PROCESS_POSIX: bool,
-    SDL_SENSOR_DUMMY: bool,
-    SDL_LOADSO_DLOPEN: bool,
-    SDL_THREAD_PTHREAD: bool,
-    SDL_THREAD_PTHREAD_RECURSIVE_MUTEX: bool,
-    SDL_TIME_UNIX: bool,
-    SDL_TIMER_UNIX: bool,
-    SDL_VIDEO_DRIVER_KMSDRM: bool,
-    SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC: []const u8,
-    SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC_GBM: []const u8,
-    SDL_VIDEO_DRIVER_WAYLAND: bool,
-    SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC: []const u8,
-    SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_CURSOR: []const u8,
-    SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_EGL: []const u8,
-    SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR: []const u8,
-    SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_XKBCOMMON: []const u8,
-    SDL_VIDEO_DRIVER_X11: bool,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XCURSOR: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XEXT: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XFIXES: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XINPUT2: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XRANDR: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XSS: []const u8,
-    SDL_VIDEO_DRIVER_X11_DYNAMIC_XTEST: []const u8,
-    SDL_VIDEO_DRIVER_X11_HAS_XKBLIB: bool,
-    SDL_VIDEO_DRIVER_X11_SUPPORTS_GENERIC_EVENTS: bool,
-    SDL_VIDEO_DRIVER_X11_XCURSOR: bool,
-    SDL_VIDEO_DRIVER_X11_XDBE: bool,
-    SDL_VIDEO_DRIVER_X11_XFIXES: bool,
-    SDL_VIDEO_DRIVER_X11_XINPUT2: bool,
-    SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_MULTITOUCH: bool,
-    SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_SCROLLINFO: bool,
-    SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_GESTURE: bool,
-    SDL_VIDEO_DRIVER_X11_XRANDR: bool,
-    SDL_VIDEO_DRIVER_X11_XSCRNSAVER: bool,
-    SDL_VIDEO_DRIVER_X11_XSHAPE: bool,
-    SDL_VIDEO_DRIVER_X11_XSYNC: bool,
-    SDL_VIDEO_DRIVER_X11_XTEST: bool,
-    SDL_VIDEO_OPENGL_ES: bool,
-    SDL_VIDEO_OPENGL_GLX: bool,
-    SDL_POWER_LINUX: bool,
-    SDL_FILESYSTEM_UNIX: bool,
-    SDL_FSOPS_POSIX: bool,
-    SDL_CAMERA_DRIVER_V4L2: bool,
-    SDL_CAMERA_DRIVER_PIPEWIRE: bool,
-    SDL_CAMERA_DRIVER_PIPEWIRE_DYNAMIC: []const u8,
-    DYNAPI_NEEDS_DLOPEN: bool,
-    SDL_USE_IME: bool,
-    SDL_XKBCOMMON_VERSION_MAJOR: i64,
-    SDL_XKBCOMMON_VERSION_MINOR: i64,
-    SDL_XKBCOMMON_VERSION_PATCH: i64,
-    SDL_LIBDECOR_VERSION_MAJOR: i64,
-    SDL_LIBDECOR_VERSION_MINOR: i64,
-    SDL_LIBDECOR_VERSION_PATCH: i64,
 };
 
 // ---------------------------------------------------------------------------

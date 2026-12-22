@@ -4,7 +4,7 @@
   "test_roots": ["src/tests.zig"],
   "test_dependencies": ["shakedown", "sdl_h", "sdl_lists", "zplatform"],
   "shipped": {
-    "build": "the build's own files build.zig imports: SDL's source lists and configuration tables, and the Linux system headers' generation"
+    "build": "the build's own files build.zig imports: SDL's source lists and configuration tables, the Linux system headers' generation, and the development build's checks of both"
   },
   "extra_checks": [
     ["zig", "build", "check-c-enums"],

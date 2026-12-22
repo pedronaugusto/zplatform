@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - SDL 3.4.22 built from source for Linux (x86_64 and aarch64), macOS (aarch64
   and x86_64) and Windows (x86_64 and aarch64, gnu; x86_64 msvc on a Windows
   host), with every driver SDL supports on each and no build options.
+- `docs/linux-config.md`, each define of SDL's configuration on Linux with its
+  value and the commands of SDL's CMake that set it. For a glibc older than
+  Zig's default of 2.31, SDL is configured without the functions it lacks.
 - `zplatform.c`, every function, type and constant SDL exports, declared by
   hand and checked against SDL's own header at compile time.
 - The first API subsystems, over `SDL_init.h`, `SDL_hints.h`,
