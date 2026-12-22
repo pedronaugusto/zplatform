@@ -175,6 +175,7 @@ pub fn library(
                 module.addCMacro("_CRT_SECURE_NO_DEPRECATE", "1");
                 module.addCMacro("_CRT_NONSTDC_NO_DEPRECATE", "1");
                 module.addCMacro("_CRT_SECURE_NO_WARNINGS", "1");
+                addWinrtHeaders(b, module);
             }
             module.addCSourceFiles(.{ .root = src, .files = &windows_c_sources, .flags = &c_flags });
             module.addCSourceFiles(.{ .root = src, .files = &windows_cpp_sources, .flags = &c_flags });
@@ -238,6 +239,33 @@ fn appleSdk(b: *std.Build) []const u8 {
     const out = b.run(&.{ "xcrun", "--sdk", "macosx", "--show-sdk-path" });
     return std.mem.trimEnd(u8, out, "\r\n");
 }
+
+/// Lets SDL include the Windows SDK's WinRT headers on the msvc ABI. They are
+/// in the SDK's `winrt` folder, and Zig 0.17.1 puts only its neighbours
+/// `ucrt`, `um` and `shared` on the search paths. The build script cannot see
+/// which SDK Zig takes (`--libc` can name one), so it looks for none: each of
+/// these files includes `<../winrt/NAME>`, which the compiler finds from the
+/// neighbours, in the same SDK.
+fn addWinrtHeaders(b: *std.Build, module: *std.Build.Module) void {
+    const files = b.addWriteFiles();
+    for (winrt_headers) |name| _ = files.add(name, b.fmt("#include <../winrt/{s}>\n", .{name}));
+    module.addSystemIncludePath(files.getDirectory());
+}
+
+/// The two WinRT headers SDL includes, then those they reach by `<NAME>`. What
+/// they include by `"NAME"` the compiler finds beside them.
+const winrt_headers = [_][]const u8{
+    "roapi.h",
+    "windows.gaming.input.h",
+    "activation.h",
+    "asyncinfo.h",
+    "eventtoken.h",
+    "hstring.h",
+    "inspectable.h",
+    "ivectorchangedeventargs.h",
+    "windows.foundation.collections.h",
+    "winstring.h",
+};
 
 // ---------------------------------------------------------------------------
 // Compiler flags

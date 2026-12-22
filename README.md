@@ -479,7 +479,8 @@ The targets, each with every SDL driver for its system:
 | x86_64-windows-gnu, aarch64-windows-gnu | any host | Nothing: the MinGW-w64 headers Zig ships. |
 
 `x86_64-windows-msvc` also builds, on a Windows host, since it needs the
-Windows SDK. There SDL is compiled for the static release C runtime
+Windows SDK with its WinRT headers (`Include\<version>\winrt`).
+There SDL is compiled for the static release C runtime
 (`libcmt`, what `/MT` selects), the one Zig links by default in every mode.
 The package has no option for another, so C or C++ of your own that goes into
 the same program must be built with `/MT` too: `/MD` or `/MDd` would mix two
