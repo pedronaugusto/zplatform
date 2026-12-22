@@ -153,8 +153,9 @@ presence only.
 Each subsystem is a Zig file over the raw layer. Its rules are in
 `docs/design.md` §3–§7:
 
-- `Error!T` from `error.zig`, or an optional where SDL's failure value
-  means "nothing";
+- `Error!T` from `error.zig`, which is `error.SdlFailed` alone, or an optional
+  where SDL's failure value means "nothing". Any other error is in the
+  signature of the function that returns it: `(Error || err.TooLong)!T`;
 - typed IDs (`enum(u32) { _ }`), flags as `packed struct`, and enums as Zig
   enums whose every field equals a raw constant;
 - slices in place of pointer and length;
@@ -173,7 +174,48 @@ the machinery gives them (a handle's `fromRaw`, a thread-bound object's
 owner check). A test reaches the machinery by importing the file, as the
 API does.
 
-**Names.** A wrapper is SDL's name without `SDL_`, in lower camel case,
+**One shape for each thing.** A caller who knows one part of the API can
+guess the next:
+
+| Thing | The rule |
+|---|---|
+| Creating | One function per job, never a twin with `WithProperties` or `WithOptions`. The object acted on is positional. What describes the new thing is one options struct, by value, before a callback's context. What every call must give, as a surface's size and format or a cursor's bits, may stay plain parameters |
+| Options | A required field has no default. A default is SDL's value where SDL has a constant one, else `null` with the reason in the doc comment |
+| Property groups | An options struct has `props: ?Properties = null` only where SDL has creation properties the struct does not type. The caller's group is never written, and a field that is set wins over it |
+| Things SDL describes by a large C struct | `*const` of its mirror, as in the GPU API |
+| Errors | `Error` is `error{SdlFailed}`. Any other error is in the signature of the function that returns it |
+| Callbacks | A pointer to a context, the last parameter, whose method has a documented name. What can be removed returns a token with `remove()` |
+| Text and lists SDL gives away | `OwnedString`, `Owned([]const T)`, and `OwnedStrings` for a list of strings; `deinit` frees |
+| Text SDL keeps | `[:0]const u8`, or `Strings` for a list, with its end of life in the doc comment |
+| Text passed to SDL | `[:0]const u8`. SDL needs the terminator, and a hidden copy would need an allocator |
+| Waits | `wait()` without a limit, and a second function that ends in `Timeout` or takes more, with `io` first and `timeout: std.Io.Timeout` last |
+| Spans | `std.Io.Duration`. A number of milliseconds or nanoseconds stays only in structs that are SDL's bytes, and in `timer.Ticks` |
+| Counts and indices | `usize`. Sizes and coordinates stay `c_int` or `f32`, as SDL's `Rect` has them, a GPU draw's counts and slots `u32`, as in its indirect buffers, and a USB string's index `c_int` |
+| Streams | A function that reads or writes an `IoStream` never closes it: who opened it does |
+| Per-frame calls | A direct call, plus a thread check in safe builds. No allocation, no property group |
+
+The machinery behind the rows: `property_group.zig` makes the group an options
+struct is written into, copies `props` first and destroys it on every path;
+`span.zig` turns a timeout or a duration into SDL's number, so that no span
+becomes "for ever" by its value; `ownership.toIndex` and `fromCount` cross
+between `usize` and SDL's `int`, an index too large for it becoming the
+largest `int`, which SDL refuses as it refuses any index past the end.
+
+`src/testing/creation_properties.zig` holds each options struct to SDL: every
+`SDL_PROP_*_CREATE_*` name of its family is written when all fields are set,
+or is in the test's list of names left to `props`. So a creation property a
+later SDL adds fails the test until someone decides. An options struct left
+at its defaults writes no property, with three exceptions: the GPU's debug
+mode and a popup's offset, whose defaults differ from SDL's, and what the
+function itself stands for (a popup's parent and kind, the GPU renderer's
+name).
+
+**Names.** A type does not repeat its namespace: `joystick.Id`,
+`pixels.Format`, `audio.Spec`. A namespace's main object keeps its name
+(`surface.Surface`, `joystick.Joystick`), and an event's payload keeps the
+words that say which event it is (`events.PenAxisEvent`).
+
+A wrapper is SDL's name without `SDL_`, in lower camel case,
 with the namespace's own noun dropped where it would repeat:
 `SDL_SetHint` is `hints.set`, `SDL_AddTimer` is `timer.add`,
 `SDL_GetLogPriority` is `log.getPriority`. A function on a typed ID is a
@@ -248,7 +290,7 @@ rectangles) checks the bound SDL would trust, with
 a bug in the caller, not a failure SDL reports, and SDL would read or write
 past it. The doc comment states the bound and that a short buffer stops the
 program. A slice that is too long for SDL's `int` count is
-`error.TooLong`, as everywhere.
+`error.TooLong`, as everywhere, which the signature then names.
 
 **Unpluggable devices.** A call on the handle of a device that can go
 away under it (a joystick, a gamepad) that SDL fails for a gone device

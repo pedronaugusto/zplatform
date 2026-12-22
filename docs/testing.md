@@ -373,10 +373,11 @@ no dialog driver that shows none, so each test that calls a `show` function
 first names a driver SDL does not have (`SDL_HINT_FILE_DIALOG_DRIVER`), which
 macOS and Windows refuse at every call. On Linux the name stops only the
 search for a driver, which any later change of the hint starts again, so there
-those tests are skipped, and `show` runs only in the death tests' processes,
-for a folder. So on Linux no test covers the filters' check, the other three
-`show` functions or what each sets. The tests pin the answer's three shapes,
-the one call to the context, the registration's end, and which windows a
+those tests are skipped, and a `show` function that gets as far as SDL runs
+only in the death tests' processes, for a folder. So on Linux no test covers
+the refusal of a filter by the `show` functions, or the other two past their
+first check. What each options struct writes for SDL is tested everywhere,
+with every field set. The tests pin the answer's three shapes, the one call to the context, the registration's end, and which windows a
 dialog holds. The thread `chosen` runs on, the paths and filter a real choice
 gives, the options' effect, and the portal's silence need a person at a
 desktop. SDL's own use of the parent window after its callback is read from

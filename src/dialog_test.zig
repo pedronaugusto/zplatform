@@ -125,6 +125,24 @@ test "a dialog's options are SDL's properties" {
     try expectEqualStrings("Yes", props.get(.SDL_PROP_FILE_DIALOG_ACCEPT_STRING, null).?);
     try expectEqualStrings("No", props.get(.SDL_PROP_FILE_DIALOG_CANCEL_STRING, null).?);
 
+    // The other two write the fields they share the same way.
+    inline for (.{
+        dialog.SaveFileOptions{ .window = window, .filters = &filters, .location = "there", .title = "A title", .accept = "Yes", .cancel = "No" },
+        dialog.OpenFolderOptions{ .window = window, .location = "there", .many = true, .title = "A title", .accept = "Yes", .cancel = "No" },
+    }) |options| {
+        const group = try properties.Properties.create();
+        defer group.destroy();
+        const is_save = @TypeOf(options) == dialog.SaveFileOptions;
+        try dialog_options.write(options, if (is_save) checked else .none, group);
+        try expectEqual(@as(i64, if (is_save) 2 else 0), group.get(.SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 0));
+        try expectEqual(!is_save, group.get(.SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false));
+        try expect(group.get(.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, null) == @as(?*anyopaque, window.toRaw()));
+        try expectEqualStrings("there", group.get(.SDL_PROP_FILE_DIALOG_LOCATION_STRING, null).?);
+        try expectEqualStrings("A title", group.get(.SDL_PROP_FILE_DIALOG_TITLE_STRING, null).?);
+        try expectEqualStrings("Yes", group.get(.SDL_PROP_FILE_DIALOG_ACCEPT_STRING, null).?);
+        try expectEqualStrings("No", group.get(.SDL_PROP_FILE_DIALOG_CANCEL_STRING, null).?);
+    }
+
     // A dialog left as it is asks for nothing.
     const empty = try properties.Properties.create();
     defer empty.destroy();

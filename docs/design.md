@@ -187,7 +187,10 @@ src/
   memory.zig      the allocator seam (section 9)
   callback.zig    comptime thunk builders (section 7)
   mirror.zig      pointer casts between an API handle or mirror and its Raw
-  ownership.zig   Owned, OwnedString and the slices SDL hands out
+  ownership.zig   Owned, OwnedString, the lists of strings, and the slices
+                  and counts SDL hands out
+  property_group.zig  the group an options struct is written into
+  span.zig        a timeout or a duration as SDL's number (section 14)
   target.zig      whether the build is for Android, iOS or the GDK (section 14)
   format.zig      Zig formatting for SDL's printf-style functions (section 4)
   text.zig        UTF-8, case, fixed buffers, and numbers in text
@@ -195,7 +198,7 @@ src/
   init.zig hints.zig properties.zig log.zig version.zig assert.zig guid.zig platform.zig
   video.zig video/    Window, Display, GL and EGL glue
   message_box.zig
-  events.zig events/  Event and its payloads, event types, device IDs
+  events.zig events/  the queue, Event and its payloads, event types
   keyboard.zig keyboard/  mouse.zig touch.zig pen.zig
   joystick.zig gamepad.zig  joysticks, virtual joysticks and gamepads
   haptic.zig sensor.zig hid.zig  force feedback, device sensors, HIDAPI
@@ -203,11 +206,12 @@ src/
   audio.zig camera.zig  audio devices and streams, cameras
   iostream.zig asyncio.zig  I/O streams, asynchronous file I/O
   filesystem.zig storage.zig  paths, storages
-  dialog.zig dialog/  file dialogs; parent.zig: the open dialogs' parent
-                  windows, for dialog and Window
+  dialog.zig dialog/  file dialogs; options.zig: what each is asked;
+                  parent.zig: the open dialogs' parent windows, for dialog
+                  and Window
   directory_walk.zig  the enumeration adapter filesystem and storage share
   gpu.zig gpu/ vulkan.zig metal.zig  the GPU API, Vulkan and Metal surfaces
-  process.zig loadso.zig  child processes, shared libraries
+  process.zig process/ loadso.zig  child processes, shared libraries
   thread.zig thread/  threads; class.zig (thread_class in the code): the
                   main-thread assertion and the owner of a thread-bound object
   mutex.zig atomic.zig  locks, spinlocks and barriers
@@ -221,7 +225,8 @@ src/
   render.zig render/  Renderer and Texture, the GPU render state, buffer bounds
   surface.zig pixels.zig rect.zig blend_mode.zig clipboard.zig
   timer.zig time.zig
-  app.zig app/    SDL's main callbacks and platform entry (section 7)
+  app.zig app/    SDL's main callbacks and platform entry (section 7), the
+                  app's metadata, calls run on the main thread
   tests.zig       the test entry
   testing/        package-wide suites and support: the ABI check, the headless
                   setup, the allocation check, the death tests
@@ -259,9 +264,10 @@ Types cross as SDL's own, never copied:
   values at run time (event types, pixel formats), exhaustive elsewhere.
 - A time or a span is an aegis unit over SDL's own integer: `timer.Ticks`
   is SDL's `Uint64` of nanoseconds on SDL's clock, `time.Time` is
-  `SDL_Time`, nanoseconds since the Unix epoch on the real clock, and a
-  timer's interval is a `Duration(.millisecond, u32)`. The unit and the
-  clock are in the type; the bits are SDL's.
+  `SDL_Time`, nanoseconds since the Unix epoch on the real clock, and
+  a haptic effect's length is a `timer.Milliseconds`. The unit and the clock
+  are in the type; the bits are SDL's. A span a caller passes to a function
+  is a `std.Io.Duration`, which the wrapper turns into SDL's number.
 - Each of those is layout-identical to SDL's type. The ABI check (section 11)
   proves it, from declarations each type carries (BINDING.md, "API
   mirrors").
@@ -271,10 +277,15 @@ Types cross as SDL's own, never copied:
 SDL reports failure as `false`, `NULL`, `0` or `-1`, depending on the
 function, and leaves a message in a thread-local string (`SDL_GetError`).
 
-- Every fallible wrapper returns `Error!T`, where `Error` is a named set
-  defined once in `error.zig`. SDL has no error codes, only strings, so
-  `error.SdlFailed` carries all of SDL's own failures. The wrapper adds named
-  errors only for refusals it detects itself: `error.TooLong` when a slice
+- Every fallible wrapper returns `Error!T`, where `Error` is
+  `error{SdlFailed}`, defined once in `error.zig`. SDL has no error codes,
+  only strings, so that one error carries all of SDL's own failures. A
+  wrapper that returns any other error says so in its own signature
+  (`(Error || err.TooLong)!T`, `PushError`, `DeviceError`), so a `switch` on
+  what it returns has no prong that cannot happen. The compiler refuses an
+  error the signature lacks, in the code it compiles for a target; `ci/coverage.zig` refuses a `TooLong` or
+  `NotSupported` the body cannot return. The wrapper adds named errors only
+  for refusals it detects itself: `error.TooLong` when a slice
   length does not fit SDL's `int`, `error.NotSupported` where the wrapper
   can tell before calling, and a refusal of a state SDL would mishandle
   that the caller can put right and retry: `error.GamepadsOpen` from
@@ -529,6 +540,10 @@ How long the callback lives decides its shape in Zig:
   (null for a value `E` lacks), and a C string to `?[:0]const u8`. A timer's
   handler is `fire(self, id: timer.Id, interval: std.Io.Duration) ?std.Io.Duration`,
   not `(u32, u64) u64`.
+- **The context comes last,** after what it is registered on and any options
+  (`timer.add(interval, context)`, `dialog.showOpenFile(options, context)`,
+  `clipboard.setData(mime_types, context)`), so that a long list of options
+  does not separate it from the call's end.
 - **Callbacks do not allocate.** No thunk allocates, so a context can be
   stack- or arena-owned by the caller.
 
@@ -557,7 +572,7 @@ and `quit(*App, Outcome)`.
 - An error from any callback becomes `SDL_APP_FAILURE`. The error itself is
   stashed and returned from `run` once SDL has called `quit`, so the caller
   sees `try zplatform.app.run(...)` fail with the real error.
-- The ordinary loop (`init`, then `pollEvents` in the caller's own loop) is
+- The ordinary loop (`init`, then `events.drain` in the caller's own loop) is
   equally first-class. An engine owns its loop, and nothing pushes it onto
   the callbacks.
 - `SDL_main`/`SDL_RunApp` platform entry (WinMain, UIApplicationMain) is
@@ -600,16 +615,23 @@ its raw call, in the same runs, takes the same time (`docs/frame.md`).
 
 - **Events.** `SDL_PollEvent` takes the event-queue mutex once per call, and
   pumps the platform's queue on the first call each frame. zplatform's
-  `pollEvents(buffer: []Event) []Event` calls `SDL_PumpEvents` once and
+  `events.drain(buffer)` calls `SDL_PumpEvents` once and
   `SDL_PeepEvents(GETEVENT)` once, so one lock fetches up to `buffer.len`
-  events into the caller's buffer, at 128 bytes each. One `pollEvent` stays
-  for callers that want it. Measured, `pollEvent` takes the queue lock
-  N + 2 times for N events and `pollEvents` once, plus SDL's main-thread
-  callbacks lock once per pump; `docs/frame.md` has the counts and times.
+  events into the caller's buffer, at 128 bytes each. Its `next` hands them
+  out in place. Where the batch filled the buffer, `drain` counts what is
+  still queued before any handler runs, and `next` takes that many and no
+  more, a buffer at a time: a frame's events are all taken whatever the
+  buffer's size, and an event a handler pushes waits for the next `drain`, so
+  a handler cannot keep the loop going. It never pumps twice, because a pump
+  frees the text of the events already handed out. `events.poll` stays for a
+  caller that wants one event. Measured, a `poll` loop takes the queue lock
+  N + 2 times for N events and a pump with one batch once, plus SDL's
+  main-thread callbacks lock once per pump; `docs/frame.md` has the counts
+  and times.
   The queue's entries come from a free list that
   SDL keeps after warm-up. **Text events allocate:** SDL copies their text
   into per-thread temporary memory that is freed on the next poll. A
-  steady-state test pins zero allocations for `pollEvent` and `pollEvents`
+  steady-state test pins zero allocations for `poll` and `drain`
   on an empty queue and on one holding pushed user events, using the
   counting allocator from section 9.
   `gpu_test.zig` does the same for the GPU frame path (acquire a command
@@ -735,6 +757,12 @@ SDL's GPU API is 97 functions in `SDL_gpu.h`, plus the Vulkan (7) and Metal
 (3) glue. It is the closest thing to a zero-cost wrapper in the package,
 because SDL designed it as handles and plain-data create-info structs.
 
+- **The device.** `gpu.createDevice(options)` takes every creation property
+  SDL has as a field of `gpu.DeviceOptions`, so there is one way to make a
+  device and no property group to fill by hand. `shader_formats` has no
+  default, since SDL makes no device without one. `debug_mode` is always
+  passed on, off unless asked: SDL's default through properties is on.
+  `gpu.supports(options)` asks the same question without making a device.
 - **Handles.** Each handle is an opaque pointer type: `*gpu.Device`,
   `*gpu.Buffer`, `*gpu.TransferBuffer`, `*gpu.Texture`, `*gpu.Sampler`,
   `*gpu.Shader`, `*gpu.GraphicsPipeline`, `*gpu.ComputePipeline`,
@@ -786,7 +814,7 @@ because SDL designed it as handles and plain-data create-info structs.
   passes open at once. zplatform does not track it: the passes are plain
   values a caller copies and stores, so tracking needs state shared
   through a pointer, which costs on every call in safe builds and changes
-  the types between modes. SDL's debug mode (`createDevice(..., true, ...)`)
+  the types between modes. SDL's debug mode (`DeviceOptions.debug_mode`)
   checks pass order, bindings and pipeline limits, and is the tool for it.
 - **Uniforms.** `pushVertexUniformData(slot, data: anytype)` takes a
   pointer to one value or a slice and passes its bytes, with no copy on the
@@ -810,9 +838,9 @@ because SDL designed it as handles and plain-data create-info structs.
 - **Which Macs.** SDL's Metal backend takes GPUs of Apple's Mac2 family
   (`MTLGPUFamilyMac2`), which every Apple silicon Mac's is. On an Intel Mac
   with an older one `createDevice` fails with `error.SdlFailed`, though
-  `supportsShaderFormats` is true. SDL has an option for the family before,
-  `gpu.DeviceOptions.metal_allow_macfamily1` with `createDeviceWithOptions`,
-  for a program that writes no sRGB texture. zplatform passes it on and has
+  `gpu.supports` is true. SDL has an option for the family before,
+  `gpu.DeviceOptions.metal_allow_macfamily1`, for a program that writes no
+  sRGB texture. zplatform passes it on and has
   not been tested on such a GPU.
 - **Shaders** come in whatever bytecode each backend takes (SPIR-V, DXIL,
   MSL, Metal library). `device.getShaderFormats()` reports which, as a
@@ -1124,9 +1152,9 @@ targets and a review of the ledger for 1.0 follow it.
   declared seams. Indices are a tagged union of `u8`, `u16` and `u32`
   slices, so the index size cannot disagree with the slice.
 - **The GPU render state uses the GPU API's types** (`*gpu.Shader`,
-  `gpu.TextureSamplerBinding`, `*gpu.Texture`, `*gpu.Buffer`), and
-  `Renderer.getGpuDevice` and `render.createGpuRenderer` take and return
-  `*gpu.Device`.
+  `gpu.TextureSamplerBinding`, `*gpu.Texture`, `*gpu.Buffer`), and a
+  renderer's device goes in and comes out as `*gpu.Device`
+  (`render.GpuRendererOptions`, `Renderer.getGpuDevice`).
 - **SDL's quirks are documented where they surprise, not hidden.** The
   software renderer's output size is its render target's while one is set;
   `getOutputSize` says so and a test pins it.
@@ -1155,13 +1183,41 @@ targets and a review of the ledger for 1.0 follow it.
   invalid-parameter message the failed call set already (a test reads it
   back). Only the calls SDL fails for a gone device map; a read SDL answers at
   rest (an axis, a button) has no failure to map.
-- **A negative joystick index stops the program.** SDL's per-index reads
-  (`SDL_GetJoystickAxis`, `AxisInitialState`, `Ball`, `Hat`, `Button`)
-  check only the upper bound and read before their array with a negative
-  one (`SDL_joystick.c:1759`, `:1782`, `:1808`, `:1831`, `:1861`), so the
-  wrappers assert `index >= 0` with `aegis.assert.invariant`, on in every
-  build, as the caller-buffer contracts are (`buffer_death.zig`).
-  UPSTREAM.md.
+- **An index is a `usize`, so a negative one cannot be written.** SDL's
+  per-index joystick reads (`SDL_GetJoystickAxis`, `AxisInitialState`,
+  `Hat`, `Ball`, `Button`) check only the upper bound and read before their
+  array with a negative one (`SDL_joystick.c:1759`, `:1782`, `:1808`,
+  `:1831`, `:1861`; UPSTREAM.md). An index past `int` is passed as the
+  largest `int`, which SDL refuses as it refuses any index past the end.
+  `setPlayerIndex` is apart: SDL grows a table to the index it is given, so
+  there it is `error.TooLong`.
+- **A creation's options are one struct, and its property group is ours.**
+  SDL's short creation functions make a property group and call their
+  `WithProperties` twin, ignoring a property that could not be set
+  (`SDL_video.c:2616`, `SDL_render.c:1281`, `:1680`, `SDL_gpu.c:695`). The
+  wrapper makes the group itself, reports a failure to, and has no twin.
+  Where SDL has properties the struct does not type (native windows, Vulkan
+  objects to share), `props` takes them: the wrapper copies that group into
+  its own, then writes each field that differs from SDL's default, so a field
+  that is set wins and one left alone hides nothing. The caller's group is
+  only read: SDL writes the vsync hint into the group it is given
+  (`SDL_render.c:1092`), and a second creation from it would inherit that.
+- **`createWindowAndRenderer` is written over the other two**, in SDL's order
+  (`SDL_render.c:955-987`): the window hidden, the renderer, then the window
+  shown unless it was asked for hidden. SDL's function takes no options for
+  the renderer. When the renderer fails the window is destroyed, and
+  `lastError` keeps the renderer's message.
+- **No span becomes "for ever" by its number.** SDL's timed waits take
+  milliseconds as an `int`, where a negative one has no limit, and its
+  rumbles take 0 as "until the next call" (`SDL_joystick.c:2077`). So a wait
+  takes a `std.Io.Timeout` and only `.none` waits without a limit: a deadline
+  passed or a negative span is 0, a part of a millisecond rounds up, and a
+  span longer than an `int` holds is held to it, which returns early, as a
+  timeout. A rumble takes a `?std.Io.Duration`: null lasts, and zero or less
+  stops it. A timer's or a delay's nanoseconds are held to 2^63 - 1, 292
+  years, and not to SDL's `Uint64`: SDL adds the interval to its clock
+  unchecked (`SDL_timer.c`), so its largest number would wrap and fire at
+  once.
 - **A virtual joystick's callbacks are one context's methods.**
   `joystick.attachVirtual(desc, context)` takes a description in Zig types
   (slices for its touchpads and sensors, a name) and a pointer whose type
@@ -1233,9 +1289,10 @@ targets and a review of the ledger for 1.0 follow it.
   kept until that thread ends or SDL quits. The wrappers return them as
   `[:0]const u8` and say so; the first read of a string on a thread
   allocates (docs/frame.md).
-- **`sensor.Id` lives with sensors.** It moved from `events` to
-  `sensor.zig`, which `events` re-exports, as `joystick.Id` moved to
-  `joystick.zig`: the ID's methods are the sensor's per-ID queries.
+- **An ID lives with what it names.** `sensor.Id` is in `sensor.zig` and
+  `joystick.Id` in `joystick.zig`, since the ID's methods are the per-ID
+  queries of its subsystem. `events` uses them and has no second name for
+  them.
 - **A haptic device's features nest the effect kinds.** `haptic.Features`
   is a `packed struct(u32)` whose low 16 bits are `haptic.EffectTypes`,
   the flag word `Haptic.getFeatures` and an effect's kind share, so a
@@ -1281,11 +1338,8 @@ targets and a review of the ledger for 1.0 follow it.
   its strings are `[:0]const hid.WideChar` with no copy. `hid.wideToUtf8`
   converts one into a caller's buffer. `VendorId` and `ProductId` are
   typed, so the two `u16`s cannot be swapped.
-- **`audio.DeviceId` and `camera.Id` live with their
-  subsystems.** They moved from `events` to `audio.zig` and `camera.zig`,
-  which `events` re-exports, as `joystick.Id` and `sensor.Id` moved: each
-  ID's methods are the subsystem's per-ID queries. The default device
-  constants are `audio.DeviceId.default_playback` and `default_recording`.
+- **`audio.DeviceId` and `camera.Id` live with their subsystems** too. The
+  default device constants are `audio.DeviceId.default_playback` and `default_recording`.
 - **`audio.Device` is a value.** SDL names a logical device by its ID
   alone, with no pointer, so `audio.DeviceId.open` returns a struct
   holding the ID, and `Device.close` is SDL's verb. `Device.unpause` is
@@ -1390,8 +1444,10 @@ targets and a review of the ledger for 1.0 follow it.
   `SDL_SaveFile` and `SDL_LoadFile` can report success for wrong or missing
   bytes (UPSTREAM.md), so they are raw, `superseded`. `saveFileIo` loops over
   `IoStream.write`, and `loadFileIo` wraps `SDL_LoadFile_IO` with the stream
-  left open, to read its status. Both close the stream on every path when
-  asked, and report the close. `loadFile` alone ignores a failed close: it
+  left open, to read its status. Neither closes the stream, as no function
+  that takes one does: who opened it closes it, and sees a last write that
+  failed in the close. `saveFile` opens and closes the file itself and reports
+  the close. `loadFile` alone ignores a failed close: it
   opened the file only to read, so nothing can be lost, and the data is whole.
 - **A stream that gives nothing and no reason has failed.** A stream made in
   C may return 0 and leave its status ready. `read` and `loadFileIo` take
@@ -1498,10 +1554,11 @@ targets and a review of the ledger for 1.0 follow it.
   and an answer may never come, so there the window is held only inside
   `show` and `chosen`: a lost answer must not stop a program that closes its
   window.
-- **`showFileWithProperties` takes the options as a struct**, and makes and
-  destroys the property group: the filters and their count cannot disagree,
-  and the group cannot be destroyed too early. `dialog.Options` has a field
-  for each property SDL defines.
+- **Each dialog has an options struct of its own**, with a field for each
+  property SDL reads for it, and the wrapper makes and destroys the property
+  group: the filters and their count cannot disagree, and the group cannot be
+  destroyed too early. One struct for the three would have fields that do
+  nothing: a folder dialog takes no filters, and a save dialog gives one file.
 - **SDL's atomics are std's.** `SDL_atomic.h`'s integers and pointers are
   raw, by `std.atomic.Value`: every one of SDL's operations is sequentially
   consistent, which `.seq_cst` names, and a test compares the results.
@@ -1510,7 +1567,9 @@ targets and a review of the ledger for 1.0 follow it.
 - **SDL's locks are wrapped, not left to std.** `std.Io.Mutex`,
   `Condition`, `RwLock` and `Semaphore` take an `Io` in each blocking call,
   and the mutex is not recursive, so none does SDL's job for code that
-  shares a lock with C or has no `Io`.
+  shares a lock with C or has no `Io`. The timed waits here take one too,
+  but only to read the clock of a deadline: SDL blocks the thread, and
+  cancelling the task does not end the wait.
 - **A lock's result is what releases it.** `lock` returns a value whose
   `unlock` is the only way out, as `audio.StreamLock` is, and
   `Condition.wait` takes it. SDL's second rule, that the mutex be held

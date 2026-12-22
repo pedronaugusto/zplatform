@@ -67,7 +67,12 @@ pub fn main() !void {
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 
-    const made = try render.createWindowAndRenderer("zplatform", 640, 480, .{ .resizable = true });
+    const made = try render.createWindowAndRenderer(.{
+        .title = "zplatform",
+        .width = 640,
+        .height = 480,
+        .flags = .{ .resizable = true },
+    }, .{});
     defer made.window.destroy();
     defer made.renderer.destroy();
     const renderer = made.renderer;
@@ -76,7 +81,8 @@ pub fn main() !void {
     var x: f32 = 0;
     // A real loop runs until `.quit`; this one also stops after 120 frames.
     for (0..120) |_| {
-        for (events.pollEvents(&buffer)) |*event| switch (event.kind()) {
+        var batch = try events.drain(&buffer);
+        while (batch.next()) |event| switch (event.kind()) {
             .quit => return,
             .key_down => |key| if (key.scancode == .escape) return,
             .render_device_lost => return error.RendererLost,
@@ -94,9 +100,10 @@ pub fn main() !void {
 ```
 <!-- END GENERATED -->
 
-`pollEvents` pumps the platform once and takes up to `buffer.len` events
-under one lock, which is the per-frame path to use; `pollEvent` takes one
-event per call. `event.kind()` is a tagged union with a variant for every
+`drain` pumps the platform once and takes every event queued by then, up to
+`buffer.len` under one lock, which is the per-frame path to use; an event a
+handler pushes waits for the next frame's `drain`. `poll` takes one event per
+call. `event.kind()` is a tagged union with a variant for every
 event type SDL names, read in place from SDL's `SDL_Event` with typed IDs,
 keys and flags.
 
@@ -115,7 +122,7 @@ const events = zplatform.events;
 const keyboard = zplatform.keyboard;
 
 /// A one-line text field: what was typed, and what the input method is
-/// composing. Event text lasts until the next poll, so the field copies it.
+/// composing. Event text lasts until the next drain, so the field copies it.
 const Field = struct {
     typed: [256]u8 = undefined,
     typed_len: usize = 0,
@@ -161,10 +168,10 @@ pub fn main() !void {
     try zplatform.init(.{ .video = true });
     defer zplatform.quit();
 
-    const window = try zplatform.video.createWindow("Text", 640, 480, .{});
+    const window = try zplatform.video.createWindow(.{ .title = "Text", .width = 640, .height = 480 });
     defer window.destroy();
 
-    try keyboard.startTextInputWithOptions(window, .{ .input_type = .text, .multiline = false });
+    try keyboard.startTextInput(window, .{ .input_type = .text, .multiline = false });
     // The field's place in the window, so the input method's own window
     // sits beside it; the cursor is 0 pixels into it.
     try keyboard.setTextInputArea(window, .{ .x = 40, .y = 200, .w = 560, .h = 32 }, 0);
@@ -172,7 +179,8 @@ pub fn main() !void {
     var field: Field = .{};
     var buffer: [64]events.Event = undefined;
     for (0..60) |_| {
-        for (events.pollEvents(&buffer)) |*event| field.handle(event);
+        var batch = try events.drain(&buffer);
+        while (batch.next()) |event| field.handle(event);
     }
     try keyboard.stopTextInput(window);
 }
@@ -181,8 +189,10 @@ pub fn main() !void {
 
 ### Properties
 
-SDL takes options for its "create with properties" calls as properties, and
-hands out objects' details the same way. `set` and `get` take SDL's own
+An options struct has a field for what SDL can be asked for on every system.
+The rest, a native window to wrap or one window system's own setting, goes in
+its `props`, a group of SDL's properties, and SDL hands out objects' details
+as such a group too. `set` and `get` take SDL's own
 `SDL_PROP_*` name as an enum literal, and the name's last word (`_STRING`,
 `_NUMBER`, `_FLOAT`, `_BOOLEAN`, `_POINTER`) gives the value's type at
 compile time.
@@ -199,11 +209,16 @@ pub fn main() !void {
     // word, so a misspelt name or a wrong value does not compile.
     const props = try zplatform.Properties.create();
     defer props.destroy();
-    try props.set(.SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Properties");
-    try props.set(.SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 800);
-    try props.set(.SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 600);
-    try props.set(.SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
-    const window = try zplatform.video.createWindowWithProperties(props);
+    // An option the window's fields do not have: on Wayland, a surface for
+    // EGL without SDL's OpenGL. Other systems ignore it.
+    try props.set(.SDL_PROP_WINDOW_CREATE_WAYLAND_CREATE_EGL_WINDOW_BOOLEAN, true);
+    const window = try zplatform.video.createWindow(.{
+        .title = "Properties",
+        .width = 800,
+        .height = 600,
+        .flags = .{ .resizable = true },
+        .props = props,
+    });
     defer window.destroy();
 
     // An object's details are read the same way: here how far above SDR
@@ -279,20 +294,20 @@ verdicts and what the check refuses.
 <!-- BEGIN GENERATED zig build docs -- tally -->
 | Group | Functions | Wrapped | Raw: std | Raw: superseded | Open | Exempt |
 |---|---:|---:|---:|---:|---:|---:|
-| Core | 73 | 69 | 1 | 3 | 0 | 0 |
-| Video | 116 | 116 | 0 | 0 | 0 | 0 |
-| Events and input | 73 | 73 | 0 | 0 | 0 | 0 |
-| Time | 19 | 19 | 0 | 0 | 0 | 0 |
-| 2D | 200 | 199 | 0 | 1 | 0 | 0 |
+| Core | 73 | 67 | 1 | 5 | 0 | 0 |
+| Video | 116 | 114 | 0 | 2 | 0 | 0 |
+| Events and input | 73 | 70 | 0 | 3 | 0 | 0 |
+| Time | 19 | 16 | 0 | 3 | 0 | 0 |
+| 2D | 200 | 194 | 0 | 6 | 0 | 0 |
 | Devices | 199 | 198 | 0 | 1 | 0 | 0 |
 | Audio and camera | 73 | 73 | 0 | 0 | 0 | 0 |
-| GPU | 107 | 107 | 0 | 0 | 0 | 0 |
-| Files and processes | 103 | 99 | 0 | 4 | 0 | 0 |
+| GPU | 107 | 105 | 0 | 2 | 0 | 0 |
+| Files and processes | 103 | 95 | 0 | 8 | 0 | 0 |
 | Threads | 75 | 61 | 11 | 3 | 0 | 0 |
 | System | 65 | 64 | 0 | 1 | 0 | 0 |
 | stdinc | 166 | 48 | 95 | 23 | 0 | 0 |
 | Declared by no header | 1 | 0 | 0 | 0 | 0 | 1 |
-| **Total** | **1270** | **1126** | **107** | **36** | **0** | **1** |
+| **Total** | **1270** | **1105** | **107** | **57** | **0** | **1** |
 <!-- END GENERATED -->
 
 ### Only on Android, iOS or GDK
@@ -386,10 +401,11 @@ A handle's `fromRaw` and `toRaw` cross between the two layers for nothing.
 
 ### Errors and recoverable states
 
-A wrapper that can fail returns `zplatform.Error!T`. SDL reports failure only
-as a message, so `error.SdlFailed` stands for all of SDL's failures, and
-`zplatform.lastError()` reads SDL's message for the calling thread, borrowed.
-Read it before the next SDL call on that thread. A refusal of the wrapper's
+A wrapper that can fail returns `zplatform.Error!T`, and `Error` is
+`error.SdlFailed` alone: SDL reports failure only as a message, so it stands
+for all of SDL's failures. A function that can return another error has it in
+its signature. `zplatform.lastError()` reads SDL's message for the calling
+thread, borrowed. Read it before the next SDL call on that thread. A refusal of the wrapper's
 own, decided before SDL is called, has a name: `error.TooLong`, for a slice
 longer than SDL's `int` counts; `error.NotSupported`, which is also what a
 function of another system returns (`system`'s Windows and Linux functions
@@ -431,8 +447,8 @@ through the memory seam's counts.
 GPU frame's locks per backend and what its wrappers compile to, and
 docs/design.md section 8 the rest, with SDL's source lines.
 
-Once a frame like it has run, these allocate nothing: `events.pollEvents`
-and `pollEvent`, on an empty queue or one of pushed events; a window's size,
+Once a frame like it has run, these allocate nothing: `events.drain`
+and `poll`, on an empty queue or one of pushed events; a window's size,
 display scale and flags; `timer.getTicks` and the performance counter; a
 property read as its own type; a GPU frame of acquire, a render pass with
 binds, uniforms and a draw, and submit, fenced or not, and one presenting to
@@ -498,9 +514,9 @@ pub fn main() !void {
     defer zplatform.quit();
 
     var buffer: [64]events.Event = undefined;
-    _ = events.pollEvents(&buffer); // the first poll sets SDL's queue up
+    _ = try events.drain(&buffer); // the first drain sets SDL's queue up
     const before = zplatform.memory.counts();
-    for (0..100) |_| _ = events.pollEvents(&buffer);
+    for (0..100) |_| _ = try events.drain(&buffer);
     if (zplatform.memory.counts().allocations != before.allocations) return error.FrameAllocated;
 }
 ```

@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-22
+## [0.1.0] - 2026-12-23
 
 ### Added
 
@@ -24,13 +24,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `SDL_assert.h`, `SDL_guid.h`, `SDL_platform.h`, `SDL_timer.h` and
   `SDL_time.h`: `zplatform.init`, `hints`, `properties`, `log`, `version`,
   `assert`, `guid`, `platform`, `timer` and `time`, with `setError`,
-  `clearError` and `outOfMemory` in `zplatform.errors`. `timer.add` and `addNs`
-  fail with `error.MainNotReady` before `zplatform.init` or `app.setMainReady`.
+  `clearError` and `outOfMemory` in `zplatform.errors`. `timer.add`
+  fails with `error.MainNotReady` before `zplatform.init` or `app.setMainReady`.
+- One shape for each kind of call. An object with options is created by one
+  function with one options struct (`video.createWindow(.{ .title = "a", .width = 640,
+  .height = 480 })`), whose `props` takes the SDL properties it does not type
+  and is never written. `Error` is `error.SdlFailed` alone, and any other error
+  is in the signature of the function that returns it. Waits take a
+  `std.Io.Timeout`, spans are `std.Io.Duration`, counts and indices are
+  `usize`, a callback's context is the last parameter, and a stream is closed
+  only by who opened it.
+- A test holds each options struct to every creation property SDL has, so a
+  property a later SDL adds is typed or listed, never missed.
 - The ABI check proves each typed ID, flag word, enum and time unit of the
   API against its raw twin, value for value and bit for bit.
 - The coverage check refuses a `wrapped` verdict that no API source calls,
-  and a call to a main-thread function with no main-thread assertion before
-  it.
+  a call to a main-thread function with no main-thread assertion before it,
+  and a signature that names `TooLong` or `NotSupported` where the body can
+  return neither.
 - Pixels, rectangles, blend modes, surfaces and the clipboard, over
   `SDL_pixels.h`, `SDL_rect.h`, `SDL_blendmode.h`, `SDL_surface.h` and
   `SDL_clipboard.h`: `zplatform.pixels`, `rect`, `blend_mode`, `surface` and
@@ -65,11 +76,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   (window, display, keyboard, mouse, pen, touch and device IDs, scancodes,
   keycodes, modifiers, button flags, timestamps); `Event.kind` switches on
   every type SDL names, with the app's own types as `user` and unknown ones
-  as `other`. `events.pollEvents` pumps once and takes a batch under one
-  queue lock; polling allocates nothing, as tests pin. Input method
+  as `other`. `events.drain` pumps once and takes every event queued by
+  then, a buffer at a time under one queue lock each, and leaves what a
+  handler pushes for the next frame; it allocates nothing, as tests pin. Input method
   composition and candidates read as text, a selection in code points and
   bytes, and a candidate list. Event filters, watches and the mouse motion
-  transform are stored callbacks with tokens. `events.pushEvent` returns
+  transform are stored callbacks with tokens. `events.push` returns
   `error.Filtered` when a filter or watch drops the event, apart from a
   push SDL could not queue.
 - `zplatform.app`, over `SDL_main.h`: `app.run(App, args)` runs an app as
@@ -111,8 +123,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zig build coverage-table` prints the coverage tally by group of headers,
   the README's table, which the snippets check compares; the coverage check
   refuses a header that declares functions and is in no group. All of the 1,270
-  names SDL exports have a verdict: 1,126 are wrapped, 107 are left to Zig
-  itself and 36 to another wrapper, and `JNI_OnLoad` is exempt. Of those
+  names SDL exports have a verdict: 1,105 are wrapped, 107 are left to Zig
+  itself and 57 to another wrapper, and `JNI_OnLoad` is exempt. Of those
   wrapped, 18 exist only on Android, iOS or GDK, which the check proves from
   SDL's source.
 - Death tests of the caller-buffer contracts (`surface.Surface.createFrom`,
@@ -140,7 +152,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `error.Disconnected`. USB vendor and product IDs are typed
   (`joystick.VendorId`, `joystick.ProductId`), the same types as `hid`'s. A
   frame's update and its reads of axes, buttons and hats allocate nothing, as
-  tests pin. A negative joystick index stops the program in every build.
+  tests pin. An axis, button or hat is named by a `usize`, so SDL never
+  gets a negative index, which it would read before its arrays for.
   `gamepad.reloadMappings` with a gamepad open returns `error.GamepadsOpen`
   without calling SDL, which would free the mapping the open gamepad reads its
   name and mapping from (UPSTREAM.md); the remedy is close, reload, reopen.
@@ -186,14 +199,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - Event payloads hold the API's types: a hat event's `value` is a
   `joystick.Hat`, a battery event's `state` a `joystick.PowerState`, a gamepad
   sensor event's `sensor` a `sensor.Type`, and the device events'
-  `which` the typed IDs, which `events` re-exports. A gamepad axis or button
+  `which` the typed IDs. A gamepad axis or button
   event reads its byte as a `gamepad.Axis` or `gamepad.Button` through
   `getAxis` and `getButton`. `joystick.PowerState`, the same type as
   `power.State`, is open (non-exhaustive), since a battery event may hold
   a state SDL does not name.
 - The GPU API, over `SDL_gpu.h`: `zplatform.gpu` (driver queries,
-  `createDevice`, `createDeviceWithProperties` and `createDeviceWithOptions`
-  with typed `DeviceOptions`; `*Device` with its queries, the six `create*`
+  `supports`, `createDevice` with every option typed in
+  `DeviceOptions`; `*Device` with its queries, the six `create*`
   calls over extern mirrors of SDL's create-info structs, generic `release`
   and `setName`, `mapTransferBuffer` as a typed slice, window claims,
   swapchain parameters, fences and `waitForIdle`; `CommandBuffer` with uniform

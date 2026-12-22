@@ -105,7 +105,28 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   prepare the surface (a 4-bit one, or a conversion that fails) it returns
   before the code that honours `closeio` (`src/video/SDL_bmp.c:917`), and the
   caller cannot tell that failure from one after which the stream is closed.
-  `Surface.saveBmpIo` never passes `closeio` on, and closes the stream itself.
+  `Surface.saveBmpIo` never passes `closeio` on: the stream stays the caller's.
+- **There is no P010 surface, and no default for its pixels.**
+  `SDL_CalculateYUVSize` has no case for `SDL_PIXELFORMAT_P010`
+  (`src/video/SDL_yuv.c:37`), so `SDL_CreateSurface`, `SDL_CreateSurfaceFrom`
+  and every conversion of a surface to it fail with "That operation is not
+  supported". `SDL_ConvertPixelsAndColorspace` takes the caller's own P010
+  pixels, but gives them `SDL_COLORSPACE_HDR10` when no colorspace is named
+  (`SDL_GetDefaultColorspaceForFormat`), an RGB one, whose matrix the YUV code
+  refuses (`src/video/SDL_yuv.c:216`): name `SDL_COLORSPACE_BT2020_FULL`. A
+  test pins both, so that a fix shows.
+- **A pixel conversion trusts the size and pitch it is given.**
+  `SDL_ConvertPixelsAndColorspace` refuses only a pitch of 0. Between two
+  images of one format and pitch it copies `height * src_pitch` bytes, a
+  product of two `int`s: a negative pitch, or an image of 2 GiB or more, makes
+  a huge length, and a width of 0 still copies every row
+  (`src/video/SDL_surface.c:2419`). The YUV loops count to `width - 1` and
+  `height - 1` in unsigned numbers, so a width of 0 reads and writes about
+  2^32 pixels (`src/video/yuv2rgb/yuv_rgb_std_func.h`). `surface.convertPixels`
+  and `premultiplyAlpha` stop for the first and for a pitch shorter than a row,
+  fail with `error.TooLong` for the second, and return at once for the last.
+  SDL multiplies the same way for its own surfaces of 2 GiB or more, which
+  `Surface.convert` does not check.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1
@@ -465,7 +486,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **A missing `debug_mode` property means debug mode on.**
   `SDL_CreateGPUDeviceWithProperties` reads
   `SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN` with a default of true
-  (`src/gpu/SDL_gpu.c:724`). `DeviceOptions.apply` writes false unless the
+  (`src/gpu/SDL_gpu.c:724`). `gpu.createDevice` writes false unless the
   caller asks for it.
 - **Most haptic functions take no lock.** `SDL_haptic.h` states no thread
   rule. In `src/haptic/SDL_haptic.c`, only `SDL_IsJoystickHaptic` holds the
@@ -508,11 +529,10 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   return nothing, so only the error string changes.
 - **A negative joystick index reads before SDL's arrays.**
   `SDL_GetJoystickAxis`, `SDL_GetJoystickAxisInitialState`,
-  `SDL_GetJoystickBall`, `SDL_GetJoystickHat` and `SDL_GetJoystickButton`
+  `SDL_GetJoystickHat`, `SDL_GetJoystickBall` and `SDL_GetJoystickButton`
   (`src/joystick/SDL_joystick.c:1759`, `:1782`, `:1808`, `:1831`, `:1861`)
   check only `index < count`, on a signed `int`. zplatform's wrappers
-  assert the index is not negative, in every build, and a death test pins
-  it.
+  take a `usize`, so a negative index cannot be written.
 - **A virtual joystick's trackballs never reach the joystick.**
   `VIRTUAL_JoystickOpen` (`src/joystick/virtual/SDL_virtualjoystick.c:578-580`)
   copies the description's axis, button and hat counts to the opened
@@ -672,13 +692,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   `SDL_SaveFile` inherits both. On Windows, where a write's size is cut to
   32 bits (`:296`), it writes the wrong bytes for data of more than 4 GiB,
   and for a multiple of 4 GiB it writes nothing and never returns.
-  `iostream.saveFileIo` and `saveFile` do the loop and the close
-  themselves; a test pins SDL's behaviour, so that a fix shows.
+  `iostream.saveFileIo` does the loop itself and leaves the close to the
+  caller, and `saveFile` reports its own; a test pins SDL's behaviour, so that a fix shows.
 - **`SDL_LoadFile_IO` returns a part as the whole.** A read that fails midway
   ends its loop, and it returns what it had with no failure; the stream's
   status says so only while the stream is open, which it is not after
   `closeio` or `SDL_LoadFile`. `iostream.loadFileIo` has SDL leave the stream
-  open, checks the status and closes it. A test pins it.
+  open, and checks the status. A test pins it.
   `SDL_AddGamepadMappingsFromIO` loads this way
   (`src/joystick/SDL_gamepad.c:2420`), so it adds the mappings before a failed
   read and reports nothing: So does `SDL_AddGamepadMappingsFromFile`, which
@@ -961,7 +981,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   limit before `SDL_Show*Dialog` returns (`:482`). `SDL_Show*Dialog` also
   ignores a failure to create its property group
   (`src/dialog/SDL_dialog.c:76`), and shows a dialog without its options;
-  `showFileWithProperties` returns an error.
+  the `dialog` functions return an error.
 - **Starting a thread makes the caller SDL's main thread.**
   `SDL_CreateThreadWithPropertiesRuntime` calls `SDL_InitMainThread`
   (`src/thread/SDL_thread.c:377`), which records the calling thread as the
@@ -973,7 +993,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/timer/SDL_timer.c:230`), the asynchronous I/O pool
   (`src/io/generic/SDL_asyncio_generic.c:169`), the file dialogs of Windows
   and Zenity, and on Linux `SDL_hid_init`, for libusb's events
-  (`src/hidapi/libusb/hid.c:688`). `thread.create`, `timer.add` and `addNs`,
+  (`src/hidapi/libusb/hid.c:688`). `thread.create`, `timer.add`,
   `asyncio.Queue.create`, `hid.init` and the `dialog` functions fail with
   `error.MainNotReady` until SDL has its main thread.
 - **The lookup of a thread's handle can be turned off.** With
@@ -1069,6 +1089,15 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   `m_unDeviceChangeCounter` (`hid.c:655`, `:658`), which
   `SDL_hid_device_change_count` reads and may write on the caller's
   (`src/hidapi/SDL_hidapi.c:1331-1335`).
+- **HIDAPI's iOS read neither waits nor bounds.** On iOS and tvOS
+  `hid_read_timeout` logs a timeout other than 0 and returns at once
+  (`src/hidapi/ios/hid.m:1116-1136`), and it drops `length`:
+  `read_input_report` copies a whole report and its ID to the caller's buffer
+  whatever its size (`:589-597`, `:193`). On Android a negative timeout does
+  not wait without a limit, it does not wait at all
+  (`src/hidapi/android/hid.cpp:1235`), so there `hid.Device.readTimeout`
+  passes the longest `int` for `.none`. Read from source: this package builds
+  SDL for neither, and nothing here has run on one.
 - **Destroying a held lock frees it.** `pthread_mutex_destroy`'s and
   `pthread_rwlock_destroy`'s refusals are ignored
   (`src/thread/pthread/SDL_sysmutex.c:57`,
