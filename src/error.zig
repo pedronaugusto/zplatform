@@ -54,13 +54,13 @@ pub const NotSupported = error{NotSupported};
 /// The handle stays valid until it is closed.
 pub const Disconnected = error{Disconnected};
 
-/// `init.init` on a target that must enter through SDL first (iOS, tvOS,
+/// `zplatform.init` on a target that must enter through SDL first (iOS, tvOS,
 /// Android: `app.main_needed`), before `app.runMain`, an exported main
 /// (`app.exportMain`) or `app.setMainReady` has run. SDL was not called.
 ///
 /// `thread.create`, `timer.add` and `addNs`, `asyncio.Queue.create`,
 /// `hid.init` and the functions of `dialog` return it on every target until
-/// `init.init` or `app.setMainReady` has run.
+/// `zplatform.init` or `app.setMainReady` has run.
 pub const MainNotReady = error{MainNotReady};
 
 /// `gamepad.reloadMappings` while a gamepad the program opened through

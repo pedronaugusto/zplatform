@@ -9,7 +9,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 test "the virtual IDs and the device kinds are SDL's values" {
     try headless.setUp();

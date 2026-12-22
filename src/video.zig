@@ -1,7 +1,7 @@
 //! Windows, displays, OpenGL and EGL, the screen saver, the system theme
 //! and the video drivers (`SDL_video.h`).
 //!
-//! Video starts with `init.init(.{ .video = true })`, on the main thread,
+//! Video starts with `zplatform.init(.{ .video = true })`, on the main thread,
 //! which picks a driver (`SDL_HINT_VIDEO_DRIVER` names one) and lists the
 //! displays. Windows are created here and are `*Window` handles; displays
 //! are `DisplayId`s. OpenGL is `gl`, EGL is `egl`.
@@ -185,8 +185,8 @@ pub fn getDisplayForRect(rect: Rect) Error!DisplayId {
 /// property) keeps SDL from picking.
 ///
 /// When video is not started, this starts it, and that start, like any
-/// other, needs its own `init.quitSubSystem(.{ .video = true })` or
-/// `init.quit`.
+/// other, needs its own `zplatform.quitSubSystem(.{ .video = true })` or
+/// `zplatform.quit`.
 pub fn createWindow(title: [:0]const u8, w: c_int, h: c_int, flags: WindowFlags) Error!*Window {
     thread_class.main();
     return Window.fromRaw(try err.nonNull(c.video.SDL_CreateWindow(title, w, h, @backingInt(flags))));

@@ -64,8 +64,8 @@ const events = zplatform.events;
 const render = zplatform.render;
 
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     const made = try render.createWindowAndRenderer("zplatform", 640, 480, .{ .resizable = true });
     defer made.window.destroy();
@@ -158,8 +158,8 @@ const Field = struct {
 pub fn main() !void {
     // The app draws the composition and the candidates itself.
     try zplatform.hints.set(zplatform.c.hints.SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates");
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     const window = try zplatform.video.createWindow("Text", 640, 480, .{});
     defer window.destroy();
@@ -192,8 +192,8 @@ compile time.
 const zplatform = @import("zplatform");
 
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     // SDL's own names, as enum literals: the type comes from the name's last
     // word, so a misspelt name or a wrong value does not compile.
@@ -235,8 +235,8 @@ const zplatform = @import("zplatform");
 const c = zplatform.c;
 
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     // SDL as its headers declare it, one namespace per header. A raw call
     // reports failure SDL's way, here as null, and `zplatform.lastError()`
@@ -333,7 +333,7 @@ program, naming the thread. The check is one call to `SDL_IsMainThread`,
 and it is compiled out of ReleaseFast and ReleaseSmall, where it costs
 nothing. "Main thread" is SDL's definition: the thread that started video,
 else the one that started events, else the first to call `SDL_Init` or to
-have SDL start a thread. So call `init.init`, or `app.setMainReady` where SDL
+have SDL start a thread. So call `zplatform.init`, or `app.setMainReady` where SDL
 is not to start, on the main thread first: until then `thread.create`,
 `timer.add` and `addNs`, `asyncio.Queue.create`, `hid.init` and the file
 dialogs fail with `error.MainNotReady`. On macOS the main thread must be the
@@ -395,7 +395,7 @@ longer than SDL's `int` counts; `error.NotSupported`, which is also what a
 function of another system returns (`system`'s Windows and Linux functions
 compile everywhere); and errors of single functions, such as
 `error.GamepadsOpen`, which their doc comments explain. A lookup that finds
-nothing returns null or an empty slice, not an error. `init.init` adds
+nothing returns null or an empty slice, not an error. `zplatform.init` adds
 `error.MainNotReady` on every target, so code that handles it compiles
 everywhere; from `init` it happens only on iOS, tvOS and Android, before the
 program has entered through `app.runMain` or `app.exportMain`, which have
@@ -408,7 +408,7 @@ device's contents lost, the render device lost, a display removed or its
 modes changed, a window's pixel size changed (its surface is invalid) and a
 window destroyed with its parent. Each has its own variant of
 `events.Event.Kind`, and `event.recoverable()` names any of them as a
-`zplatform.@"error".Recoverable`, null for every other event. `render.zig`'s
+`zplatform.errors.Recoverable`, null for every other event. `render.zig`'s
 doc comment says what to do after each renderer state.
 
 A buffer, rectangle or vertex attribute the caller hands SDL is checked
@@ -494,8 +494,8 @@ pub fn main() !void {
     // First, before any other SDL call. It must be thread-safe: SDL
     // allocates on its own threads too.
     try zplatform.memory.set(std.heap.smp_allocator);
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     var buffer: [64]events.Event = undefined;
     _ = events.pollEvents(&buffer); // the first poll sets SDL's queue up

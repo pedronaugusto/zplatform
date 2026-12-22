@@ -494,10 +494,10 @@ How long the callback lives decides its shape in Zig:
   - **A slot that ends with its object** (a tray entry's callback): setting
     another replaces it, and there is no token (section 14).
   - **A call SDL makes once and then forgets** (property cleanup,
-    `init.queueOnMainThread`, a file dialog's answer, that of a permission
+    `app.queueOnMainThread`, a file dialog's answer, that of a permission
     request on Android): SDL has no removal call, so there is no token, and
     the doc comment says how long the context must live.
-    `init.runOnMainThread`, which waits, is a one-call callback.
+    `app.runOnMainThread`, which waits, is a one-call callback.
   - **A registration SDL ends itself, with a cleanup** (the clipboard
     provider, `clipboard.setData`): SDL calls `cleanup` when the next
     `set` or `clear` replaces it, or video quits, so there is no token
@@ -570,7 +570,7 @@ and `quit(*App, Outcome)`.
   `app.exportMain(main_fn)` exports one at comptime. Nothing here replaces
   `SDL_main_impl.h` silently: a program targeting those platforms calls
   `runMain` or `exportMain`, and `init` on them without it returns
-  `error.MainNotReady` rather than SDL's generic failure. `init.InitError`
+  `error.MainNotReady` rather than SDL's generic failure. `zplatform.InitError`
   holds `MainNotReady` on every target, so code that handles it compiles
   everywhere; from `init` it never happens on desktop. `thread.create`,
   timers, asynchronous I/O queues, `hid.init` and file dialogs return it on

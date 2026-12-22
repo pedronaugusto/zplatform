@@ -158,8 +158,8 @@ const Cases = struct {
         if (refusal != error.MainNotReady or early.worker.ran) return error.NotRefused;
         // So the main thread is still free to be SDL's: this stops the
         // program in a safe build where SDL has another.
-        try zplatform.init.init(.{ .events = true });
-        defer zplatform.init.quit();
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
         // And now threads start from either.
         var late: Early = .{};
         try elsewhere(Early.work, .{&late});
@@ -227,10 +227,10 @@ const Cases = struct {
     }
 
     pub fn @"thread-wait-after-quit"() !void {
-        try zplatform.init.init(.{});
+        try zplatform.init(.{});
         var stayer: Stayer = .{ .leave = try mutex.createSemaphore(0) };
         const started = try thread.create(.{}, &stayer);
-        zplatform.init.quit();
+        zplatform.quit();
         _ = started.wait();
     }
 

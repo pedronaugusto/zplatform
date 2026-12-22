@@ -16,7 +16,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 /// Starts video on the offscreen driver and creates a window of 320x240;
 /// `finish` destroys it and stops video.

@@ -33,7 +33,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const video: init.Flags = .{ .video = true };
+const video: init.InitFlags = .{ .video = true };
 
 // ---------------------------------------------------------------------------
 // Shaders

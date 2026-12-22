@@ -32,7 +32,7 @@
 //! Linux and macOS it then stays a zombie once it ends, until the program
 //! does, since nothing waits for it: `kill` it and `wait` for it first.
 //!
-//! **Quitting.** Destroy every process before `init.quit`. SDL destroys all
+//! **Quitting.** Destroy every process before `zplatform.quit`. SDL destroys all
 //! properties there, and with them the way to a process's streams: their
 //! pipes then stay open for good, and a child that waits for the end of its
 //! input never sees it.
@@ -446,7 +446,7 @@ pub const Process = struct {
     /// What SDL's exit code `raw` says of this process. A background one's
     /// is always 0, whatever happened, or a real one by SDL's oversight, so
     /// it says nothing. SDL sets the property on every process, so one that
-    /// lacks it outlived `init.quit`, and nothing is known of it either.
+    /// lacks it outlived `zplatform.quit`, and nothing is known of it either.
     fn exitOf(self: Process, raw: c_int) Exit {
         const props = self.getProperties() catch return .unknown;
         if (props.get(.SDL_PROP_PROCESS_BACKGROUND_BOOLEAN, true)) return .unknown;

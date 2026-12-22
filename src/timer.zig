@@ -131,7 +131,7 @@ pub const AddError = err.Error || err.MainNotReady;
 /// running has returned. The timer thread runs every timer's calls one after
 /// another, so a slow `fire` delays the others.
 ///
-/// Call `init.init` on the program's main thread first, or
+/// Call `zplatform.init` on the program's main thread first, or
 /// `app.setMainReady` where SDL is not to start: the first timer starts a
 /// thread, and until one of them has run this fails with
 /// `error.MainNotReady`, on every thread, as `thread.create` does and for

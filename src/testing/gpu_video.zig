@@ -24,5 +24,5 @@ pub fn start() !void {
     } else if (builtin.target.os.tag == .windows and vulkan_proof.running()) {
         try hints.setWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "windows", .override);
     }
-    try init.initSubSystem(.{ .video = true });
+    try init.init(.{ .video = true });
 }

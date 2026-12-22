@@ -169,7 +169,7 @@ pub const WindowsMessageHook = struct {
 ///
 /// `context` points to a value whose type has
 /// `pub fn message(self, message: *system.WindowsMessage) bool`.
-/// It must stay valid until the hook is removed; `init.quit` does not remove
+/// It must stay valid until the hook is removed; `zplatform.quit` does not remove
 /// it. The hook runs on the main thread, inside `events.pumpEvents` and what
 /// pumps for it. It replaces the hook set before it, which `remove` puts
 /// back and which sees nothing until then; one set through the raw layer is
@@ -264,7 +264,7 @@ pub const X11EventHook = struct {
 ///
 /// `context` points to a value whose type has
 /// `pub fn event(self, event: *system.X11Event) bool`.
-/// It must stay valid until the hook is removed; `init.quit` does not remove
+/// It must stay valid until the hook is removed; `zplatform.quit` does not remove
 /// it. The hook runs on the main thread, inside `events.pumpEvents` and also
 /// inside the window, clipboard and OpenGL calls that wait for the X server.
 /// It replaces the hook set before it, which `remove` puts back and which

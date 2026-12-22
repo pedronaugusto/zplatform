@@ -17,7 +17,7 @@ const thread_class = @import("thread/class.zig");
 const Record = enum(u8) { unknown, made };
 
 /// `made` once SDL is known to have a main thread, which it then keeps,
-/// through `init.quit` too.
+/// through `zplatform.quit` too.
 var record: aegis.Atomic(Record) = .init(.unknown);
 
 /// Whether SDL has recorded its main thread. It asks SDL, so a program that

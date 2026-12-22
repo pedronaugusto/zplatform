@@ -21,8 +21,8 @@ pub fn main() !void {
     // renderer, chosen before SDL starts, over whatever the environment says.
     try zplatform.hints.setWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "dummy", .override);
     try zplatform.hints.setWithPriority(c.hints.SDL_HINT_RENDER_DRIVER, "software", .override);
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     // A window and its renderer, and a frame: cleared, a rectangle filled,
     // read back before `present`, then presented.

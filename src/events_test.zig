@@ -18,7 +18,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .events = true };
+const stop: init.InitFlags = .{ .events = true };
 
 /// Starts events with an empty queue; `finish` stops them.
 fn start() !void {

@@ -8,7 +8,7 @@
 //!
 //! **Two environments.** SDL reads the process's variables once, into a copy
 //! (`get`), when it first needs one: that can be the first hint read or set,
-//! and is `init.init` at the latest. From then on the two go their own ways:
+//! and is `zplatform.init` at the latest. From then on the two go their own ways:
 //!
 //! | | SDL's copy | the process's |
 //! |---|---|---|
@@ -27,13 +27,13 @@
 //!
 //! A change made to the process's variables by other code after SDL's copy
 //! was made does not reach SDL. `setenvUnsafe` and `unsetenvUnsafe` change
-//! both. `init.quit` frees the copy, with the changes made to it, and the
+//! both. `zplatform.quit` frees the copy, with the changes made to it, and the
 //! next use reads the process's variables again.
 //!
 //! **Values.** Each value read from an `Environment` is SDL's copy of it for
 //! the calling thread: another thread that sets or unsets the variable does
 //! not touch it. It stays valid until the thread that read it ends or calls
-//! `thread.cleanupTls`, or calls `init.quit`. A thread SDL did not start
+//! `thread.cleanupTls`, or calls `zplatform.quit`. A thread SDL did not start
 //! keeps its copies for good unless it calls `thread.cleanupTls`. SDL keeps
 //! one copy per thread of each distinct value, so a value that keeps changing
 //! uses more memory with each read of a new one.
@@ -46,7 +46,7 @@
 //! `getenv`. The exceptions are stated: the first use of SDL's copy,
 //! `create(true)`, `destroy`, and the three `Unsafe` functions. No thread may
 //! be in `get`, `getenv`, the setters or a method of `get`'s set while another
-//! is in `init.quit`, which frees SDL's copy and its lock.
+//! is in `zplatform.quit`, which frees SDL's copy and its lock.
 
 const std = @import("std");
 const c = @import("c.zig");
@@ -58,13 +58,13 @@ const Error = err.Error;
 const Owned = ownership.Owned;
 
 /// SDL's copy of the process's variables, which SDL itself reads. Every call
-/// returns the same one until `init.quit` frees it: do not keep the pointer
+/// returns the same one until `zplatform.quit` frees it: do not keep the pointer
 /// past that, and let no other thread use it during that call.
 ///
 /// The first use of the copy in SDL reads the process's variables, with no
 /// lock on them and none on making the copy (UPSTREAM.md): two threads that
 /// come first together can make two, and a change made through the one SDL
-/// drops is lost. Call `init.init`, or this once, before starting threads
+/// drops is lost. Call `zplatform.init`, or this once, before starting threads
 /// that use SDL.
 pub fn get() Error!*Environment {
     return .fromRaw(try err.nonNull(c.stdinc.SDL_GetEnvironment()));
@@ -139,7 +139,7 @@ pub const Environment = opaque {
 
     /// Frees a set from `create`. No thread may be using it, and nothing may
     /// use it after. Values read from it stay valid, being the threads'
-    /// copies. On `get`'s copy it does nothing: `init.quit` frees that one.
+    /// copies. On `get`'s copy it does nothing: `zplatform.quit` frees that one.
     pub fn destroy(self: *Environment) void {
         c.stdinc.SDL_DestroyEnvironment(self.toRaw());
     }
@@ -147,7 +147,7 @@ pub const Environment = opaque {
 
 /// The value of `name` in SDL's copy of the process's variables, or null
 /// when it is not set: `get` and `Environment.getVariable` in one call, with
-/// what both say, and not during another thread's `init.quit`. Null too when
+/// what both say, and not during another thread's `zplatform.quit`. Null too when
 /// SDL's copy cannot be made.
 pub fn getenv(name: [:0]const u8) ?[:0]const u8 {
     return ownership.borrowed(c.stdinc.SDL_getenv(name.ptr));

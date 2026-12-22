@@ -11,7 +11,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const video: init.Flags = .{ .video = true };
+const video: init.InitFlags = .{ .video = true };
 const text_mime = "text/plain;charset=utf-8";
 
 /// Starts video on the offscreen driver, whose clipboard SDL keeps in the

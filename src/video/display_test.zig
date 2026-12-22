@@ -13,7 +13,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 /// Starts video on the offscreen driver, whose one display is 1024x768 in
 /// XRGB8888; `init.quitSubSystem(stop)` stops it.

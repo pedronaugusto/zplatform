@@ -61,7 +61,7 @@ const Error = err.Error;
 /// environment: ASCII when none is, or when it is empty or `C`, else what
 /// follows the `.` in it, and without a `.` the whole of it, so `en_US` or
 /// `POSIX` is an unknown encoding and this fails. Reading them can also be the
-/// first use of SDL's copy, which takes no lock: call `init.init` or
+/// first use of SDL's copy, which takes no lock: call `zplatform.init` or
 /// `environment.get` before threads that do this. `string` takes an empty
 /// name as UTF-8 instead.
 pub fn open(to: [:0]const u8, from: [:0]const u8) Error!Converter {

@@ -793,7 +793,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/io/generic/SDL_asyncio_generic.c:233-266`). A close still held back
   for its file's outcomes is then queued with nothing to run it, and
   `SDL_DestroyAsyncIOQueue` waits for it (`src/io/SDL_asyncio.c:284-303`).
-  Destroy queues before `init.quit`.
+  Destroy queues before `zplatform.quit`.
 - **`SDL_ReadProcess` hides failures in its exit code.** It gives -1 when
   its wait fails, the code of a process ended by signal 1 on POSIX, and a
   read that broke off looks like the end of the output
@@ -815,7 +815,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **Processes outlive `SDL_Quit` badly.** It destroys every properties group
   (`src/SDL.c:747`), and `SDL_DestroyProcess` finds a process's streams
   through its group (`src/process/posix/SDL_posixprocess.c:514-534`), so
-  their pipes stay open. Destroy processes before `init.quit`.
+  their pipes stay open. Destroy processes before `zplatform.quit`.
 - **`SDL_WaitProcess` returns false for "running" and for "failed".** It
   clears the message for a running child but not for a background one
   (`src/process/posix/SDL_posixprocess.c:477-481`, `:497-500`).
@@ -1106,7 +1106,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/stdlib/SDL_getenv.c:66-72`), so two threads that come first together
   make two copies: one leaks, with any change made through it. The header says the copy is made at application
   start; it is made at first use, `SDL_Init` at the latest. `environment.get`
-  says to call it, or `init.init`, before starting threads.
+  says to call it, or `zplatform.init`, before starting threads.
 - **`SDL_GetEnvironment`'s result dies with `SDL_Quit`**
   (`src/stdlib/SDL_getenv.c:79-87`), with every change made to it. The next
   use makes a new copy, which a test pins. The quit takes no lock, so an

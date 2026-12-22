@@ -6,8 +6,8 @@ const zplatform = @import("zplatform");
 const c = zplatform.c;
 
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     // SDL as its headers declare it, one namespace per header. A raw call
     // reports failure SDL's way, here as null, and `zplatform.lastError()`

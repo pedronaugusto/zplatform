@@ -9,8 +9,8 @@
 //! `Io`.
 //!
 //! Each `create` allocates; no other call does. The objects are SDL's, by
-//! pointer, and may be used from any thread, before `init.init` and after
-//! `init.quit`. A handle is not checked: used after `destroy`, it is a use
+//! pointer, and may be used from any thread, before `zplatform.init` and after
+//! `zplatform.quit`. A handle is not checked: used after `destroy`, it is a use
 //! after free.
 //!
 //! On Windows, SDL picks its implementation of each kind the first time one

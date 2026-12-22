@@ -1,8 +1,8 @@
 //! zplatform: all of SDL3 for Zig.
 //!
 //! `c` is SDL exactly, one namespace per header. The rest is the Zig API
-//! over it: errors, owned memory and the memory seam, then one namespace per
-//! SDL subsystem.
+//! over it: `init` and `quit`, errors, owned memory and the memory seam, then
+//! one namespace per SDL subsystem.
 //!
 //! The binding's own machinery (thread checks, callback thunks, ownership
 //! helpers, type mirrors) is internal and not exported: each subsystem's
@@ -12,22 +12,38 @@
 pub const c = @import("c.zig");
 
 /// SDL's failure convention as Zig errors, and SDL's message.
-pub const @"error" = @import("error.zig");
-/// The errors a wrapper returns.
-pub const Error = @"error".Error;
+pub const errors = @import("error.zig");
+/// The error a wrapper returns where SDL reports a failure.
+pub const Error = errors.Error;
 /// SDL's message for the last failure on the calling thread, borrowed.
-pub const lastError = @"error".lastError;
+pub const lastError = errors.lastError;
+
+const starting = @import("init.zig");
+
+/// Starts SDL's subsystems, and SDL itself on the first call.
+pub const init = starting.init;
+/// Ends one `init` of each subsystem named: a library's end of its own.
+pub const quitSubSystem = starting.quitSubSystem;
+/// Which subsystems are running.
+pub const wasInit = starting.wasInit;
+/// Stops everything, whatever was started how often: the program's end.
+pub const quit = starting.quit;
+/// A set of SDL's subsystems.
+pub const InitFlags = starting.InitFlags;
+/// What `init` can fail with.
+pub const InitError = starting.InitError;
 
 /// Memory SDL allocated for the caller to free with `deinit`.
 pub const Owned = @import("ownership.zig").Owned;
 /// A string SDL allocated for the caller to free with `deinit`.
 pub const OwnedString = @import("ownership.zig").OwnedString;
+/// A list of strings SDL allocated for the caller to free with `deinit`.
+pub const OwnedStrings = @import("ownership.zig").OwnedStrings;
+/// A list of strings SDL keeps, read in place.
+pub const Strings = @import("ownership.zig").Strings;
 
 /// The memory seam: SDL's allocations through a Zig allocator.
 pub const memory = @import("memory.zig");
-
-/// Starting and stopping SDL, the main thread, and the app's metadata.
-pub const init = @import("init.zig");
 
 /// Hints: named strings that change how SDL behaves.
 pub const hints = @import("hints.zig");
@@ -212,6 +228,6 @@ pub const random = @import("random.zig");
 /// float's whole and fractional parts.
 pub const math = @import("math.zig");
 
-/// The program's entry into SDL: the main callbacks and platform entry
-/// points.
+/// The program: its metadata, its main thread, and its entry into SDL by the
+/// main callbacks or the platform's entry point.
 pub const app = @import("app.zig");

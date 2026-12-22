@@ -12,7 +12,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualSlices = std.testing.expectEqualSlices;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 fn start() !void {
     try headless.setUp();

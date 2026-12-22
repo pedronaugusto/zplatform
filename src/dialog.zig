@@ -31,12 +31,12 @@
 //! In three cases `chosen` never runs: the program ends first; SDL quits
 //! while a portal dialog is open, which closes the connection its answer
 //! would come by; or the portal's answer comes before SDL listens for it,
-//! or is one SDL cannot read. `init.quit` closes no dialog, and a thread of
+//! or is one SDL cannot read. `zplatform.quit` closes no dialog, and a thread of
 //! SDL's may still call `chosen` after it. On every platform, wait for
 //! `chosen` before quitting.
 //!
 //! Every function here is for the main thread, and `thread_class.main`
-//! stops a call from any other in safe builds. Call `init.init` first, or
+//! stops a call from any other in safe builds. Call `zplatform.init` first, or
 //! `app.setMainReady` where SDL is not to start: until one of them has run
 //! each fails with `error.MainNotReady`, on every platform, since a dialog
 //! may start a thread (`thread.create` says what that does to SDL).

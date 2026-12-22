@@ -38,7 +38,7 @@ const OwnedString = ownership.OwnedString;
 /// directory of the app's bundle, when it has one. It ends with a
 /// separator. It may be read-only.
 ///
-/// The string is SDL's, kept until `init.quit`: do not free it. SDL asks
+/// The string is SDL's, kept until `zplatform.quit`: do not free it. SDL asks
 /// the system once and keeps the answer, so later calls allocate nothing.
 /// The first call is best made before other threads make theirs: SDL fills
 /// its copy without a lock, and two first calls at once can leak one.
@@ -108,7 +108,7 @@ pub const Folder = enum(c.filesystem.SDL_Folder) {
 /// The path of the user's `folder`, ending with a separator. SDL creates it
 /// on macOS and Windows; on Linux it need not exist.
 ///
-/// The string is SDL's, kept until `init.quit`: do not free it. SDL asks
+/// The string is SDL's, kept until `zplatform.quit`: do not free it. SDL asks
 /// the system once for each folder and keeps the answer, so later calls
 /// allocate nothing and see no change made since. First calls on two
 /// threads at once can leak a copy, as `getBasePath`'s can.

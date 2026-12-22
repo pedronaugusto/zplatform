@@ -5,8 +5,8 @@ const zplatform = @import("zplatform");
 
 // --- README:properties ---
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     // SDL's own names, as enum literals: the type comes from the name's last
     // word, so a misspelt name or a wrong value does not compile.

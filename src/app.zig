@@ -1,9 +1,10 @@
-//! The program's entry into SDL (`SDL_main.h`): the main callbacks, and the
-//! platform entry points some targets need.
+//! The program: its entry into SDL (`SDL_main.h`), as the main callbacks or
+//! the platform entry points some targets need, its metadata and its main
+//! thread (`SDL_init.h`).
 //!
 //! An app runs in one of two shapes, equally supported:
 //!
-//! - its own loop: `init.init`, then `events.pollEvents` and drawing, each
+//! - its own loop: `zplatform.init`, then `events.pollEvents` and drawing, each
 //!   frame, in a loop it owns;
 //! - SDL's main callbacks: `run(App, args)`, where SDL drives the loop and
 //!   calls the app's `init`, `iterate`, `event` and `quit`. On Windows and
@@ -15,7 +16,7 @@
 //! and Android must enter through SDL first: iOS and tvOS through
 //! `runMain`, which starts the platform's application object, and Android
 //! through the C function `SDL_main`, which SDL's Java activity calls and
-//! `exportMain` exports. `init.init` on those targets fails with
+//! `exportMain` exports. `zplatform.init` on those targets fails with
 //! `error.MainNotReady` until one of them (or `setMainReady`) has run.
 //! (`main_needed` says whether the target is one of them. SDL also needs
 //! this on Microsoft's GDK. Zig builds for the GDK as Windows, and nothing in
@@ -27,12 +28,30 @@ const c = @import("c.zig");
 const callbacks = @import("app/callbacks.zig");
 const err = @import("error.zig");
 const log = @import("log.zig");
+const main_thread = @import("app/main_thread.zig");
+const metadata = @import("app/metadata.zig");
 const target = @import("target.zig");
 
 const Error = err.Error;
 const ErrorOf = callbacks.ErrorOf;
 
-/// Whether this target must enter through SDL before `init.init` works:
+/// The app's name, version and identifier.
+pub const Metadata = metadata.Metadata;
+/// Sets the app's name, version and identifier.
+pub const setMetadata = metadata.setMetadata;
+/// Sets one piece of the app's metadata, by SDL's name for it.
+pub const setMetadataProperty = metadata.setMetadataProperty;
+/// One piece of the app's metadata.
+pub const getMetadataProperty = metadata.getMetadataProperty;
+
+/// Whether the calling thread is SDL's main thread.
+pub const isMainThread = main_thread.isMainThread;
+/// Runs a call on the main thread, and waits for it.
+pub const runOnMainThread = main_thread.runOnMainThread;
+/// Queues a call to run on the main thread.
+pub const queueOnMainThread = main_thread.queueOnMainThread;
+
+/// Whether this target must enter through SDL before `zplatform.init` works:
 /// iOS, tvOS, visionOS, Android and Microsoft's GDK, where SDL's header
 /// defines `SDL_MAIN_NEEDED`.
 pub const main_needed = target.uikit or target.android or target.gdk;
@@ -49,7 +68,7 @@ fn markReady() void {
     readiness.store(.ready, .release);
 }
 
-/// Whether `init.init` may start SDL: always on a target that does not need
+/// Whether `zplatform.init` may start SDL: always on a target that does not need
 /// to enter through SDL (`main_needed`), and elsewhere once `runMain`, an
 /// exported main, or `setMainReady` has run. Any thread may call it.
 pub fn isMainReady() bool {
@@ -57,10 +76,10 @@ pub fn isMainReady() bool {
 }
 
 /// Tells SDL the program's entry has done what SDL's own entry point would
-/// have, so that `init.init` works where it would fail with
+/// have, so that `zplatform.init` works where it would fail with
 /// `error.MainNotReady`. A program that sets up the platform itself (its
 /// own iOS application delegate, its own Android activity) calls it before
-/// `init.init`. SDL does not make it thread-safe: call it before starting
+/// `zplatform.init`. SDL does not make it thread-safe: call it before starting
 /// SDL, on the thread that will.
 ///
 /// On desktop targets SDL starts ready, and this only records the calling
@@ -81,7 +100,7 @@ pub fn RunError(comptime App: type) type {
 /// be the program's main thread. `App` is a type with
 ///
 /// - `pub fn init(args: @TypeOf(args)) !App`, which starts SDL's subsystems
-///   (`init.init`) and returns the app;
+///   (`zplatform.init`) and returns the app;
 /// - `pub fn iterate(self: *App) !Flow`, called once per frame;
 /// - `pub fn event(self: *App, event: *const events.Event) !Flow`, called
 ///   for each event, between iterations but for the six below;
@@ -103,7 +122,7 @@ pub fn RunError(comptime App: type) type {
 /// A callback's error ends the app as a failure, and `run` returns it once
 /// SDL has called `quit`. `Flow.failure` returns `error.AppFailed`, and a
 /// failure of SDL's own (events would not start) `error.SdlFailed`. Of
-/// several, the first counts. SDL calls `init.quit` itself at the end.
+/// several, the first counts. SDL calls `zplatform.quit` itself at the end.
 ///
 /// On desktop `run` returns when the app has ended. On iOS and the web it
 /// may return at once, with the app alive and SDL still calling it, or
@@ -113,7 +132,7 @@ pub fn RunError(comptime App: type) type {
 /// - gives the app no pointer into the caller's stack, and neither the `io`
 ///   nor the arena of `std.process.Init`, which Zig ends when `main` returns.
 ///   The app itself lives in storage `run` keeps for `App`;
-/// - has no `defer init.quit()` in `main`: it would stop the running app.
+/// - has no `defer zplatform.quit()` in `main`: it would stop the running app.
 ///
 /// One `run` of an `App` at a time, from the call until `quit` has returned;
 /// a second stops the program, in every build.
@@ -150,7 +169,7 @@ pub fn MainFunction(comptime main_fn: anytype) type {
 }
 
 /// Runs `main_fn` through SDL's platform entry, `SDL_RunApp`, which does
-/// what the platform needs before `init.init` works there: on iOS and tvOS
+/// what the platform needs before `zplatform.init` works there: on iOS and tvOS
 /// it starts the application object and calls `main_fn` from inside it
 /// (and never returns; the process exits when the app ends), on desktop it
 /// calls `main_fn` directly. Call it on the program's main thread, from

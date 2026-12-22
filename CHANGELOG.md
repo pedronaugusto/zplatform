@@ -24,8 +24,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `SDL_assert.h`, `SDL_guid.h`, `SDL_platform.h`, `SDL_timer.h` and
   `SDL_time.h`: `zplatform.init`, `hints`, `properties`, `log`, `version`,
   `assert`, `guid`, `platform`, `timer` and `time`, with `setError`,
-  `clearError` and `outOfMemory` in `zplatform.error`. `timer.add` and `addNs`
-  fail with `error.MainNotReady` before `init.init` or `app.setMainReady`.
+  `clearError` and `outOfMemory` in `zplatform.errors`. `timer.add` and `addNs`
+  fail with `error.MainNotReady` before `zplatform.init` or `app.setMainReady`.
 - The ABI check proves each typed ID, flag word, enum and time unit of the
   API against its raw twin, value for value and bit for bit.
 - The coverage check refuses a `wrapped` verdict that no API source calls,
@@ -75,7 +75,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zplatform.app`, over `SDL_main.h`: `app.run(App, args)` runs an app as
   SDL's main callbacks and returns a callback's error after `quit`;
   `app.runMain` and `app.exportMain` are the platform entry points for iOS,
-  tvOS and Android, where `init.init` returns `error.MainNotReady` until one
+  tvOS and Android, where `zplatform.init` returns `error.MainNotReady` until one
   has run. `app.setMainReady` is for a program that enters some other way, or
   that uses threads, timers, asynchronous I/O, HIDAPI or file dialogs without
   starting SDL.
@@ -160,7 +160,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `Device` with its reads, writes, reports and strings, `wideToUtf8` for
   HIDAPI's `wchar_t` strings). `exit` without an `init` of the program's
   own, and enumerating or opening before any `init`, stop the program in
-  every build. `hid.init` fails with `error.MainNotReady` before `init.init`
+  every build. `hid.init` fails with `error.MainNotReady` before `zplatform.init`
   or `app.setMainReady`.
 - Audio, over `SDL_audio.h`: `zplatform.audio` (`AudioDeviceId` with the
   default devices and the per-device queries, `Device` opened from one, with
@@ -236,7 +236,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   opened on, a use after its close stops the program, and each outcome is a
   union by task. Processes start one at a time, so that none inherits
   another's pipes. `asyncio.Queue.create` fails with `error.MainNotReady`
-  before `init.init` or `app.setMainReady`. A process's exit tells a code from
+  before `zplatform.init` or `app.setMainReady`. A process's exit tells a code from
   a signal and from one SDL cannot read, and its reading, waiting, stopping
   and freeing check their thread in safe builds.
 - Files, storage and dialogs, over `SDL_filesystem.h`, `SDL_storage.h` and
@@ -247,7 +247,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `*storage.Storage`, for the program's files, the user's saves, a directory,
   or a context of the app's own (`storage.open`). File dialogs whose answer is
   a `dialog.Selection`, and which fail with `error.MainNotReady` before
-  `init.init` or `app.setMainReady`. SDL's quiet failures are errors: a file
+  `zplatform.init` or `app.setMainReady`. SDL's quiet failures are errors: a file
   copied onto itself, a read of the wrong length, a case-insensitive glob SDL
   would read out of bounds for, and an empty dialog filter. `Window.destroy`
   stops the program for a window a file dialog still has as its parent.
@@ -258,7 +258,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `zplatform.atomic` (a spinlock and the memory barriers). Destroying a lock
   another thread holds, waiting on a thread SDL finds ended and re-entering an
   unfinished `InitState` stop the program in every build. `thread.create`
-  fails with `error.MainNotReady` before `init.init` or `app.setMainReady`.
+  fails with `error.MainNotReady` before `zplatform.init` or `app.setMainReady`.
   SDL's atomic integers and pointers stay raw: `std.atomic.Value` does their
   job.
 - Environment variables, text encodings, sorting and SDL's allocator, over the

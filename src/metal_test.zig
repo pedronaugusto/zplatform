@@ -8,11 +8,11 @@ const windows = @import("testing/windows.zig");
 
 const expectError = std.testing.expectError;
 
-const video: init.Flags = .{ .video = true };
+const video: init.InitFlags = .{ .video = true };
 
 test "the offscreen driver has no Metal views, so making one fails" {
     try headless.setUp();
-    try init.initSubSystem(video);
+    try init.init(video);
     defer init.quitSubSystem(video);
     const window = try windows.create("zplatform metal test", 16, 16, .{});
     defer window.destroy();

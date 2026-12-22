@@ -2,7 +2,7 @@
 //! the program runs on, such as a phone or a handheld.
 //!
 //! A sensor in a game controller is the gamepad's, read through the gamepad
-//! API, not here. Start the sensor subsystem (`init.Flags.sensor`), list
+//! API, not here. Start the sensor subsystem (`zplatform.InitFlags.sensor`), list
 //! the sensors with `getSensors`, open one by its ID, and read it each frame
 //! with `Sensor.getData`; SDL also sends `events.SensorEvent` as it reads
 //! them. Which platforms have sensors: Android, iOS, Windows (its sensor

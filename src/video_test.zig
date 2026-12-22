@@ -27,7 +27,7 @@ fn startVideo() !void {
     try init.init(.{ .video = true });
 }
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 test "the driver list names offscreen, and the current driver is it once video starts" {
     try headless.setUp();

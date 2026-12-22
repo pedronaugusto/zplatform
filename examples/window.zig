@@ -8,8 +8,8 @@ const events = zplatform.events;
 const render = zplatform.render;
 
 pub fn main() !void {
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     const made = try render.createWindowAndRenderer("zplatform", 640, 480, .{ .resizable = true });
     defer made.window.destroy();

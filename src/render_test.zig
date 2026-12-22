@@ -36,7 +36,7 @@ const green: Color = .{ .r = 0, .g = 255, .b = 0, .a = 255 };
 const blue: Color = .{ .r = 0, .g = 0, .b = 255, .a = 255 };
 const white: Color = .{ .r = 255, .g = 255, .b = 255, .a = 255 };
 
-const stop: init.Flags = .{ .video = true };
+const stop: init.InitFlags = .{ .video = true };
 
 /// Passes when SDL's message for the last failure contains `needle`.
 fn expectMessage(needle: []const u8) !void {

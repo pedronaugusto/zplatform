@@ -159,7 +159,7 @@ pub const Tray = opaque {
     /// callback of theirs is called afterwards. It may be called from one of
     /// them.
     ///
-    /// Call it before `init.quit`, which ends every tray itself: afterwards
+    /// Call it before `zplatform.quit`, which ends every tray itself: afterwards
     /// it stops the program, as any call on a tray that ended does.
     ///
     /// The last tray's end may send `SDL_EVENT_QUIT` (this file's doc). An

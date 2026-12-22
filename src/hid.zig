@@ -240,7 +240,7 @@ pub const InitError = Error || err.MainNotReady;
 /// load neither, as in every program linked statically (musl's). Call it on the
 /// main thread.
 ///
-/// It may be called before `init.init`, but until `init.init` or
+/// It may be called before `zplatform.init`, but until `zplatform.init` or
 /// `app.setMainReady` has run it fails with `error.MainNotReady`, on every
 /// platform: on Linux SDL starts a thread for libusb here, and would take
 /// the caller for its main thread.

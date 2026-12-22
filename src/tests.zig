@@ -45,6 +45,8 @@ test {
     _ = @import("audio_test.zig");
     _ = @import("camera_test.zig");
     _ = @import("app_test.zig");
+    _ = @import("app/main_thread_test.zig");
+    _ = @import("app/metadata_test.zig");
     _ = @import("testing/allocation_test.zig");
     _ = @import("testing/abi_lists.zig");
     _ = @import("iostream_test.zig");

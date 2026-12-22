@@ -20,7 +20,7 @@ const expectEqualSlices = std.testing.expectEqualSlices;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const flags: init.Flags = .{ .audio = true };
+const flags: init.InitFlags = .{ .audio = true };
 
 const stereo: AudioSpec = .{ .format = .f32, .channels = 2, .freq = 48000 };
 const mono16: AudioSpec = .{ .format = .s16, .channels = 1, .freq = 8000 };

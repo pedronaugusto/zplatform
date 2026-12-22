@@ -2,7 +2,7 @@
 //! samples to and from them, converting as they go, and the helpers for
 //! WAV files, mixing and conversion.
 //!
-//! Start audio with `init.init(.{ .audio = true })`. A device SDL knows is
+//! Start audio with `zplatform.init(.{ .audio = true })`. A device SDL knows is
 //! an `AudioDeviceId`: a physical device from `getPlaybackDevices` or
 //! `getRecordingDevices`, or `AudioDeviceId.default_playback` and
 //! `default_recording`, which follow the system's default. Opening one

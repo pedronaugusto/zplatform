@@ -52,8 +52,8 @@ const Field = struct {
 pub fn main() !void {
     // The app draws the composition and the candidates itself.
     try zplatform.hints.set(zplatform.c.hints.SDL_HINT_IME_IMPLEMENTED_UI, "composition,candidates");
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     const window = try zplatform.video.createWindow("Text", 640, 480, .{});
     defer window.destroy();

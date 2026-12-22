@@ -91,12 +91,12 @@ fn child(name: []const u8) !void {
     } else if (std.mem.eql(u8, name, "owner-on-owner")) {
         checkOwner(Owner.current());
     } else if (std.mem.eql(u8, name, "joystick-unlock-off-thread")) {
-        try zplatform.init.init(.{ .joystick = true });
+        try zplatform.init(.{ .joystick = true });
         const held = zplatform.joystick.lock();
         const thread = try std.Thread.spawn(.{}, unlockJoysticks, .{held});
         thread.join();
     } else if (std.mem.eql(u8, name, "joystick-unlock-on-owner")) {
-        try zplatform.init.init(.{ .joystick = true });
+        try zplatform.init(.{ .joystick = true });
         unlockJoysticks(zplatform.joystick.lock());
     } else if (std.mem.eql(u8, name, "audio-stream-unlock-off-thread")) {
         const stream = try zplatform.audio.createStream(null, null);

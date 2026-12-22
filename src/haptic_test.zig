@@ -27,7 +27,7 @@ fn invalidHaptic() Haptic {
 
 /// Starts `flags`, haptics among them. False on a Linux machine with no libudev,
 /// once `init` has said so: there is nothing more to test there.
-fn start(flags: init.Flags) !bool {
+fn start(flags: init.InitFlags) !bool {
     if (input_libraries.udev(loadso)) {
         try init.init(flags);
         return true;
@@ -94,7 +94,7 @@ test "a custom effect's samples set its data, channels and count together" {
 
 test "with no device attached, an unknown ID fails each call, and the mouse's answer is the backend's" {
     try headless.setUp();
-    const flags: init.Flags = .{ .haptic = true };
+    const flags: init.InitFlags = .{ .haptic = true };
     if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     // The machine's own force-feedback devices, if any, read back whole.
@@ -138,7 +138,7 @@ const Rumbles = struct {
 
 test "a virtual joystick with rumble has no haptic device: its rumble is the joystick's" {
     try headless.setUp();
-    const flags: init.Flags = .{ .joystick = true, .haptic = true };
+    const flags: init.InitFlags = .{ .joystick = true, .haptic = true };
     if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     var rumbles: Rumbles = .{};
@@ -166,7 +166,7 @@ test "a virtual joystick with rumble has no haptic device: its rumble is the joy
 
 test "a device that is not open fails each call, and closing it does nothing" {
     try headless.setUp();
-    const flags: init.Flags = .{ .haptic = true };
+    const flags: init.InitFlags = .{ .haptic = true };
     if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     const closed = invalidHaptic();
@@ -211,7 +211,7 @@ const Status = struct {
 
 test "asking an effect's status adds no allocation to SDL's" {
     try headless.requireSeam();
-    const flags: init.Flags = .{ .haptic = true };
+    const flags: init.InitFlags = .{ .haptic = true };
     if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     // No device exists headless, so this is the refused call: the

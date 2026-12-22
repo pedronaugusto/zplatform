@@ -2,7 +2,7 @@
 //! console controller's named sticks, triggers and buttons, with their
 //! touchpads, sensors, rumble and LEDs.
 //!
-//! Gamepads start with `init.init(.{ .gamepad = true })`, which starts
+//! Gamepads start with `zplatform.init(.{ .gamepad = true })`, which starts
 //! joysticks too and loads SDL's mappings. A gamepad is named by its
 //! joystick's `joystick.JoystickId`: `getGamepads` lists them, `isGamepad`
 //! tells one apart, `open` gives a `*Gamepad`, and `close` ends it. The

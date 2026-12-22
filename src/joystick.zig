@@ -2,7 +2,7 @@
 //! buttons, hats and trackballs, before any mapping names them. A gamepad
 //! (`gamepad`) is a joystick SDL has a mapping for.
 //!
-//! Joysticks start with `init.init(.{ .joystick = true })` (or `.gamepad`,
+//! Joysticks start with `zplatform.init(.{ .joystick = true })` (or `.gamepad`,
 //! which starts them too). A joystick SDL has found is a `JoystickId`, from
 //! when SDL reports it added (`SDL_EVENT_JOYSTICK_ADDED`) until it is
 //! removed; `JoystickId.open` gives a `*Joystick`, which `close` ends.

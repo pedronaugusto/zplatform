@@ -6086,7 +6086,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .wrapped,
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.init", .text = "SDL_Init is one line that calls it (src/SDL.c:584-587), so zplatform.init, called again, starts more subsystems and counts each start the same" } },
         },
         .{
             .name = "SDL_InsertGPUDebugLabel",
@@ -8269,7 +8269,7 @@
             .frees = false,
             .borrowed = false,
             .since = "3.2.0",
-            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.error.setError", .text = "a va_list function: zplatform.error.setError formats with Zig into a stack buffer and passes it as one %s" } },
+            .verdict = .{ .raw = .{ .reason = .superseded, .by = "zplatform.errors.setError", .text = "a va_list function: zplatform.error.setError formats with Zig into a stack buffer and passes it as one %s" } },
         },
         .{
             .name = "SDL_SetEventEnabled",

@@ -25,7 +25,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const stop: init.Flags = .{ .gamepad = true };
+const stop: init.InitFlags = .{ .gamepad = true };
 
 /// Starts gamepads, with joysticks and events, and empties the queue;
 /// `finish` stops them, which drops every virtual joystick.

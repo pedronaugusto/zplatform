@@ -9,9 +9,9 @@
 //! SDL finds the features at the first question, with no lock. While it
 //! does, another thread's question can be answered "no" for a feature the
 //! machine has, and `getSimdAlignment` can answer too little. When two
-//! threads both ask first, the wrong answer can stay until `init.quit`. So,
+//! threads both ask first, the wrong answer can stay until `zplatform.quit`. So,
 //! though SDL's header says any thread may ask, call `hasSse2` or any other
-//! once, on one thread, before others start. `init.quit` makes SDL forget the
+//! once, on one thread, before others start. `zplatform.quit` makes SDL forget the
 //! features, and the next question finds them again.
 //!
 //! `SDL_HINT_CPU_FEATURE_MASK` can turn a feature off, as "-avx2" does, but

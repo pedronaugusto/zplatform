@@ -382,7 +382,7 @@ fn isPlatformConstant(comptime name: []const u8) bool {
 /// API enums that stand for no one SDL type, each with the reason. Every
 /// other enum of the API declares `Raw`.
 const unpaired = .{
-    .{ zplatform.@"error".Recoverable, "a subset of SDL_EventType, which error_test.zig checks value by value" },
+    .{ zplatform.errors.Recoverable, "a subset of SDL_EventType, which error_test.zig checks value by value" },
     .{ zplatform.iostream.Mode, "SDL takes the mode as fopen's string and names no constant for it; iostream_test.zig opens a file in each" },
     .{ zplatform.system.LinuxScheduling, "the two things SDL_SetLinuxThreadPriorityAndPolicy does with a scheduling policy, for which SDL has no constant; system_test.zig sets a thread by nice value" },
     .{ zplatform.system.android.ExternalStorage, "the three states SDL_GetAndroidExternalStorageState makes of its two bits, which the wrapper reads by SDL's constants" },

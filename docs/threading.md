@@ -194,7 +194,7 @@ until the task's outcome is collected (`asyncio`).
 SDL keeps memory for each thread that calls it: the error message, the names
 and paths it hands out, the text of events, and `thread.Tls` values. A
 thread from `thread.create` frees its own when `run` returns, and the thread
-that calls `init.quit` during the quit. A thread from `std.Thread.spawn`
+that calls `zplatform.quit` during the quit. A thread from `std.Thread.spawn`
 frees nothing: call `thread.cleanupTls()` last on it, or it leaks.
 
 A `Tls` value's `cleanup` runs on the thread that set it, with no lock held
@@ -203,5 +203,5 @@ value in one; `Tls` lists what else it may call. A type's `cleanup` is
 called only for a slot made with `.cleanup = true`, which does not compile
 unless the method is `pub`.
 
-Wait for each thread before `init.quit`. SDL forgets its threads there, and
+Wait for each thread before `zplatform.quit`. SDL forgets its threads there, and
 they can no longer be waited for.

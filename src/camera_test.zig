@@ -19,7 +19,7 @@ const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-const flags: init.Flags = .{ .camera = true };
+const flags: init.InitFlags = .{ .camera = true };
 
 /// Passes when SDL's message for the last failure contains `needle`.
 fn expectMessage(needle: []const u8) !void {

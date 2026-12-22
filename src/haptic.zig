@@ -1,7 +1,7 @@
 //! Haptics (`SDL_haptic.h`): force feedback on joysticks, wheels and
 //! mice, from a simple rumble to effects shaped in time and direction.
 //!
-//! Start the haptic subsystem (`init.Flags.haptic`; on Linux it needs libudev,
+//! Start the haptic subsystem (`zplatform.InitFlags.haptic`; on Linux it needs libudev,
 //! and fails to start without it), then open a device:
 //! by its ID from `getHaptics`, from an open joystick
 //! (`openFromJoystick`), or from the mouse. Each open device is a

@@ -14,7 +14,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 
-const flags: init.Flags = .{ .sensor = true };
+const flags: init.InitFlags = .{ .sensor = true };
 
 /// A sensor no SDL call opened; SDL refuses it without reading through it.
 fn invalidSensor() *Sensor {

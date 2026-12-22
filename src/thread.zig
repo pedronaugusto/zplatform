@@ -10,7 +10,7 @@
 //! that memory until the thread calls `cleanupTls`.
 //!
 //! Every function here may be called on any thread. `create` needs SDL to
-//! know its main thread first, which `init.init` or `app.setMainReady` tells
+//! know its main thread first, which `zplatform.init` or `app.setMainReady` tells
 //! it.
 
 const builtin = @import("builtin");
@@ -107,11 +107,11 @@ pub const CreateOptions = struct {
 /// When this fails, `run` was not called and never will be, and SDL keeps
 /// nothing of the context.
 ///
-/// Call `init.init` on the program's main thread before this, or
+/// Call `zplatform.init` on the program's main thread before this, or
 /// `app.setMainReady` where SDL is not to start. Until one of them has run
 /// this fails with `error.MainNotReady`, on every thread: SDL would take the
 /// calling thread for its main thread, for the life of the process, and
-/// `init.init` on the real one would then be off the main thread.
+/// `zplatform.init` on the real one would then be off the main thread.
 ///
 /// The thread starts with the signals an app handles on its main thread
 /// blocked (`SIGINT`, `SIGTERM`, `SIGHUP` and others), where there are
@@ -209,7 +209,7 @@ pub const Thread = opaque {
     /// A handle SDL finds ended stops the program, in every build: SDL would
     /// return -1 without waiting, for a thread that may still be running.
     /// SDL's quitting ends every handle this way, so wait for each thread
-    /// before `init.quit`. `Thread` says when SDL finds nothing.
+    /// before `zplatform.quit`. `Thread` says when SDL finds nothing.
     ///
     /// A thread that waits for itself stops the program in every build too:
     /// SDL would free the running thread's record, or, on Windows and with
@@ -226,7 +226,7 @@ pub const Thread = opaque {
     /// handle is invalid afterwards, and what `run` returns is lost. A
     /// thread may detach itself.
     ///
-    /// Nothing can wait for the thread any more, `init.quit` included: it
+    /// Nothing can wait for the thread any more, `zplatform.quit` included: it
     /// must stop using SDL before SDL quits, and tell the app so itself. A
     /// handle SDL finds ended stops the program in every build, as for
     /// `wait`.
@@ -237,7 +237,7 @@ pub const Thread = opaque {
 };
 
 const ended = "zplatform.thread: SDL does not know this Thread; " ++
-    "wait, detach or init.quit ended it, or SDL had no memory to record it";
+    "wait, detach or zplatform.quit ended it, or SDL had no memory to record it";
 
 /// The calling thread's ID, whether SDL started it or not.
 pub fn getCurrentId() ThreadId {
@@ -281,7 +281,7 @@ pub const TlsOptions = struct {
 /// value or pointer), and a `T` that has not does not compile, one whose
 /// `cleanup` is not `pub` included. SDL calls it on the thread that set the
 /// value, when a thread from `create` ends or when the thread calls
-/// `cleanupTls`. For the thread that calls `init.quit`, that is during the
+/// `cleanupTls`. For the thread that calls `zplatform.quit`, that is during the
 /// quit. A thread from `std.Thread.spawn` that never calls `cleanupTls`
 /// leaks the value and all SDL keeps for it.
 ///

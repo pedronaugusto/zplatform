@@ -10,8 +10,8 @@ pub fn main() !void {
     // First, before any other SDL call. It must be thread-safe: SDL
     // allocates on its own threads too.
     try zplatform.memory.set(std.heap.smp_allocator);
-    try zplatform.init.init(.{ .video = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .video = true });
+    defer zplatform.quit();
 
     var buffer: [64]events.Event = undefined;
     _ = events.pollEvents(&buffer); // the first poll sets SDL's queue up

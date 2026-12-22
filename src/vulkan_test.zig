@@ -11,7 +11,7 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectError = std.testing.expectError;
 
-const video: init.Flags = .{ .video = true };
+const video: init.InitFlags = .{ .video = true };
 
 test "the Vulkan handles are SDL's declared types, each one pointer wide" {
     try headless.setUp();
@@ -28,7 +28,7 @@ test "the Vulkan handles are SDL's declared types, each one pointer wide" {
 
 test "the loader, where the host has one, gives vkGetInstanceProcAddr and the instance extensions; with none, each call fails" {
     try headless.setUp();
-    try init.initSubSystem(video);
+    try init.init(video);
     defer init.quitSubSystem(video);
     // With no loader loaded the question is answered before SDL, which
     // would call through a null pointer on Windows, sees these pointers.

@@ -793,7 +793,7 @@ const DialogWindows = struct {
         try zplatform.hints.setWithPriority(driver, "none", .override);
         if (!std.mem.eql(u8, "none", zplatform.hints.get(driver) orelse "")) return error.HintNotSet;
         try zplatform.hints.setWithPriority(zplatform.c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen", .override);
-        try zplatform.init.init(.{ .video = true });
+        try zplatform.init(.{ .video = true });
         const above = try create(null);
         const parent = try create(above);
         return .{ .above = above, .parent = parent, .below = try create(parent), .other = try create(null) };
@@ -953,7 +953,7 @@ const pad_name = "zplatform death pad";
 /// Starts gamepads, attaches a virtual gamepad, gives its GUID a mapping of
 /// the app's own (named "zplatform mapped pad"), and opens it.
 fn openMappedGamepad() !*zplatform.gamepad.Gamepad {
-    try zplatform.init.init(.{ .gamepad = true });
+    try zplatform.init(.{ .gamepad = true });
     const virtual = try zplatform.joystick.attachVirtual(.{ .type = .gamepad, .naxes = 6, .nbuttons = 15, .name = pad_name }, null);
     var text: [128]u8 = undefined;
     const guid = std.fmt.bytesToHex(virtual.id.getGuid().data, .lower);
@@ -1000,8 +1000,8 @@ const Poisoning = struct {
 /// one of each.
 fn readJoystick(axis: c_int, button: c_int) !void {
     const joystick = zplatform.joystick;
-    try zplatform.init.init(.{ .joystick = true });
-    defer zplatform.init.quit();
+    try zplatform.init(.{ .joystick = true });
+    defer zplatform.quit();
     const virtual = try joystick.attachVirtual(.{ .naxes = 1, .nbuttons = 1 }, null);
     const js = try virtual.id.open();
     defer js.close();

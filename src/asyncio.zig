@@ -44,7 +44,7 @@
 //! collected, not just reached: a program that stops collecting never closes
 //! its files.
 //!
-//! **Quitting.** Destroy every queue before `init.quit`. SDL stops the
+//! **Quitting.** Destroy every queue before `zplatform.quit`. SDL stops the
 //! threads that run the tasks there: a task not begun ends as `.canceled`,
 //! and a close still waiting for its file's outcomes never runs, so a later
 //! `Queue.destroy` waits for it for ever.
@@ -252,10 +252,10 @@ pub const Queue = opaque {
     }
 
     /// A new queue, with no tasks. The first one starts the thread pool,
-    /// with one thread that stays until `init.quit`.
-    /// Destroy it with `destroy`, before `init.quit`.
+    /// with one thread that stays until `zplatform.quit`.
+    /// Destroy it with `destroy`, before `zplatform.quit`.
     ///
-    /// Call `init.init` on the program's main thread first, or
+    /// Call `zplatform.init` on the program's main thread first, or
     /// `app.setMainReady` where SDL is not to start. Until one of them has
     /// run this fails with `error.MainNotReady`, on every thread, as
     /// `thread.create` does and for its reason.
@@ -273,7 +273,7 @@ pub const Queue = opaque {
     /// Close the queue's files first: one still open stays open, with no
     /// queue to close it on. No other thread may use the queue from this
     /// call on, and none may be inside `waitResult`: wake it with `signal`,
-    /// and join it. After `init.quit` this may never return (the file's doc
+    /// and join it. After `zplatform.quit` this may never return (the file's doc
     /// comment).
     pub fn destroy(self: *Queue) void {
         c.asyncio.SDL_DestroyAsyncIOQueue(self.toRaw());

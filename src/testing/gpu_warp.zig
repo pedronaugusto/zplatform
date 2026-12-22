@@ -41,8 +41,8 @@ pub fn main() void {
     // The GPU API needs the video subsystem, not a window: the offscreen
     // driver keeps the program headless.
     zplatform.hints.set(c.hints.SDL_HINT_VIDEO_DRIVER, "offscreen") catch fail("hints.set(SDL_VIDEO_DRIVER)");
-    zplatform.init.init(.{ .video = true }) catch fail("init.init(.video)");
-    defer zplatform.init.quit();
+    zplatform.init(.{ .video = true }) catch fail("zplatform.init(.video)");
+    defer zplatform.quit();
 
     const device = openDevice();
     defer device.destroy();

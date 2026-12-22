@@ -1,7 +1,7 @@
 //! Cameras (`SDL_camera.h`): the cameras connected, the formats each
 //! offers, and the frames an open camera captures, as surfaces.
 //!
-//! Start cameras with `init.init(.{ .camera = true })`. `getCameras` lists
+//! Start cameras with `zplatform.init(.{ .camera = true })`. `getCameras` lists
 //! them by `CameraId`; `CameraId.open` opens one, which asks the user's
 //! permission on platforms that ask it (`Camera.getPermissionState`, and
 //! the `SDL_EVENT_CAMERA_DEVICE_APPROVED` or `_DENIED` event). Once
