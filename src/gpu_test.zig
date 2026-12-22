@@ -14,6 +14,7 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+const c = @import("c.zig");
 const err = @import("error.zig");
 const gpu = @import("gpu.zig");
 const init = @import("init.zig");
@@ -691,7 +692,8 @@ test "a window's swapchain: refused before the claim, then its format, parameter
     for (0..5) |_| try expectError(error.RecordingFailed, failingFrame(device, window));
 
     // The presenting frame allocates nothing once SDL's fences and its
-    // command buffer's window list have grown to the frames in flight.
+    // command buffer's window list have grown to the frames in flight. Each
+    // waits for the GPU, or how many are in flight would be up to its speed.
     const presenting: PresentFrame = .{ .device = device, .window = window, .always_drawn = metal };
     for (0..4) |_| try presenting.run();
     try headless.requireSeam();
@@ -722,7 +724,7 @@ fn recordAndFail(commands: gpu.CommandBuffer, swapchain: ?gpu.SwapchainTexture) 
 }
 
 /// A presenting frame: wait for and acquire the swapchain texture, clear
-/// it, submit.
+/// it, submit, and wait until the GPU has finished it.
 const PresentFrame = struct {
     device: *gpu.Device,
     window: *Window,
@@ -738,7 +740,16 @@ const PresentFrame = struct {
             try commands.submit();
             return error.NoSwapchainTexture;
         }
-        try commands.submit();
+        const fence = try commands.submitAndAcquireFence();
+        defer self.device.release(fence);
+        var waited: u32 = 0;
+        while (!self.device.queryFence(fence)) : (waited += 1) {
+            if (waited == 5_000) return error.GpuNeverFinishedTheFrame;
+            c.timer.SDL_Delay(1);
+        }
+        // With the frame done this returns at once: it puts what the frame
+        // used back in SDL's pools.
+        try self.device.waitForIdle();
     }
 };
 

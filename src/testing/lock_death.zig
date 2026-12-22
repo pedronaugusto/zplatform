@@ -101,10 +101,12 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn child(name: []const u8) !void {
+    // An assertion of SDL's own would stop to ask what to do. This is the
+    // program's first call to SDL, which fills SDL's table of functions: no
+    // other thread may be in SDL yet (UPSTREAM.md).
+    _ = zplatform.assert.setHandler(&ignorer);
     const watch = try std.Thread.spawn(.{}, endAfterLimit, .{});
     watch.detach();
-    // An assertion of SDL's own would stop to ask what to do.
-    _ = zplatform.assert.setHandler(&ignorer);
     inline for (cases) |case| {
         if (std.mem.eql(u8, name, case.name)) return @field(Cases, case.name)();
     }

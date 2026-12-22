@@ -65,6 +65,10 @@
       ]
     }
   ],
+  "suite_args": {
+    "ci": ["-Dsuite=landing"],
+    "macos_intel": ["-Dsuite=package"]
+  },
   "hardened": true,
   "fuzz_minutes": 0,
   "toolchain": {

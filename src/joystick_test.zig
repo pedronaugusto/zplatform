@@ -5,8 +5,10 @@ const err = @import("error.zig");
 const events = @import("events.zig");
 const init = @import("init.zig");
 const joystick = @import("joystick.zig");
+const loadso = @import("loadso.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
+const input_libraries = @import("testing/input_libraries.zig");
 
 const Event = events.Event;
 const Hat = joystick.Hat;
@@ -483,6 +485,11 @@ test "a frame's update and reads of an open joystick allocate nothing" {
     try js.setVirtualAxis(0, 20000);
     try js.setVirtualButton(0, true);
     var frame: Frame = .{ .js = js };
-    try allocation.expectNone(&frame);
+    if (input_libraries.hidBackend(loadso)) {
+        try allocation.expectNone(&frame);
+    } else {
+        // SDL tries to start HIDAPI again on every update (docs/frame.md).
+        try expectError(error.Allocated, allocation.expectNone(&frame));
+    }
     try expectEqual(@as(i16, 20000), js.getAxis(0));
 }

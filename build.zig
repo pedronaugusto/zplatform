@@ -51,6 +51,13 @@ pub fn dev(b: *std.Build, tools: type) void {
     const refused = suite_abi != null and !hostBuilds(b, msvc.result);
     const target = if (suite_abi != null and !refused) msvc else given;
     const optimize = b.standardOptimizeOption(.{});
+    // What `test` leaves to another hosted job, which runs it from the same
+    // sources (docs/testing.md has each program and its jobs). A string for the
+    // reason `suite-abi` is one.
+    const suite = b.option([]const u8, "suite", "What the test step holds: whole (the default); landing, in which a Windows host's gnu build leaves the build's own tests to the msvc one; package, the package's tests and death tests, without the examples, the C smoke test and the build's own tests") orelse "whole";
+    const landing = std.mem.eql(u8, suite, "landing");
+    const package_alone = std.mem.eql(u8, suite, "package");
+    if (!landing and !package_alone and !std.mem.eql(u8, suite, "whole")) std.process.fatal("zplatform: -Dsuite takes whole, landing or package, not {s}", .{suite});
     const preflight = tools.preflight;
     const package = b.dependency("zplatform", .{ .target = target, .optimize = optimize });
     const p = package.builder;
@@ -59,7 +66,15 @@ pub fn dev(b: *std.Build, tools: type) void {
     const test_step = b.step("test", "Run zplatform's tests and the ABI check; in ReleaseSafe the C smoke test, and on Linux the checks no host changes (host-free)");
     // Checks whose result is the same on every host. One host's tests run them.
     const host_free = b.step("host-free", "Run the checks whose result no host changes: the tests analysed for the msvc ABI, the Linux configuration's probes, and what only Android, iOS and the GDK have");
-    if (b.graph.host.result.os.tag == .linux and hostSystem(target)) test_step.dependOn(host_free);
+    // ThreadSanitizer's run checks what it runs, and preflight refuses there a
+    // test program of a target that has no ThreadSanitizer: the checks that are
+    // only compiled for other targets are left to the plain runs.
+    if (b.graph.host.result.os.tag == .linux and hostSystem(target) and !sanitizesThreads(b)) test_step.dependOn(host_free);
+
+    // The tests of what builds and checks zplatform, none of which ships. They
+    // are Debug in every mode, which compiles far sooner.
+    const tool_tests = b.step("tool-tests", "Test the build's own programs: SDL's configuration on Linux and its headers, the header harvester, the ABI drift program, the msvc runtime check and the ledger's std names");
+    if (!package_alone and !(landing and b.graph.host.result.os.tag == .windows and suite_abi == null)) test_step.dependOn(tool_tests);
 
     //=====================================================================
     // The package's tests, from src/tests.zig, against the library a
@@ -72,6 +87,14 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     tests.root_module.linkLibrary(package.artifact("SDL3"));
     sdl_build.addAppleSdk(p, tests.root_module, target);
+    // The library and the module every program below links and imports.
+    // preflight instruments the test programs' Zig and no more. Without SDL's
+    // own C instrumented, ThreadSanitizer sees none of SDL's atomics and
+    // spinlocks, and reports what they order as races.
+    if (sanitizesThreads(b)) for ([_]*std.Build.Module{ package.artifact("SDL3").root_module, package.module("zplatform") }) |module| {
+        module.sanitize_thread = true;
+    };
+    instrument(b, p, tests.root_module);
     if (canRun(b, target.result)) {
         const run_tests = b.addRunArtifact(tests);
         run_tests.setCwd(p.path("."));
@@ -88,7 +111,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = .debug,
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "msvc-runtime-tests", .root_module = runtime_program.root_module })).step);
+    tool_tests.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "msvc-runtime-tests", .root_module = runtime_program.root_module })).step);
     if (target.result.os.tag == .windows and target.result.abi == .msvc) {
         const run = b.addRunArtifact(runtime_program);
         run.addArtifactArg2(package.artifact("SDL3"), .{});
@@ -241,6 +264,7 @@ pub fn dev(b: *std.Build, tools: type) void {
                 .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
             }),
         });
+        instrument(b, p, example.root_module);
         if (canRun(b, target.result)) {
             const run = b.addRunArtifact(example);
             run.setEnvironmentVariable("SDL_VIDEO_DRIVER", "dummy");
@@ -250,7 +274,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             examples_step.dependOn(&run.step);
         } else dependOnLinked(examples_step, example);
     }
-    test_step.dependOn(examples_step);
+    if (!package_alone) test_step.dependOn(examples_step);
 
     //=====================================================================
     // The ABI check: run for the target, and where the target is the
@@ -272,7 +296,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     if (hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
-        const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag;
+        const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag and !sanitizesThreads(b);
         addAbi(b, p, sdl, if (mine) both else both[0..1], other, optimize);
     };
     // What only Android, iOS and the GDK have, for which this package builds
@@ -317,18 +341,19 @@ pub fn dev(b: *std.Build, tools: type) void {
     drift.has_side_effects = true;
     drift.expectExitCode(0);
     b.step("abi-drift", "Prove the ABI check refuses each kind of drift: one build of the check per mutation, on the host").dependOn(&drift.step);
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "abi-drift-tests", .root_module = drift_program.root_module })).step);
+    tool_tests.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "abi-drift-tests", .root_module = drift_program.root_module })).step);
 
     //=====================================================================
     // The C smoke test: a C program over SDL's own API, against a second
-    // SDL built with Zig's C sanitizer on. Compiled only where the host
-    // cannot run the target.
+    // SDL built with Zig's C sanitizer on. Both are Debug in every mode: the
+    // sanitizer checks the same there, and an optimized SDL takes longer to
+    // compile. Compiled only where the host cannot run the target.
     //=====================================================================
 
-    const smoke_lib = sdl_build.library(p, sdl, target, optimize, .{ .sanitize_c = .full });
+    const smoke_lib = sdl_build.library(p, sdl, target, .debug, .{ .sanitize_c = .full });
     const smoke = b.addExecutable(.{
         .name = "smoke",
-        .root_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true }),
+        .root_module = b.createModule(.{ .target = target, .optimize = .debug, .link_libc = true }),
     });
     smoke.root_module.addCSourceFile(.{ .file = p.path("tests/smoke.c"), .flags = &.{ "-Wall", "-Wextra" } });
     smoke.root_module.linkLibrary(smoke_lib);
@@ -344,15 +369,18 @@ pub fn dev(b: *std.Build, tools: type) void {
     } else dependOnLinked(smoke_step, smoke);
     // It builds all of SDL a second time, so the tests take it in ReleaseSafe,
     // which the release tier runs on every host.
-    if (optimize == .safe) test_step.dependOn(smoke_step);
+    if (optimize == .safe and !package_alone) test_step.dependOn(smoke_step);
 
     // A macOS target needs Apple's SDK, which only a Mac has, so the release
     // tier's cross job (on Linux) leaves it out: a Mac's own run compiles
     // the library for the other macOS architecture, in ReleaseSafe as above.
+    // An Intel Mac, which is slower, compiles it in Debug: what it shows is
+    // that an Intel Mac builds it.
     if (optimize == .safe and hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
         if (other.result.os.tag != .macos or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
-        test_step.dependOn(&sdl_build.library(p, sdl, other, optimize, .{}).step);
+        const mode: std.lang.Optimize = if (b.graph.host.result.cpu.arch == .x86_64) .debug else optimize;
+        test_step.dependOn(&sdl_build.library(p, sdl, other, mode, .{}).step);
     };
 
     //=====================================================================
@@ -370,22 +398,23 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The table against SDL's CMake files, and the headers against the
     // upstream files they are made from.
     const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
-    if (linux.configuredHeaders(p, sdl, linux_target)) |configured| if (probes.inputs(b, p)) |inputs| {
+    if (linux.configuredHeaders(p, sdl, linux_target)) |configured| if (linux.protocolFiles(p, sdl, linux_target)) |protocols| if (probes.inputs(b, p)) |inputs| {
         for ([_][]const u8{ "config", "configured" }) |name| {
             const run = b.addRunArtifact(b.addTest(.{
                 .name = b.fmt("linux-{s}", .{name}),
                 .root_module = b.createModule(.{
                     .root_source_file = p.path(b.fmt("build/linux/{s}_test.zig", .{name})),
                     .target = b.graph.host,
-                    .optimize = optimize,
+                    .optimize = .debug,
                 }),
             }));
             run.setCwd(p.path("."));
             run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
+            run.addDirectoryArg2(protocols, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_PROTOCOLS=" });
             run.addDirectoryArg2(inputs, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_INPUTS=" });
             run.addDirectoryArg2(sdl.path("."), .{ .prefix = "--preflight-env=ZPLATFORM_SDL=" });
-            // In the tests on every host: their runner alone hands it the directory.
-            test_step.dependOn(&run.step);
+            // Not one host's alone: a file may come out otherwise on another.
+            tool_tests.dependOn(&run.step);
         }
     };
     const page = b.addRunArtifact(b.addExecutable(.{
@@ -403,10 +432,10 @@ pub fn dev(b: *std.Build, tools: type) void {
         .root_module = b.createModule(.{
             .root_source_file = p.path("tools/harvest.zig"),
             .target = b.graph.host,
-            .optimize = optimize,
+            .optimize = .debug,
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(harvest_tests).step);
+    tool_tests.dependOn(&b.addRunArtifact(harvest_tests).step);
     // The std names the ledger gives as replacements, looked up in std.
     const std_names = b.addTest(.{
         .name = "std-names",
@@ -416,7 +445,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = .debug,
         }),
     });
-    test_step.dependOn(&b.addRunArtifact(std_names).step);
+    tool_tests.dependOn(&b.addRunArtifact(std_names).step);
 
     if (refused) {
         const fail = b.addFail("zplatform: -Dsuite-abi=msvc needs the Windows SDK, which only a Windows host has");
@@ -635,11 +664,31 @@ fn addDeathTest(
             .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
         }),
     });
+    instrument(b, p, program.root_module);
     if (canRun(b, target.result)) {
         const run = b.addRunArtifact(program);
         run.expectExitCode(0);
         step.dependOn(&run.step);
     } else dependOnLinked(step, program);
+}
+
+/// Whether this build is ThreadSanitizer's run of the tests (`zig build
+/// hardened-tsan`), which preflight makes with an option it declares in
+/// `addCi`, after the steps are made.
+fn sanitizesThreads(b: *std.Build) bool {
+    return switch (b.user_input_options.get("ci-tsan") orelse return false) {
+        .scalar => |given| std.mem.eql(u8, given, "true"),
+        else => false,
+    };
+}
+
+/// In ThreadSanitizer's run, instruments a program's own module and gives the
+/// program the reports it leaves out (src/testing/thread_sanitizer.c).
+fn instrument(b: *std.Build, p: *std.Build, program: *std.Build.Module) void {
+    if (!sanitizesThreads(b)) return;
+    program.sanitize_thread = true;
+    program.link_libc = true;
+    program.addCSourceFile(.{ .file = p.path("src/testing/thread_sanitizer.c"), .flags = &.{ "-Wall", "-Wextra" } });
 }
 
 /// The targets this package builds for (docs/design.md §2).

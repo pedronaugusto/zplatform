@@ -4,7 +4,6 @@
 const std = @import("std");
 const environment = @import("environment.zig");
 const init = @import("init.zig");
-const memory = @import("memory.zig");
 const headless = @import("testing/headless.zig");
 
 const Environment = environment.Environment;
@@ -101,7 +100,7 @@ test "the list is a copy, which outlives a change to the set and the set itself"
 
 test "destroy and deinit free everything a set and its list took" {
     try headless.requireSeam();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     {
         const env = try environment.create(false);
         defer env.destroy();
@@ -109,9 +108,9 @@ test "destroy and deinit free everything a set and its list took" {
         try env.setVariable("TWO", "2", true);
         const variables = try env.getVariables();
         defer variables.deinit();
-        try expect(memory.counts().live > before);
+        try expect(headless.counts().live > before);
     }
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
 }
 
 test "SDL's pointer for a set makes the set again" {

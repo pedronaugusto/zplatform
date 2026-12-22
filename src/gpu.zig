@@ -11,7 +11,9 @@
 //! struct here is SDL's own layout, proved by the ABI check, so a create
 //! info or a pass argument goes to SDL as the caller's pointer; a slice
 //! goes as its pointer and its length. Handles are SDL's pointers. The
-//! wrapper allocates nothing and takes no lock, and between acquiring a
+//! wrapper allocates nothing and takes no lock (SDL's pools of command
+//! buffers and fences do allocate, whenever more frames are in flight than
+//! ever before: docs/frame.md), and between acquiring a
 //! command buffer and submitting it calls nothing of SDL's but the one
 //! function each method wraps. What it adds in safe builds is the
 //! command buffer's thread check; what it adds in every build are the

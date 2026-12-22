@@ -634,6 +634,8 @@ pub fn getFromPlayerIndex(index: c_int) ?*Joystick {
 /// pump does when joystick events are on. Call it each frame when events
 /// are not pumped, or joystick events are off. Any thread may call it;
 /// SDL's drivers expect one thread to do it, the thread that pumps events.
+/// On Linux with neither libudev nor libusb it allocates on every call
+/// (docs/frame.md).
 pub fn update() void {
     c.joystick.SDL_UpdateJoysticks();
 }

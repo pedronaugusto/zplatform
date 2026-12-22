@@ -4,7 +4,6 @@
 const std = @import("std");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
-const memory = @import("memory.zig");
 const sort = @import("sort.zig");
 
 const Order = std.math.Order;
@@ -132,12 +131,12 @@ test "qsort keeps every item when a NaN compares equal to everything" {
 test "qsort takes one block from SDL's allocator and frees it, and none for one item" {
     try headless.requireSeam();
     var items = [_]u32{ 2, 1 };
-    const before = memory.counts();
+    const before = headless.counts();
     sort.qsort(u32, &items, Ascending(u32){});
-    try expectEqual(before.allocations + 1, memory.counts().allocations);
-    try expectEqual(before.live, memory.counts().live);
+    try expectEqual(before.allocations + 1, headless.counts().allocations);
+    try expectEqual(before.live, headless.counts().live);
     sort.qsort(u32, items[0..1], Ascending(u32){});
-    try expectEqual(before.allocations + 1, memory.counts().allocations);
+    try expectEqual(before.allocations + 1, headless.counts().allocations);
 }
 
 const ByAge = struct {

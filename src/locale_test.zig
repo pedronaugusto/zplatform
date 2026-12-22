@@ -2,7 +2,6 @@ const std = @import("std");
 const c = @import("c.zig");
 const hints = @import("hints.zig");
 const locale = @import("locale.zig");
-const memory = @import("memory.zig");
 const headless = @import("testing/headless.zig");
 
 const expect = std.testing.expect;
@@ -100,11 +99,11 @@ test "a list is one allocation, which deinit frees" {
     defer hints.reset(hint) catch {};
     // The first read of the hint makes SDL's copy of it for this thread.
     try expectLocales("en_US,fr,de_AT", &.{ .{ "en", "US" }, .{ "fr", null }, .{ "de", "AT" } });
-    const before = memory.counts();
+    const before = headless.counts();
     const preferred = locale.getPreferred() orelse return error.TestUnexpectedResult;
-    const during = memory.counts();
+    const during = headless.counts();
     try expectEqual(before.allocations + 1, during.allocations);
     try expectEqual(before.live + 1, during.live);
     preferred.deinit();
-    try expectEqual(before.live, memory.counts().live);
+    try expectEqual(before.live, headless.counts().live);
 }

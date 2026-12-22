@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const atomic = @import("atomic.zig");
 const c = @import("c.zig");
 const thread = @import("thread.zig");
@@ -61,14 +62,22 @@ const Mailbox = struct {
 
     const rounds = 2_000;
 
+    // ThreadSanitizer does not model a barrier that stands alone, and would
+    // report the value as raced for. Under it the flag carries the order too,
+    // so there this test shows only that the barriers are called; every other
+    // build tests them.
+    const checked = builtin.sanitize_thread;
+    const store_order: std.lang.AtomicOrder = if (checked) .release else .monotonic;
+    const load_order: std.lang.AtomicOrder = if (checked) .acquire else .monotonic;
+
     fn send(self: *Mailbox, value: u32, turn: u32) void {
         self.value = value;
         atomic.memoryBarrierRelease();
-        self.turn.store(turn, .monotonic);
+        self.turn.store(turn, store_order);
     }
 
     fn receive(self: *Mailbox, turn: u32) u32 {
-        while (self.turn.load(.monotonic) != turn) std.atomic.spinLoopHint();
+        while (self.turn.load(load_order) != turn) std.atomic.spinLoopHint();
         atomic.memoryBarrierAcquire();
         return self.value;
     }

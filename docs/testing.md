@@ -24,11 +24,14 @@ whole gate as CI does. The `test` step holds:
   musl target's is checked where the tests are built for it. `zig build abi`
   checks every target the host builds;
 - in ReleaseSafe, the C smoke test, a C program over SDL's own API against
-  an SDL built with Zig's C sanitizer (`zig build smoke` in any mode), and on
-  a Mac SDL built for the other macOS architecture;
-- the build's own tests: SDL's configuration on Linux and the Linux headers
-  (below), the header harvester's, the ABI drift program's, and the std names
-  the ledger gives as replacements;
+  an SDL built with Zig's C sanitizer, both in Debug whatever the mode
+  (`zig build smoke`), and on
+  a Mac SDL built for the other macOS architecture, which an Intel Mac builds
+  in Debug;
+- the build's own tests, in Debug whatever the mode, as they test nothing that
+  ships: SDL's configuration on Linux and the Linux headers (below), the header
+  harvester's, the ABI drift program's, and the std names the ledger gives as
+  replacements;
 - on Linux, the checks whose result no host changes: the probes of that
   configuration built for every Linux target, the misuses that must not
   compile, and the package's tests analysed for the msvc ABI, where every C
@@ -48,10 +51,40 @@ host's own run. There `ci/msvc_runtime.zig` also checks that SDL and the program
 one C runtime, the static release one Zig links in every mode: no object of
 SDL's asks for another, and the test program imports no C runtime DLL.
 
-Everything in the step is built in the mode it is given, and the hosted tiers
+Two hosted jobs leave out what another job runs from the same sources
+(`-Dsuite`, `ci/workflow.json`): the landing tier's Windows gnu suite
+(`landing`), whose ten minutes hold no more, and the Intel Mac's (`package`),
+the slowest machine. Each program and the suites that run it:
+
+| Program | Landing (Debug) | Release and nightly |
+|---|---|---|
+| the package's tests, the four death tests | every suite | every suite |
+| the examples | every suite | every suite but the Intel Mac's |
+| the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
+| the C smoke test | none | every ReleaseSafe suite but the Intel Mac's |
+| SDL for the other macOS architecture | none | both Macs' ReleaseSafe suites |
+| the ABI check | Linux, macOS, Windows gnu, each its share | the Debug suites, each its share |
+| `host-free` | Linux | every suite on Linux for the runner's own target, but ThreadSanitizer's |
+
+Without `-Dsuite`, only the mode, the host and the target decide what the step
+holds, as said above.
+
+Everything else in the step is built in the mode it is given, and the hosted tiers
 give it all three: Debug on every host, ReleaseSafe on every host, ReleaseFast
 on Linux. On a Mac or on Windows, a change is checked as the hosts together
 check it by `zig build test abi host-free smoke`, in each mode.
+
+`zig build hardened-tsan` runs the tests, the death tests and the examples
+under ThreadSanitizer, on Linux and on a Mac. `build.zig` instruments SDL's C
+for it too: the checker would otherwise see none of SDL's atomics, and report
+what they order as races. It leaves out the test programs that are only
+compiled for other targets, which preflight refuses there: the ABI check's
+macros (`abi-macros`) for them, and the tests analysed for the msvc ABI
+(`msvc-analysis`), with the rest of `host-free`. The plain runs have them all.
+A report that is not zplatform's to fix is left out by name, with the
+reason, in `src/testing/thread_sanitizer.c`. ThreadSanitizer does not model a
+barrier that stands alone, so there the test of `atomic.memoryBarrierRelease`
+and `memoryBarrierAcquire` shows only that they are called.
 
 For a target the host cannot run, each program is compiled and linked, and
 not run. Zig links a program only when something asks for its file, so
@@ -88,8 +121,12 @@ preflight's extra checks) reads every test's first statement and refuses
 any other, naming the test; a helper that calls `setUp` does not count.
 
 The steady-state allocation tests run a path twice through
-`allocation.expectNone` and fail when SDL asked the seam for memory during
-the second run; the first warms SDL's lazy state up.
+`allocation.expectNone` and fail when the calling thread had SDL ask the seam
+for memory during the second run; the first warms SDL's lazy state up. An SDL
+thread that another test left running does not count; the test that feeds an
+audio device reads the device thread's own count as well, on that thread. Tests
+that compare exact counts use `headless.counts()`, the calling thread's, for the
+same reason.
 
 A test that waits for other threads runs its body through
 `src/testing/bounded.zig`: a wake-up that never comes fails the test with
@@ -222,10 +259,11 @@ driver, out of a Chrome for Testing archive pinned by hash, and with
 `-Dvulkan-driver=<path>` it uses one already on the machine. It then runs the
 GPU and Vulkan tests once more on SDL's `vulkan` GPU backend, and a test that
 would skip fails (`src/testing/vulkan_proof.zig`). For a target with no pinned
-archive, such as macOS, the first form compiles the tests and runs none. The release and nightly
-tiers run it on hosted Linux, x86_64 and aarch64, and on Windows
-(`ci/workflow.json`). It is awaiting its first run: until one passes, nothing
-has shown that the GPU API works on SDL's Vulkan backend.
+archive, such as macOS, the first form compiles the tests and runs none. The
+release and nightly tiers run it on hosted Linux, x86_64 and aarch64, and on
+Windows (`ci/workflow.json`), where all of them pass. That shows the GPU API
+works on SDL's Vulkan backend over this one driver; no GPU maker's driver has
+been tested.
 
 ## The Linux headers
 
@@ -241,8 +279,10 @@ stands behind them:
 - the whole test suite runs, on the SDL built with them, on hosted Linux
   runners: x86_64 in every tier, aarch64 in the nightly;
 - `build/linux/configured_test.zig` checks, on any host, that the build
-  configures exactly the 20 that `build/linux/headers.zig` lists, and compares
-  them with the upstream files they are made from;
+  configures exactly the 20 that `build/linux/headers.zig` lists, compares them
+  with the upstream files they are made from, and finds no carriage return in
+  them or in the Wayland protocol files, so a Windows host writes what every
+  other one does;
 - `build/linux/config_test.zig` compares `SDL_build_config.h`'s table with SDL's
   template and with the commands of SDL's CMake;
 - the `linux-probes` step compiles and links, for each Linux target, a program

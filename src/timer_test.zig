@@ -79,8 +79,11 @@ const Repeater = struct {
     pub fn fire(self: *Repeater, id: timer.TimerId, interval: timer.Milliseconds) timer.Milliseconds {
         self.id.store(@backingInt(id), .monotonic);
         self.thread.store(std.Thread.getCurrentId(), .monotonic);
-        const count = self.fired.fetchAdd(1, .acq_rel) + 1;
-        return if (count == self.limit) .fromRaw(0) else interval;
+        const count = self.fired.load(.monotonic) + 1;
+        const last = count == self.limit;
+        // Last, since the test may return as soon as it sees the count.
+        self.fired.store(count, .release);
+        return if (last) .fromRaw(0) else interval;
     }
 };
 
@@ -89,8 +92,10 @@ const RepeaterNs = struct {
     limit: u32,
 
     pub fn fire(self: *RepeaterNs, _: timer.TimerId, interval: timer.Nanoseconds) timer.Nanoseconds {
-        const count = self.fired.fetchAdd(1, .acq_rel) + 1;
-        return if (count == self.limit) .fromRaw(0) else interval;
+        const count = self.fired.load(.monotonic) + 1;
+        const last = count == self.limit;
+        self.fired.store(count, .release);
+        return if (last) .fromRaw(0) else interval;
     }
 };
 
@@ -102,14 +107,24 @@ fn waitFor(fired: *const std.atomic.Value(u32), count: u32) !void {
     }
 }
 
+/// Returns once SDL's timer thread is done with every timer that fired before
+/// this call: it runs one callback after another in the order they are due, and
+/// this one is due after them.
+fn passTimerThread() !void {
+    var mark: Repeater = .{ .limit = 1 };
+    const added = try timer.add(.fromRaw(1), &mark);
+    defer _ = added.remove();
+    waitFor(&mark.fired, 1) catch return error.TimerThreadStuck;
+}
+
 test "a timer fires on SDL's timer thread with its ID until it returns 0, and remove then reports it ended" {
     try headless.setUp();
     const baseline = callback.live();
     var repeater: Repeater = .{ .limit = 3 };
     const added = try timer.add(.fromRaw(1), &repeater);
     try waitFor(&repeater.fired, 3);
-    // It ended itself; give SDL a moment to see the 0, then check it stays.
-    c.timer.SDL_Delay(20);
+    // It ended itself: once SDL has seen the 0, it fires no more.
+    try passTimerThread();
     try expectEqual(@as(u32, 3), repeater.fired.load(.acquire));
     try expectEqual(@backingInt(added.id), repeater.id.load(.monotonic));
     try expect(repeater.thread.load(.monotonic) != std.Thread.getCurrentId());
@@ -122,7 +137,7 @@ test "a nanosecond timer fires until it returns 0" {
     var repeater: RepeaterNs = .{ .limit = 2 };
     const added = try timer.addNs(.fromRaw(500_000), &repeater);
     try waitFor(&repeater.fired, 2);
-    c.timer.SDL_Delay(20);
+    try passTimerThread();
     try expectEqual(@as(u32, 2), repeater.fired.load(.acquire));
     try expect(!added.remove());
 }

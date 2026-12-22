@@ -1,6 +1,8 @@
+const std = @import("std");
 const c = @import("../c.zig");
 const allocation = @import("allocation.zig");
 const headless = @import("headless.zig");
+const memory = @import("../memory.zig");
 
 const Allocates = struct {
     pub fn run(_: Allocates) !void {
@@ -56,4 +58,23 @@ test "the check counts the second run: an allocation on the first is a warm-up, 
         else => return err,
     };
     return error.AllocationNotSeen;
+}
+
+/// Allocates on a thread of its own, and is done before `run` returns.
+const AllocatesElsewhere = struct {
+    pub fn run(_: AllocatesElsewhere) !void {
+        const thread = try std.Thread.spawn(.{}, work, .{});
+        thread.join();
+    }
+
+    fn work() void {
+        c.stdinc.SDL_free(c.stdinc.SDL_malloc(8));
+    }
+};
+
+test "another thread's allocation is not counted" {
+    try headless.requireSeam();
+    const before = memory.counts().allocations;
+    try allocation.expectNone(AllocatesElsewhere{});
+    try std.testing.expect(memory.counts().allocations >= before + 2);
 }

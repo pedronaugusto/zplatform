@@ -1,18 +1,18 @@
 //! The zero-allocation check: proves that a path makes no allocation
 //! through SDL's allocator once it has run once.
 //!
-//! It counts the requests SDL makes of the memory seam while `context.run()`
-//! runs. The count is process-wide, so an SDL thread that allocates at the
-//! same time (audio, timers) counts too: run the path with SDL otherwise
-//! quiet.
+//! It counts the requests the calling thread has SDL make of the memory seam
+//! while `context.run()` runs. An SDL thread's own do not count, so one that
+//! another test left running cannot fail this check; a path whose work SDL
+//! shares with a thread reads `headless.counts()` on that thread as well
+//! (audio_test.zig, `DeviceThread`).
 
-const memory = @import("../memory.zig");
 const headless = @import("headless.zig");
 
-/// Runs `context.run()` twice, and fails with `error.Allocated` when SDL
-/// asked its allocator for memory during the second run. `context` is a
-/// value or a pointer, and `run` is a `pub fn` of its type that returns
-/// `void` or an error union.
+/// Runs `context.run()` twice, and fails with `error.Allocated` when the
+/// calling thread had SDL ask its allocator for memory during the second run.
+/// `context` is a value or a pointer, and `run` is a `pub fn` of its type that
+/// returns `void` or an error union.
 ///
 /// The first run is a warm-up and is not counted. SDL sets some state up
 /// lazily on first use, once per process or once per thread, and allocates
@@ -35,9 +35,9 @@ const headless = @import("headless.zig");
 pub fn expectNone(context: anytype) !void {
     try headless.requireSeam();
     try runOnce(context);
-    const before = memory.counts();
+    const before = headless.counts().allocations;
     try runOnce(context);
-    if (memory.counts().allocations != before.allocations) return error.Allocated;
+    if (headless.counts().allocations != before) return error.Allocated;
 }
 
 fn runOnce(context: anytype) !void {

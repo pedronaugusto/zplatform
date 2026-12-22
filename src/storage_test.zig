@@ -6,7 +6,6 @@ const directory_walk = @import("directory_walk.zig");
 const err = @import("error.zig");
 const filesystem = @import("filesystem.zig");
 const hints = @import("hints.zig");
-const memory = @import("memory.zig");
 const ownership = @import("ownership.zig");
 const storage = @import("storage.zig");
 const headless = @import("testing/headless.zig");
@@ -590,16 +589,16 @@ test "closing calls the context once and frees the handle, also when it fails" {
     var tree: Tree = .{ .close_result = false };
     // The message SDL keeps for the thread is allocated on its first use.
     err.setError("the tree was not saved", .{});
-    const live = memory.counts().live;
+    const live = headless.counts().live;
 
     const own = try storage.open(&tree);
-    try expectEqual(live + 1, memory.counts().live);
+    try expectEqual(live + 1, headless.counts().live);
     if (registered) |count| try expectEqual(count + 1, callback.live().?);
     try expectEqual(@as(usize, 0), tree.closed);
     try expectError(error.SdlFailed, own.close());
     try expectMessage("the tree was not saved");
     try expectEqual(@as(usize, 1), tree.closed);
-    try expectEqual(live, memory.counts().live);
+    try expectEqual(live, headless.counts().live);
     if (registered) |count| try expectEqual(count, callback.live().?);
 }
 

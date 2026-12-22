@@ -436,8 +436,8 @@ and `pollEvent`, on an empty queue or one of pushed events; a window's size,
 display scale and flags; `timer.getTicksNs` and the performance counter; a
 property read as its own type; a GPU frame of acquire, a render pass with
 binds, uniforms and a draw, and submit, fenced or not, and one presenting to
-a window, on Metal; and on the software renderer over a surface,
-a frame of `clear`, fills of up to 7 rectangles a call, texture copies,
+a window, on Metal, while no more frames are in flight than before; and on
+the software renderer over a surface, a frame of `clear`, fills of up to 7 rectangles a call, texture copies,
 unblended geometry and `present`.
 
 These allocate on every call, in SDL:
@@ -536,6 +536,14 @@ The targets, each with every SDL driver for its system:
 | aarch64-macos, x86_64-macos | a Mac | Apple's macOS SDK, found with `xcrun --show-sdk-path` (Xcode or its Command Line Tools). Either Mac builds both architectures. Another host refuses a macOS target by name. |
 | x86_64-windows-gnu, aarch64-windows-gnu | any host | Nothing: the MinGW-w64 headers Zig ships. |
 
+On Linux, SDL starts HIDAPI (`zplatform.hid`) only where it can load libudev or
+libusb, and haptics only with libudev. Joysticks and gamepads work without
+either: SDL finds them in `/dev/input`, watches it for new ones and reads them
+through evdev, where the user may open the device. With neither library, though,
+SDL tries to start HIDAPI again on every joystick update, and so on every event
+pump while joysticks run, which allocates each time
+([docs/frame.md](docs/frame.md)).
+
 `x86_64-windows-msvc` also builds, on a Windows host, since it needs the
 Windows SDK with its WinRT headers (`Include\<version>\winrt`).
 There SDL is compiled for the static release C runtime
@@ -548,7 +556,9 @@ runtimes.
 the test suite on them nightly. Zig links a musl program statically, and a
 static program cannot `dlopen`, so a musl build has only the drivers that need
 no system library: offscreen and dummy video, dummy and disk audio, the
-software renderer. It suits headless programs and tests. Android, iOS, GDK and
+software renderer. HIDAPI and haptics do not start in it, as on any Linux
+machine without the libraries above. It suits headless programs and tests.
+Android, iOS, GDK and
 the web are not targets of this build. The functions SDL has only for the
 first three are wrapped and have never run
 ([above](#only-on-android-ios-or-gdk)).
@@ -608,7 +618,8 @@ The GPU API's tests run on Metal, on macOS. On Direct3D 12 one program runs in
 CI, `gpu-warp`: on WARP, Windows' software adapter, it clears a texture and
 reads it back; no test draws with a shader there. `gpu-vulkan`, the same tests
 as on Metal on SDL's Vulkan backend over SwiftShader, a software driver
-fetched for that step alone, is set up in CI and has not run there yet.
+fetched for that step alone, passes in CI on Linux (x86_64 and aarch64) and
+Windows; no GPU maker's Vulkan driver has been tested.
 Without a Vulkan driver the Vulkan device test skips, saying so.
 
 There is no fuzz target for SDL's parsers (BMP, PNG, WAV, gamepad mappings).

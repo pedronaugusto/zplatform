@@ -236,8 +236,9 @@ pub const InitError = Error || err.MainNotReady;
 
 /// Starts HIDAPI, or counts one more reference when it runs. Each `init`
 /// needs its `exit`. Starting it may register hint callbacks and, on Linux,
-/// load udev and libusb. Fails when no backend starts. Call it on the main
-/// thread.
+/// load udev and libusb. Fails when no backend starts: on Linux, where SDL can
+/// load neither, as in every program linked statically (musl's). Call it on the
+/// main thread.
 ///
 /// It may be called before `init.init`, but until `init.init` or
 /// `app.setMainReady` has run it fails with `error.MainNotReady`, on every

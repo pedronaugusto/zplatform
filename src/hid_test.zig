@@ -3,7 +3,9 @@ const builtin = @import("builtin");
 const c = @import("c.zig");
 const err = @import("error.zig");
 const hid = @import("hid.zig");
+const loadso = @import("loadso.zig");
 const headless = @import("testing/headless.zig");
+const input_libraries = @import("testing/input_libraries.zig");
 
 const WideChar = hid.WideChar;
 
@@ -41,9 +43,20 @@ test "the bus types are SDL's values" {
     try expectEqual(@as(usize, if (builtin.target.os.tag == .windows) 2 else 4), @sizeOf(WideChar));
 }
 
+/// Starts HIDAPI. False on a Linux machine that has no library SDL starts it
+/// with, once `init` has said so: there is nothing more to test there.
+fn start() !bool {
+    if (input_libraries.hidBackend(loadso)) {
+        try hid.init();
+        return true;
+    }
+    try expectError(error.SdlFailed, hid.init());
+    return false;
+}
+
 test "HIDAPI starts, enumerates and stops, and each entry reads back" {
     try headless.setUp();
-    try hid.init();
+    if (!try start()) return;
     defer hid.exit() catch {};
     _ = hid.deviceChangeCount();
 
@@ -81,7 +94,7 @@ test "HIDAPI starts, enumerates and stops, and each entry reads back" {
 
 test "references nest: each init needs its exit" {
     try headless.setUp();
-    try hid.init();
+    if (!try start()) return;
     try hid.init();
     try hid.exit();
     // One reference is still held, so the calls that need one run.
@@ -92,7 +105,7 @@ test "references nest: each init needs its exit" {
 
 test "opening a device that is not attached fails" {
     try headless.setUp();
-    try hid.init();
+    if (!try start()) return;
     defer hid.exit() catch {};
     try expectError(error.SdlFailed, hid.openPath("zplatform: no such HID device"));
     try expectError(error.SdlFailed, hid.open(reserved_vendor, reserved_product, null));

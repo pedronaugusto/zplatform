@@ -86,6 +86,13 @@ virtual gamepad, both through the counting allocator after a warm-up. This
 is measured with SDL's virtual driver; the IOKit, GameController and HIDAPI
 drivers' own updates need a device attached and are not measured here.
 
+On Linux this needs libudev or libusb. Where SDL can load neither, as in a
+program linked statically (musl's), HIDAPI does not start, and SDL tries to
+start it again on every update, and so on every event pump while joysticks run
+(`HIDAPI_JoystickDetect`, `src/joystick/hidapi/SDL_hidapijoystick.c:1431`, and
+`SDL_hid_device_change_count`, `src/hidapi/SDL_hidapi.c:1325`): it looks for the
+libraries again and allocates each time. The same two tests pin that there.
+
 What does allocate, outside the per-frame path:
 
 - The first read on a thread of each distinct name, path, serial or Apple
@@ -163,9 +170,9 @@ warmed up, measured through the counting allocator:
   sample format (its work and history buffers only grow, so they stop
   after the first frames);
 - and a frame of put, available and queued on a stream bound to the dummy
-  playback device, with SDL's audio thread draining it at the same time,
-  also at zero: the count is process-wide, so the device thread's
-  mixing is included.
+  playback device, which SDL's audio thread drains before the next frame,
+  also at zero, counted on both threads, so the device thread's mixing is
+  included.
 
 What does allocate:
 
@@ -178,6 +185,13 @@ What does allocate:
   about one block per 8 KiB past that, every frame. `audio_test.zig` pins
   0 allocations for a 32 KiB put, 1 for 40 KiB and 4 for 64 KiB less one
   frame.
+- The queue starts with no chunk: four is what it keeps, not what it begins
+  with. A put allocates a chunk whenever the queue spans one more than ever
+  before, so on a bound stream the first time the device's thread is later
+  than it has ever been, however long the program has run. To have that
+  behind you, queue the most you will let build up once, at the start.
+- The device's thread allocates a stream's history buffer once, at its first
+  read of data.
 - A put of 64 KiB or more is copied whole into a block of its own,
   allocated on every call (`SDL_PutAudioStreamData`,
   `src/audio/SDL_audiocvt.c:878-885`), outside the stream's lock; the test
@@ -269,9 +283,10 @@ Measured through the counting allocator (`gpu_test.zig`):
   `SDL_gpu_metal.m:2108-2134, 4119-4126`), so the second frame makes the
   second;
 - a presenting frame on a hidden window (wait for and acquire the
-  swapchain texture, clear it, submit): **0** after four frames, once
-  SDL's fences for the frames in flight and the command buffer's window
-  list (`:3940-3944`) have grown.
+  swapchain texture, clear it, submit), finished by the GPU before the
+  next: **0** after four frames, once SDL's fences and the command buffer's
+  window list (`:3940-3944`) have grown. A program that does not wait
+  allocates again the first time more frames are in flight than ever before.
 
 What does allocate, on every backend: SDL's pools grow to the largest frame
 seen (command buffers, uniform buffers, fences, the per-command buffer lists
@@ -283,9 +298,8 @@ reallocated on every submit with 3 or more in flight on Direct3D 12
 (`SDL_gpu_vulkan.c:10769-10775`). Direct3D 12 without unrestricted buffer
 pitch makes a GPU buffer for each texture upload or download whose rows are
 not a multiple of 256 bytes or whose offset is not one of 512 (`:6070-6131`,
-`:6380-6433`). The tests that pin these zeros run on Metal. The `gpu-vulkan`
-step runs them on Vulkan, and is awaiting its first run
-([docs/testing.md](testing.md)). Direct3D 12 has not been measured: the
+`:6380-6433`). The tests that pin these zeros pass on Metal, and on Vulkan over
+a software driver in the `gpu-vulkan` step ([docs/testing.md](testing.md)). Direct3D 12 has not been measured: the
 hosted `gpu-warp` job clears and copies, and counts nothing.
 
 ### What the wrappers compile to

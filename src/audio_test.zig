@@ -6,7 +6,6 @@ const err = @import("error.zig");
 const events = @import("events.zig");
 const init = @import("init.zig");
 const iostream = @import("iostream.zig");
-const memory = @import("memory.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
@@ -908,17 +907,48 @@ test "a frame's put, counts and get on a stream allocate nothing once warmed up"
     }
 }
 
-/// One frame of feeding a bound stream: put a frame's samples and read the
-/// counts, while SDL's audio thread drains it.
-const FeedFrame = struct {
+/// What SDL's audio thread has asked of the seam, noted on that thread each time
+/// it reads the stream.
+const DeviceThread = struct {
+    reads: std.atomic.Value(u32) = .init(0),
+    allocations: std.atomic.Value(u64) = .init(0),
+
+    pub fn get(self: *DeviceThread, _: *Stream, _: usize, _: usize) void {
+        self.allocations.store(headless.counts().allocations, .monotonic);
+        _ = self.reads.fetchAdd(1, .release);
+    }
+};
+
+/// Frames of feeding a bound stream: each puts its samples and reads the
+/// counts, then waits until SDL's audio thread has drained them and come back
+/// for more, having noted what the draining allocated.
+///
+/// SDL's queue makes a chunk the first time it spans one more than ever before,
+/// and keeps up to four (src/audio/SDL_audioqueue.c:74-101, :160). Fed by the
+/// clock, the queue grows whenever the audio thread is late, and the count is
+/// then the scheduler's. Drained each time, it never spans more than two.
+const FeedFrames = struct {
     stream: *Stream,
     in: []const f32,
+    device: *DeviceThread,
+    reads: u32 = 0,
     sum: usize = 0,
 
-    pub fn run(self: *FeedFrame) !void {
-        try self.stream.putSamples(f32, self.in);
-        self.sum +%= self.stream.getAvailable() + self.stream.getQueued();
-        c.timer.SDL_Delay(10);
+    /// Enough to go from one 8 KiB chunk to the next at least once.
+    const frames = 4;
+
+    pub fn run(self: *FeedFrames) !void {
+        for (0..frames) |_| {
+            try self.stream.putSamples(f32, self.in);
+            self.sum +%= self.stream.getAvailable() + self.stream.getQueued();
+            waitFor(self.stream, drained) catch return error.AudioThreadNeverDrainedTheStream;
+            self.reads = self.device.reads.load(.acquire);
+            waitFor(self, readAgain) catch return error.AudioThreadStoppedReading;
+        }
+    }
+
+    fn readAgain(self: *FeedFrames) bool {
+        return self.device.reads.load(.acquire) != self.reads;
     }
 };
 
@@ -930,12 +960,18 @@ test "feeding a stream bound to a device allocates nothing once warmed up, the a
     defer device.close();
     const stream = try audio.createStream(stereo, null);
     defer stream.destroy();
+    var device_thread: DeviceThread = .{};
+    const noted = stream.setGetCallback(&device_thread);
+    defer noted.remove();
     try device.bindStream(stream);
     // 10 ms of stereo at 48 kHz each frame.
     var in: [480 * 2]f32 = @splat(0);
-    var frame: FeedFrame = .{ .stream = stream, .in = &in };
-    for (0..20) |_| try frame.run();
-    try allocation.expectNone(&frame);
+    var feed: FeedFrames = .{ .stream = stream, .in = &in, .device = &device_thread };
+    // The first read of data makes the stream's history buffer.
+    try feed.run();
+    const before = device_thread.allocations.load(.monotonic);
+    try allocation.expectNone(&feed);
+    try expectEqual(before, device_thread.allocations.load(.monotonic));
 }
 
 /// One put of `in`, then a clear, which hands the queue's chunks back.
@@ -951,9 +987,9 @@ const PutClear = struct {
     /// The allocations SDL makes in a second run, after one to warm up.
     fn allocations(self: *PutClear) !usize {
         try self.run();
-        const before = memory.counts().allocations;
+        const before = headless.counts().allocations;
         try self.run();
-        return memory.counts().allocations - before;
+        return headless.counts().allocations - before;
     }
 };
 

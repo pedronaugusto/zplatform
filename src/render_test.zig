@@ -4,7 +4,6 @@ const c = @import("c.zig");
 const err = @import("error.zig");
 const gpu = @import("gpu.zig");
 const init = @import("init.zig");
-const memory = @import("memory.zig");
 const pixels = @import("pixels.zig");
 const properties = @import("properties.zig");
 const render = @import("render.zig");
@@ -305,9 +304,9 @@ test "a window renderer's present allocates twice and frees twice on a video dri
     // the size themselves and skip it.
     var presented: Frame = .{ .renderer = renderer, .texture = texture };
     try presented.run();
-    const before = memory.counts();
+    const before = headless.counts();
     try presented.run();
-    const after = memory.counts();
+    const after = headless.counts();
     try expectEqual(@as(u64, 2), after.allocations - before.allocations);
     try expectEqual(@as(u64, 2), after.frees - before.frees);
     try expectEqual(before.live, after.live);
@@ -360,9 +359,9 @@ test "a fill of 8 rects or more allocates on every call: SDL scales them into a 
     try expectError(error.Allocated, allocation.expectNone(&frame));
     // Once per call, whatever the frame before: warm it, then count.
     try frame.run();
-    const before = memory.counts();
+    const before = headless.counts();
     try frame.run();
-    const after = memory.counts();
+    const after = headless.counts();
     try expectEqual(@as(u64, 1), after.allocations - before.allocations);
     try expectEqual(before.live, after.live);
 }

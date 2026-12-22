@@ -5,9 +5,9 @@
 //! libc.
 //!
 //! The development build (`bay test`) configures the headers for
-//! x86_64-linux-gnu on any host and names three directories in the environment:
-//! the headers, the upstream files (build/linux/probes.zig, `inputs`) and SDL's
-//! source.
+//! x86_64-linux-gnu on any host and names four directories in the environment:
+//! the headers, what wayland-scanner writes, the upstream files
+//! (build/linux/probes.zig, `inputs`) and SDL's source.
 const std = @import("std");
 const config = @import("config.zig");
 const gen = @import("gen.zig");
@@ -36,6 +36,29 @@ test "the build configures exactly the headers listed" {
         }
     }
     try std.testing.expectEqual(headers.configured.len, count);
+}
+
+test "no generated file has a carriage return, on any host" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const io = std.testing.io;
+    for ([_][]const u8{ configured_variable, protocols_variable }) |name| {
+        const root = try variable(arena, name);
+        var dir = try std.Io.Dir.cwd().openDir(io, root, .{ .iterate = true });
+        defer dir.close(io);
+        var walker = try dir.walk(arena);
+        var count: usize = 0;
+        while (try walker.next(io)) |entry| {
+            if (entry.kind != .file) continue;
+            count += 1;
+            const text = try read(arena, try std.Io.Dir.path.join(arena, &.{ root, entry.path }));
+            const at = std.mem.findScalar(u8, text, '\r') orelse continue;
+            std.debug.print("{s}: a carriage return at byte {d}\n", .{ entry.path, at });
+            return error.CarriageReturn;
+        }
+        try std.testing.expect(count != 0);
+    }
 }
 
 test "no placeholder is left" {
@@ -353,6 +376,7 @@ test "asoundlib.h is what alsa-lib's configure.ac writes" {
 // ---------------------------------------------------------------------------
 
 const configured_variable = "ZPLATFORM_LINUX_CONFIGURED";
+const protocols_variable = "ZPLATFORM_LINUX_PROTOCOLS";
 const inputs_variable = "ZPLATFORM_LINUX_INPUTS";
 
 fn configured(arena: std.mem.Allocator, name: []const u8) ![]const u8 {

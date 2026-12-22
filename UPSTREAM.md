@@ -1046,6 +1046,20 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   makes a timer and stores it with `SDL_SetTLS`
   (`src/timer/windows/SDL_systimer.c:84-122`). A spinlock that guards SDL's
   own allocator comes back to itself. `SpinLock.lock`'s doc says so.
+- **Resetting the log priorities can deadlock with the logging hint.**
+  `SDL_ResetLogPriorities` takes the log's lock and then reads the
+  `SDL_LOGGING` hint, which takes the hints' (`src/SDL_log.c:380-392`,
+  `src/SDL_hints.c:268`). Setting, resetting or first watching that hint takes
+  the hints' lock and calls the log's watcher, which resets the priorities
+  (`src/SDL_hints.c:123-136`, `src/SDL_log.c:127-130`). One thread in each
+  waits for the other for ever. `log.resetPriorities`' doc says so.
+- **The program's first call to SDL is not ordered with another thread's.**
+  It fills the table every SDL function is called through, under a spinlock
+  that only calls still going through the table's first entries take
+  (`src/dynapi/SDL_dynapi.c:571-595`). A second thread that calls SDL meanwhile
+  reads its entry with nothing between the two, which ThreadSanitizer reports.
+  Each entry is one pointer, and either value of it works. One call to SDL
+  before the first thread starts avoids it.
 - **Destroying a held lock frees it.** `pthread_mutex_destroy`'s and
   `pthread_rwlock_destroy`'s refusals are ignored
   (`src/thread/pthread/SDL_sysmutex.c:57`,
@@ -1501,6 +1515,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 ## C sanitizer
 
 `zig build smoke` runs `tests/smoke.c` against an SDL compiled with
-`sanitize_c = .full`, in Debug and in ReleaseSafe. On 2026-12-20 it found no
-undefined behaviour on the paths it covers: init, the offscreen video driver,
-the software renderer and read-back, the dummy audio driver, and user events.
+`sanitize_c = .full`, both in Debug. On 2026-12-20, in Debug and in
+ReleaseSafe, it found no undefined behaviour on the paths it covers: init, the
+offscreen video driver, the software renderer and read-back, the dummy audio
+driver, and user events.

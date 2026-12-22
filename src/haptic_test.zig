@@ -5,8 +5,10 @@ const err = @import("error.zig");
 const haptic = @import("haptic.zig");
 const init = @import("init.zig");
 const joystick = @import("joystick.zig");
+const loadso = @import("loadso.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
+const input_libraries = @import("testing/input_libraries.zig");
 
 const Effect = haptic.Effect;
 const Features = haptic.Features;
@@ -21,6 +23,17 @@ const expectError = std.testing.expectError;
 fn invalidHaptic() Haptic {
     // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
     return .fromRaw(@ptrFromInt(@alignOf(usize)));
+}
+
+/// Starts `flags`, haptics among them. False on a Linux machine with no libudev,
+/// once `init` has said so: there is nothing more to test there.
+fn start(flags: init.Flags) !bool {
+    if (input_libraries.udev(loadso)) {
+        try init.init(flags);
+        return true;
+    }
+    try expectError(error.SdlFailed, init.init(flags));
+    return false;
 }
 
 /// Passes when SDL's message for the last failure contains `needle`.
@@ -82,7 +95,7 @@ test "a custom effect's samples set its data, channels and count together" {
 test "with no device attached, an unknown ID fails each call, and the mouse's answer is the backend's" {
     try headless.setUp();
     const flags: init.Flags = .{ .haptic = true };
-    try init.init(flags);
+    if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     // The machine's own force-feedback devices, if any, read back whole.
     const list = try haptic.getHaptics();
@@ -126,7 +139,7 @@ const Rumbles = struct {
 test "a virtual joystick with rumble has no haptic device: its rumble is the joystick's" {
     try headless.setUp();
     const flags: init.Flags = .{ .joystick = true, .haptic = true };
-    try init.init(flags);
+    if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     var rumbles: Rumbles = .{};
     var desc = std.mem.zeroes(c.joystick.SDL_VirtualJoystickDesc);
@@ -154,7 +167,7 @@ test "a virtual joystick with rumble has no haptic device: its rumble is the joy
 test "a device that is not open fails each call, and closing it does nothing" {
     try headless.setUp();
     const flags: init.Flags = .{ .haptic = true };
-    try init.init(flags);
+    if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     const closed = invalidHaptic();
     try expect(closed.owner.isCurrent());
@@ -199,7 +212,7 @@ const Status = struct {
 test "asking an effect's status adds no allocation to SDL's" {
     try headless.requireSeam();
     const flags: init.Flags = .{ .haptic = true };
-    try init.init(flags);
+    if (!try start(flags)) return;
     defer init.quitSubSystem(flags);
     // No device exists headless, so this is the refused call: the
     // wrapper's clearing and reading of SDL's message, around SDL's own

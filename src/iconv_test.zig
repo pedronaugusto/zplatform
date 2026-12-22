@@ -7,7 +7,6 @@ const builtin = @import("builtin");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 const iconv = @import("iconv.zig");
-const memory = @import("memory.zig");
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -22,14 +21,14 @@ const Progress = iconv.Progress;
 
 test "string converts a whole text, and frees its converter" {
     try headless.requireSeam();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     {
         const text = try iconv.string("UTF-8", "ISO-8859-1", "caf\xe9 \xa3");
         defer text.deinit();
         try expectEqualStrings("caf\u{e9} \u{a3}", text.items);
-        try expectEqual(before + 1, memory.counts().live);
+        try expectEqual(before + 1, headless.counts().live);
     }
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
 }
 
 test "string grows its memory for a text longer than its input" {
@@ -159,12 +158,12 @@ test "reset writes the escape sequence that ends an ISO-2022-JP text" {
 
 test "close frees the converter and marks it" {
     try headless.requireSeam();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     var converter = try iconv.open("UTF-8", "UTF-16LE");
     // The C library's comes from its own malloc, SDL's own from SDL's.
-    try expectEqual(before + @intFromBool(!system), memory.counts().live);
+    try expectEqual(before + @intFromBool(!system), headless.counts().live);
     converter.close();
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
     try expect(converter.handle == null);
 }
 

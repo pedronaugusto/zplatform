@@ -4,7 +4,6 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const iostream = @import("iostream.zig");
-const memory = @import("memory.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
@@ -358,9 +357,9 @@ test "every memory stream gives back what SDL allocated for it" {
     };
     // The first run sets up SDL's lazy state (its table of properties).
     try Cycle.run();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     try Cycle.run();
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
 }
 
 //=============================================================================
@@ -900,7 +899,7 @@ test "reading, writing and seeking allocate nothing, and print one block" {
     try allocation.expectNone(Steady{ .stream = stream });
 
     _ = try stream.seek(0, .set);
-    const before = memory.counts().allocations;
+    const before = headless.counts().allocations;
     try stream.print("{d}", .{1});
-    try expectEqual(before + 1, memory.counts().allocations);
+    try expectEqual(before + 1, headless.counts().allocations);
 }

@@ -4,7 +4,6 @@ const c = @import("c.zig");
 const directory_walk = @import("directory_walk.zig");
 const err = @import("error.zig");
 const filesystem = @import("filesystem.zig");
-const memory = @import("memory.zig");
 const ownership = @import("ownership.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
@@ -78,9 +77,9 @@ test "the current directory is the caller's copy, ending with a separator" {
     defer scratch.cleanup();
     try scratch.write("here", "x");
 
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     const current = try filesystem.getCurrentDirectory();
-    try expect(memory.counts().live > before);
+    try expect(headless.counts().live > before);
     try expectEqual(separator, current.items[current.items.len - 1]);
     // A relative path goes straight after it, and names the same file.
     var relative_buffer: [256]u8 = undefined;
@@ -472,17 +471,17 @@ test "a glob matches in one directory per separator, and null matches the whole 
     // The first glob pays for what SDL sets up once.
     (try filesystem.globDirectory(path, "*", .{})).deinit();
     for (cases) |case| {
-        const live = memory.counts().live;
+        const live = headless.counts().live;
         const list = try filesystem.globDirectory(path, case.pattern, case.flags);
         try expectNames(case.names, list.items);
         // One block holds the pointers, their NULL and the strings.
-        try expectEqual(live + 1, memory.counts().live);
+        try expectEqual(live + 1, headless.counts().live);
         if (list.items.len > 0) {
             const strings = @intFromPtr(list.items.ptr) + (list.items.len + 1) * @sizeOf(usize);
             try expectEqual(strings, @intFromPtr(list.items[0]));
         }
         list.deinit();
-        try expectEqual(live, memory.counts().live);
+        try expectEqual(live, headless.counts().live);
     }
 
     try expectError(error.SdlFailed, filesystem.globDirectory(try scratch.path(&buffer, "missing"), null, .{}));

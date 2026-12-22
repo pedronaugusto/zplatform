@@ -118,6 +118,10 @@ pub fn getPriority(category: Category) ?Priority {
 
 /// Resets every category's priority to SDL's defaults and the `SDL_LOGGING`
 /// hint.
+///
+/// Do not call it while another thread may set or reset that hint: SDL takes
+/// the log's lock and the hints' in one order here and in the other there, and
+/// the two threads can wait for each other for ever (UPSTREAM.md).
 pub fn resetPriorities() void {
     c.log.SDL_ResetLogPriorities();
 }

@@ -21,6 +21,62 @@ var progress: Progress = .fresh;
 /// ends.
 var seam_allocator: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
 
+/// What the calling thread has asked of the seam, by way of SDL.
+pub const ThreadCounts = struct {
+    /// Blocks asked for, and blocks grown or shrunk where they are.
+    allocations: u64 = 0,
+    /// Blocks freed.
+    frees: u64 = 0,
+    /// Blocks taken less blocks freed. Below 0 on a thread that frees what
+    /// others took.
+    live: i64 = 0,
+};
+
+threadlocal var thread_counts: ThreadCounts = .{};
+
+/// The calling thread's counts now. A test compares these and not
+/// `memory.counts()`, which every thread changes: SDL's own threads outlive the
+/// test that started them, and one allocates when it starts (on Windows, to
+/// name itself) or frees when it ends, at a time no test chooses.
+pub fn counts() ThreadCounts {
+    return thread_counts;
+}
+
+/// `seam_allocator`, counting for the thread that calls.
+const counting: std.mem.Allocator = .{ .ptr = undefined, .vtable = &.{
+    .alloc = CountingAllocator.alloc,
+    .resize = CountingAllocator.resize,
+    .remap = CountingAllocator.remap,
+    .free = CountingAllocator.free,
+} };
+
+const CountingAllocator = struct {
+    fn alloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, address: usize) ?[*]u8 {
+        thread_counts.allocations += 1;
+        const block = seam_allocator.allocator().rawAlloc(len, alignment, address) orelse return null;
+        thread_counts.live += 1;
+        return block;
+    }
+
+    fn resize(_: *anyopaque, block: []u8, alignment: std.mem.Alignment, len: usize, address: usize) bool {
+        if (!seam_allocator.allocator().rawResize(block, alignment, len, address)) return false;
+        thread_counts.allocations += 1;
+        return true;
+    }
+
+    fn remap(_: *anyopaque, block: []u8, alignment: std.mem.Alignment, len: usize, address: usize) ?[*]u8 {
+        const moved = seam_allocator.allocator().rawRemap(block, alignment, len, address) orelse return null;
+        thread_counts.allocations += 1;
+        return moved;
+    }
+
+    fn free(_: *anyopaque, block: []u8, alignment: std.mem.Alignment, address: usize) void {
+        seam_allocator.allocator().rawFree(block, alignment, address);
+        thread_counts.frees += 1;
+        thread_counts.live -= 1;
+    }
+};
+
 /// The process-wide setup, done once. When SDL does not count its
 /// allocations, the seam is left out and `seamInstalled` says so.
 pub fn setUp() !void {
@@ -30,7 +86,7 @@ pub fn setUp() !void {
         .fresh => {},
     }
     errdefer progress = .failed;
-    memory.set(seam_allocator.allocator()) catch |err| switch (err) {
+    memory.set(counting) catch |err| switch (err) {
         error.CountingDisabled => {},
         else => return err,
     };

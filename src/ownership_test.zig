@@ -1,6 +1,5 @@
 const std = @import("std");
 const c = @import("c.zig");
-const memory = @import("memory.zig");
 const ownership = @import("ownership.zig");
 const headless = @import("testing/headless.zig");
 
@@ -25,15 +24,15 @@ fn sdlIds(values: []const c.joystick.SDL_JoystickID) ![*:0]c.joystick.SDL_Joysti
 test "an owned ID array reads as typed IDs and goes back to SDL's allocator" {
     try headless.requireSeam();
     const array = try sdlIds(&.{ 4, 9, 2 });
-    const before = memory.counts();
+    const before = headless.counts();
 
     const ids = ownership.Owned([]const JoystickId).adopt(ownership.idSlice(JoystickId, array, 3));
     try expectEqual(@as(usize, 3), ids.items.len);
     try expectEqual(@as(c.joystick.SDL_JoystickID, 9), @backingInt(ids.items[1]));
     ids.deinit();
 
-    try expectEqual(before.frees + 1, memory.counts().frees);
-    try expectEqual(before.live - 1, memory.counts().live);
+    try expectEqual(before.frees + 1, headless.counts().frees);
+    try expectEqual(before.live - 1, headless.counts().live);
 }
 
 test "an ID array without a count is read up to its terminating 0" {
@@ -75,13 +74,13 @@ test "an owned pointer array goes back to SDL's allocator" {
     const raw: [*]?*c.rect.SDL_Rect = @ptrCast(@alignCast(c.stdinc.SDL_malloc(2 * @sizeOf(?*c.rect.SDL_Rect)) orelse return error.OutOfMemory));
     raw[0] = &only;
     raw[1] = null;
-    const before = memory.counts();
+    const before = headless.counts();
 
     const rects = ownership.Owned([]const *c.rect.SDL_Rect).adopt(ownership.pointerSlice(raw[0..1 :null].ptr, 1));
     try expectEqual(&only, rects.items[0]);
     rects.deinit();
 
-    try expectEqual(before.frees + 1, memory.counts().frees);
+    try expectEqual(before.frees + 1, headless.counts().frees);
 }
 
 test "a sized void * buffer reads as its bytes" {
@@ -93,11 +92,11 @@ test "a sized void * buffer reads as its bytes" {
 
 test "a list handed over is SDL's memory, terminated, and SDL_free frees it" {
     try headless.requireSeam();
-    const before = memory.counts();
+    const before = headless.counts();
     const list = ownership.handOver(c_int, &.{ 7, 8 }, -1).?;
     try expectEqualSlices(c_int, &.{ 7, 8, -1 }, list[0..3]);
     c.stdinc.SDL_free(list);
-    try expectEqual(before.live, memory.counts().live);
+    try expectEqual(before.live, headless.counts().live);
     const empty = ownership.handOver(isize, &.{}, 0x3038).?;
     defer c.stdinc.SDL_free(empty);
     try expectEqual(@as(isize, 0x3038), empty[0]);

@@ -38,6 +38,7 @@
 const builtin = @import("builtin");
 const std = @import("std");
 const zplatform = @import("zplatform");
+const input_libraries = @import("input_libraries.zig");
 
 const surface = zplatform.surface;
 const render = zplatform.render;
@@ -427,7 +428,12 @@ const Cases = struct {
 
     pub fn @"hid-enumerate-after-init"() !void {
         zplatform.app.setMainReady();
-        try zplatform.hid.init();
+        zplatform.hid.init() catch |failure| {
+            // On Linux with no library SDL starts HIDAPI with, there is none to
+            // enumerate with, and `init` says so.
+            if (!input_libraries.hidBackend(zplatform.loadso)) return;
+            return failure;
+        };
         zplatform.hid.enumerate(.any, .any).deinit();
         try zplatform.hid.exit();
     }

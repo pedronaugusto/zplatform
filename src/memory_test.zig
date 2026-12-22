@@ -145,22 +145,22 @@ test "getNumAllocations counts what SDL's allocator holds" {
 
 test "SDL's allocator serves every alignment, and frees each block its own way" {
     try headless.requireSeam();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     inline for (.{ 1, 2, 4, 8, 16, 32, 64, 4096 }) |bytes| {
         const block = try memory.allocator.alignedAlloc(u8, .fromByteUnits(bytes), 100);
         try expectEqual(@as(usize, 0), @intFromPtr(block.ptr) % bytes);
         @memset(block, 0xAB);
-        try expectEqual(before + 1, memory.counts().live);
+        try expectEqual(before + 1, headless.counts().live);
         // In a safe build the seam stops the program on a block freed the
         // wrong way.
         memory.allocator.free(block);
-        try expectEqual(before, memory.counts().live);
+        try expectEqual(before, headless.counts().live);
     }
 }
 
 test "SDL's allocator keeps the contents growing and shrinking, aligned or not" {
     try headless.requireSeam();
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     inline for (.{ 1, 64 }) |bytes| {
         var block = try memory.allocator.alignedAlloc(u8, .fromByteUnits(bytes), 40);
         defer memory.allocator.free(block);
@@ -173,9 +173,9 @@ test "SDL's allocator keeps the contents growing and shrinking, aligned or not" 
         block = try memory.allocator.realloc(block, 7);
         try expectEqual(@as(usize, 7), block.len);
         for (block, 0..) |byte, i| try expectEqual(@as(u8, @truncate(i)), byte); // safe: i < 7
-        try expectEqual(before + 1, memory.counts().live);
+        try expectEqual(before + 1, headless.counts().live);
     }
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
 }
 
 test "SDL's allocator refuses a size no memory has, as error.OutOfMemory" {
@@ -196,14 +196,14 @@ test "SDL's allocator passes std's tests of an allocator" {
 test "calloc gives zeroed items, and refuses a size that overflows" {
     try headless.requireSeam();
     const Item = extern struct { id: u32, next: ?*anyopaque, size: [2]f32 };
-    const before = memory.counts().live;
+    const before = headless.counts().live;
     const items = try memory.calloc(Item, 5);
     try expectEqual(@as(usize, 5), items.items.len);
     for (items.items) |item| try expectEqual(Item{ .id = 0, .next = null, .size = .{ 0, 0 } }, item);
     items.items[4].id = 7;
-    try expectEqual(before + 1, memory.counts().live);
+    try expectEqual(before + 1, headless.counts().live);
     items.deinit();
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
 
     // Zero bytes are a value of an array that ends in a zero.
     const names = try memory.calloc([3:0]u8, 2);
@@ -213,8 +213,8 @@ test "calloc gives zeroed items, and refuses a size that overflows" {
     // No items is still a block, which SDL may be given to free.
     const none = try memory.calloc(u64, 0);
     try expectEqual(@as(usize, 0), none.items.len);
-    try expectEqual(before + 1, memory.counts().live);
+    try expectEqual(before + 1, headless.counts().live);
     none.deinit();
-    try expectEqual(before, memory.counts().live);
+    try expectEqual(before, headless.counts().live);
     try expectError(error.SdlFailed, memory.calloc(u64, std.math.maxInt(usize)));
 }

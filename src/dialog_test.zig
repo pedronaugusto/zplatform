@@ -7,7 +7,6 @@ const dialog_parent = @import("dialog/parent.zig");
 const err = @import("error.zig");
 const hints = @import("hints.zig");
 const init = @import("init.zig");
-const memory = @import("memory.zig");
 const video = @import("video.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
@@ -158,13 +157,13 @@ test "a folder dialog that cannot be shown is a failure the context gets once" {
     // The first pays for what SDL sets up once.
     var first: Answers = .{};
     try dialog.showOpenFolder(&first, null, null, true);
-    const blocks = memory.counts().live;
+    const blocks = headless.counts().live;
 
     var answers: Answers = .{};
     try dialog.showOpenFolder(&answers, null, null, true);
     try answers.expectFailed("File dialog driver unsupported", live);
     // The record of the dialog is freed.
-    try expectEqual(blocks, memory.counts().live);
+    try expectEqual(blocks, headless.counts().live);
 }
 
 /// Notes, inside `chosen`, whether each window may be destroyed.
@@ -209,7 +208,7 @@ test "a dialog holds its parent window and the ones above it until it is answere
 
     // The record alone, step by step: no dialog is asked for.
     var context: u8 = 0;
-    const blocks = memory.counts().live;
+    const blocks = headless.counts().live;
     const first = dialog_parent.open(&context, all[1].toRaw()) orelse return error.OutOfMemory;
     try expectEqual(both, holds.now());
     dialog_parent.shown(first);
@@ -229,7 +228,7 @@ test "a dialog holds its parent window and the ones above it until it is answere
     dialog_parent.end(first);
     try expectEqual(none, holds.now());
     dialog_parent.end(orphan);
-    try expectEqual(blocks, memory.counts().live);
+    try expectEqual(blocks, headless.counts().live);
 }
 
 test "the parent of a dialog is held inside chosen, and let go after it" {

@@ -870,7 +870,8 @@ pub fn setMapping(id: JoystickId, mapping: ?[:0]const u8) Error!void {
 /// pump does when gamepad events are on. It updates the joysticks too.
 /// Call it each frame when events are not pumped, or gamepad events are
 /// off. Any thread may call it; SDL's drivers expect one thread to do it,
-/// the thread that pumps events.
+/// the thread that pumps events. On Linux with neither libudev nor libusb it
+/// allocates on every call (docs/frame.md).
 pub fn update() void {
     c.gamepad.SDL_UpdateGamepads();
 }

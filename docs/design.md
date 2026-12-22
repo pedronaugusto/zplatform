@@ -163,7 +163,8 @@ suite on each, Debug, on the Linux runners. Zig links a musl program
 statically, and a static musl program cannot `dlopen`, so it runs only the
 drivers that need no system library: offscreen and dummy video, dummy and
 disk audio, the software renderer. No window system or audio server is
-reachable from it; a musl build is for headless programs and tests.
+reachable from it, and HIDAPI and haptics do not start, since SDL loads libudev
+or libusb for them; a musl build is for headless programs and tests.
 
 ## 3. Module layout
 
@@ -628,10 +629,10 @@ its raw call, in the same runs, takes the same time (`docs/frame.md`).
   callback runs on SDL's audio thread with that mutex held. The doc comment
   of every callback that runs under a lock says which lock. Feeding a
   stream each frame (put, available, queued) allocates nothing once SDL's
-  queue has warmed up, as long as a frame's put stays within the chunks
-  the queue keeps; `docs/frame.md` has the numbers. Acquiring and
-  releasing a camera frame allocate nothing on the caller's thread; SDL's
-  camera thread allocates for each frame it captures.
+  queue has held as much as it ever will, as long as a frame's put stays
+  within the chunks the queue keeps; `docs/frame.md` has the numbers.
+  Acquiring and releasing a camera frame allocate nothing on the caller's
+  thread; SDL's camera thread allocates for each frame it captures.
 - **The 2D renderer** queues commands and runs them at `present`,
   `readPixels`, a target change or a texture update, from a vertex buffer
   that grows by doubling and a command pool SDL keeps
@@ -829,7 +830,7 @@ because SDL designed it as handles and plain-data create-info structs.
   windows.
 - Linux: no hosted runner image installs a Vulkan driver. The `gpu-vulkan`
   step brings SwiftShader, a software one, and runs the GPU and Vulkan tests
-  on it, where none may skip (docs/testing.md). It has not run yet. It is a
+  on it, where none may skip (docs/testing.md). They pass there. It is a
   step of its own, for its archive is over 100 MB. In the plain test run the
   Vulkan device test skips where there is no driver, saying so.
 - Windows runners have no GPU, so DXGI lists only the "Microsoft Basic
@@ -1001,13 +1002,13 @@ job also runs nightly. It passes there. It draws nothing: shaders on Direct3D
   share what does not depend on them (docs/testing.md): each target's ABI is
   checked on one host, and the tests are analysed for the msvc ABI on Linux;
 - release: the ReleaseSafe suite on every host, with the C smoke test over a
-  sanitized SDL and on macOS the other macOS architecture, and ReleaseFast on
-  Linux, the hardened run, and the cross job, which compiles every target of
+  sanitized SDL and on macOS the other macOS architecture (in Debug on an
+  Intel Mac), and ReleaseFast on Linux, the hardened run, and the cross job,
+  which compiles every target of
   `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl, and
   Windows x86_64 and aarch64 (gnu), linked against the Windows SDK on the
   Windows runner; the D3D12-on-WARP proof (`gpu-warp`) on `windows-latest`;
-  and the Vulkan proof (`gpu-vulkan`) on Linux and Windows, which has not run
-  there yet;
+  and the Vulkan proof (`gpu-vulkan`) on Linux and Windows;
 - nightly: the ARM runners' suites, the Debug suite of each musl target on
   its Linux runner, ThreadSanitizer, the Vulkan proof, and the ABI-drift
   mutations.

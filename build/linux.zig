@@ -227,12 +227,14 @@ const Generated = struct {
     protocols: std.Build.LazyPath,
     /// The Wayland protocol code.
     protocol_sources: []const std.Build.LazyPath,
+    /// Both, by file name.
+    protocol_files: []const Configured,
     /// Configured headers, by project and path in its build tree.
     configured: []const Configured,
 };
 
 const Configured = struct {
-    /// "<project>/<path in the upstream build tree>"
+    /// "<project>/<path in the upstream build tree>", or a protocol file's name
     name: []const u8,
     file: std.Build.LazyPath,
 };
@@ -356,6 +358,16 @@ pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.
     const generated = generate(b, sdl, deps, target);
     const dir = b.addWriteFiles();
     for (generated.configured) |c| _ = dir.addCopyFile(c.file, c.name);
+    return dir.getDirectory();
+}
+
+/// Every file wayland-scanner writes for `target`, headers and code, in one
+/// directory, for the same test. Null as `configuredHeaders` is.
+pub fn protocolFiles(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
+    const deps = lazyDeps(b) orelse return null;
+    const generated = generate(b, sdl, deps, target);
+    const dir = b.addWriteFiles();
+    for (generated.protocol_files) |f| _ = dir.addCopyFile(f.file, f.name);
     return dir.getDirectory();
 }
 
@@ -592,20 +604,22 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
 
     const protocols = b.addWriteFiles();
     var protocol_sources: std.ArrayList(std.Build.LazyPath) = .empty;
+    var protocol_files: std.ArrayList(Configured) = .empty;
     // The core protocol from wayland itself (SDL's wayland-protocols/wayland.xml
     // is the same file), then every protocol SDL carries, as SDL's CMake
     // globs them (cmake/sdlchecks.cmake WaylandProtocolGen).
-    scanProtocol(b, tools, protocols, &protocol_sources, deps.wayland_protocol.path("protocol/wayland.xml"), "wayland");
+    scanProtocol(b, tools, protocols, &protocol_sources, &protocol_files, deps.wayland_protocol.path("protocol/wayland.xml"), "wayland");
     for (sdlProtocols(b, sdl)) |name| {
         if (std.mem.eql(u8, name, "wayland")) continue;
         const xml = sdl.path(b.fmt("wayland-protocols/{s}.xml", .{name}));
-        scanProtocol(b, tools, protocols, &protocol_sources, xml, name);
+        scanProtocol(b, tools, protocols, &protocol_sources, &protocol_files, xml, name);
     }
 
     const generated: Generated = .{
         .include = inc.getDirectory(),
         .protocols = protocols.getDirectory(),
         .protocol_sources = protocol_sources.items,
+        .protocol_files = protocol_files.items,
         .configured = configured.items,
     };
     memo.append(b.allocator, .{ .b = b, .triple = triple, .generated = generated }) catch @panic("OOM");
@@ -637,6 +651,7 @@ fn scanProtocol(
     tools: Tools,
     protocols: *std.Build.Step.WriteFile,
     sources: *std.ArrayList(std.Build.LazyPath),
+    files: *std.ArrayList(Configured),
     xml: std.Build.LazyPath,
     name: []const u8,
 ) void {
@@ -644,13 +659,19 @@ fn scanProtocol(
     header.addArg("client-header");
     header.addFileArg(xml);
     const header_name = b.fmt("{s}-client-protocol.h", .{name});
-    _ = protocols.addCopyFile(header.addOutputFileArg2(header_name, .{}), header_name);
+    const header_file = header.addOutputFileArg2(header_name, .{});
+    _ = protocols.addCopyFile(header_file, header_name);
 
     // SDL's CMake uses private-code with a wayland-scanner of 1.15 or newer.
     const code = b.addRunArtifact(tools.wayland_scanner);
     code.addArg("private-code");
     code.addFileArg(xml);
-    sources.append(b.allocator, code.addOutputFileArg2(b.fmt("{s}-protocol.c", .{name}), .{})) catch @panic("OOM");
+    const code_name = b.fmt("{s}-protocol.c", .{name});
+    const code_file = code.addOutputFileArg2(code_name, .{});
+    sources.append(b.allocator, code_file) catch @panic("OOM");
+
+    files.append(b.allocator, .{ .name = header_name, .file = header_file }) catch @panic("OOM");
+    files.append(b.allocator, .{ .name = code_name, .file = code_file }) catch @panic("OOM");
 }
 
 /// The stems of SDL's wayland-protocols/*.xml, sorted.
@@ -671,6 +692,16 @@ fn sdlProtocols(b: *std.Build, sdl: *std.Build.Dependency) []const []const u8 {
         }
     }.lessThan);
     return names.items;
+}
+
+/// A C program of an upstream project that the build runs to write files. Every
+/// one is made here: on Windows it gets build/linux/binary_output.c, so that
+/// what it writes is the same bytes on every host.
+fn cTool(b: *std.Build, name: []const u8, module: *std.Build.Module) *std.Build.Step.Compile {
+    if (b.graph.host.result.os.tag == .windows) {
+        module.addCSourceFile(.{ .file = b.path("build/linux/binary_output.c") });
+    }
+    return b.addExecutable(.{ .name = name, .root_module = module });
 }
 
 fn hostTools(b: *std.Build, deps: Deps) Tools {
@@ -720,7 +751,7 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
         .root = deps.wayland_src.path("src"),
         .files = &.{ "scanner.c", "wayland-util.c" },
     });
-    const wayland_scanner = b.addExecutable(.{ .name = "wayland-scanner", .root_module = scanner_module });
+    const wayland_scanner = cTool(b, "wayland-scanner", scanner_module);
 
     // fribidi gen.tab/meson.build, gen-unicode-version: built without
     // fribidi's config.h, with the few defines it passes on the command line.
@@ -735,7 +766,7 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
         fribidi_module.addCMacro("STDC_HEADERS", "1");
     }
     fribidi_module.addCSourceFile(.{ .file = deps.fribidi.path("gen.tab/gen-unicode-version.c") });
-    const fribidi_gen = b.addExecutable(.{ .name = "fribidi-gen-unicode-version", .root_module = fribidi_module });
+    const fribidi_gen = cTool(b, "fribidi-gen-unicode-version", fribidi_module);
 
     const tools: Tools = .{
         .gen = gen,

@@ -37,8 +37,9 @@
 //!
 //! **Each frame.** Putting a frame's samples, and reading how much is
 //! available or queued, take the stream's lock and allocate nothing once
-//! SDL's queue has warmed up (a test pins it; docs/frame.md has where it
-//! does allocate).
+//! SDL's queue has held as much as it ever will (a test pins it). A device
+//! thread later than it has ever been leaves more queued, and the put then
+//! allocates; docs/frame.md has where else it does.
 //!
 //! **A device removed** (unplugged, or failed) is a state an engine
 //! recovers from, not a failure. SDL sends
@@ -656,8 +657,11 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// Under 64 KiB, SDL copies into its queue's 8 KiB chunks, of which it
         /// keeps four spare, so a frame loop that puts up to 32 KiB a frame
         /// and drains it allocates nothing once warmed up, and one that puts
-        /// more allocates the chunks past four. 64 KiB or more is copied into
-        /// a block of its own, allocated on every call (docs/frame.md).
+        /// more allocates the chunks past four. The queue starts with no
+        /// chunk, so a put allocates one whenever more is queued than ever
+        /// before: on a bound stream, the first time the device's thread falls
+        /// that far behind. 64 KiB or more is copied into a block of its own,
+        /// allocated on every call (docs/frame.md).
         pub fn putData(self: *Self, data: []const u8) Error!void {
             const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
             return err.ok(c.audio.SDL_PutAudioStreamData(self.toRaw(), data.ptr, len));
