@@ -30,7 +30,21 @@ pub fn build(b: *std.Build) void {
 /// package is reached as a dependency here, the way a consumer reaches it, so
 /// the library and the module tested are the ones a consumer gets.
 pub fn dev(b: *std.Build, tools: type) void {
-    const target = b.standardTargetOptions(.{});
+    const given = b.standardTargetOptions(.{});
+    // The suite for a Windows host's other ABI, a hosted job of its own
+    // (ci/workflow.json). It stands in for `-Dtarget=x86_64-windows-msvc`,
+    // which preflight 0.23 refuses in a job's `args`; as one of its `targets`
+    // it would run this suite nightly, but also compile the target on Linux,
+    // where nothing has the Windows SDK. Until a target can name the one
+    // system that builds it, this is a string: preflight compiles each value
+    // of a boolean or an enum option on Linux too.
+    const suite_abi = b.option([]const u8, "suite-abi", "msvc: build and test for x86_64-windows-msvc, on a Windows host with the Windows SDK");
+    if (suite_abi) |name| if (!std.mem.eql(u8, name, "msvc")) std.process.fatal("zplatform: -Dsuite-abi takes msvc alone, not {s}", .{name});
+    const msvc = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
+    // The lint configures every hosted job on the host it runs on, so another
+    // host configures its own target and the steps refuse to run (below).
+    const refused = suite_abi != null and !hostBuilds(b, msvc.result);
+    const target = if (suite_abi != null and !refused) msvc else given;
     const optimize = b.standardOptimizeOption(.{});
     const preflight = tools.preflight;
     const package = b.dependency("zplatform", .{ .target = target, .optimize = optimize });
@@ -58,6 +72,25 @@ pub fn dev(b: *std.Build, tools: type) void {
         run_tests.setCwd(p.path("."));
         test_step.dependOn(&run_tests.step);
     } else dependOnLinked(test_step, tests);
+
+    // On the msvc ABI, SDL and the program must share one C runtime
+    // (ci/msvc_runtime.zig).
+    const runtime_program = b.addExecutable(.{
+        .name = "msvc-runtime",
+        .root_module = b.createModule(.{
+            .root_source_file = p.path("ci/msvc_runtime.zig"),
+            .target = b.graph.host,
+            .optimize = .debug,
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "msvc-runtime-tests", .root_module = runtime_program.root_module })).step);
+    if (target.result.os.tag == .windows and target.result.abi == .msvc) {
+        const run = b.addRunArtifact(runtime_program);
+        run.addArtifactArg2(package.artifact("SDL3"), .{});
+        run.addArtifactArg2(tests, .{});
+        run.expectExitCode(0);
+        test_step.dependOn(&run.step);
+    }
 
     // The thread checks' death tests: a program that runs each case in a
     // child of its own and judges how the child ended
@@ -154,7 +187,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The tests analysed for the msvc ABI, where every C enum is signed. Only a
     // Windows host links them; the analysis needs no SDK, emits nothing and
     // takes a second.
-    const msvc = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc });
     host_free.dependOn(&b.addTest(.{ .name = "msvc-analysis", .root_module = testsModule(b, p, msvc, optimize) }).step);
 
     // The ABI check's proof: each kind of drift it must refuse, made in a
@@ -251,6 +283,14 @@ pub fn dev(b: *std.Build, tools: type) void {
         }),
     });
     test_step.dependOn(&b.addRunArtifact(harvest_tests).step);
+
+    if (refused) {
+        const fail = b.addFail("zplatform: -Dsuite-abi=msvc needs the Windows SDK, which only a Windows host has");
+        // The name preflight's lint knows a refusal of this host by, which it
+        // reports for no job of another system.
+        fail.step.name = "preflight: refused on this host";
+        for ([_]*std.Build.Step{ test_step, examples_step, abi_step, smoke_step, gpu_warp_step }) |step| step.dependOn(&fail.step);
+    }
 
     //=====================================================================
     // CI wiring

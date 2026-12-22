@@ -89,6 +89,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `zig build check-test-setup`, run as one of preflight's extra checks:
   every test begins with `try headless.setUp();` or
   `try headless.requireSeam();`.
+- CI runs the test suite for `x86_64-windows-msvc` on a Windows host, and
+  checks there that SDL and the program share one C runtime.
 - `zig build check-c-enums`, another of them: the raw layer's C enums have
   the integer the target's C compiler gives them, `int` on the msvc ABI and
   `unsigned int` elsewhere for an enum with no negative value.

@@ -31,6 +31,14 @@ whole gate as CI does. The `test` step holds:
 - one run of each benchmark with `--smoke`, which checks it works and
   measures nothing.
 
+On an x86_64 Windows host with the Windows SDK, `-Dsuite-abi=msvc` builds and
+runs the same tests for `x86_64-windows-msvc`: SDL compiled against the SDK,
+the tests, the death tests and the examples. A CI job of its own does so in
+Debug (`ci/workflow.json`); the ABI check for msvc stays with the Windows
+host's own run. There `ci/msvc_runtime.zig` also checks that SDL and the program share
+one C runtime, the static release one Zig links in every mode: no object of
+SDL's asks for another, and the test program imports no C runtime DLL.
+
 Everything in the step is built in the mode it is given, and the hosted tiers
 give it all three: Debug on every host, ReleaseSafe on every host, ReleaseFast
 on Linux. On a Mac or on Windows, a change is checked as the hosts together

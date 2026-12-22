@@ -17,6 +17,21 @@
   ],
   "jobs": [
     {
+      "name": "test (x86_64-windows-msvc, Debug)",
+      "step": "ci-test",
+      "args": [
+        "-Doptimize=debug",
+        "-Dci-lint=false",
+        "-Dsuite-abi=msvc"
+      ],
+      "os": [
+        "windows-latest"
+      ],
+      "tiers": [
+        "ci"
+      ]
+    },
+    {
       "name": "ABI drift",
       "step": "abi-drift",
       "tiers": [

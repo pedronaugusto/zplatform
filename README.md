@@ -479,9 +479,14 @@ The targets, each with every SDL driver for its system:
 | x86_64-windows-gnu, aarch64-windows-gnu | any host | Nothing: the MinGW-w64 headers Zig ships. |
 
 `x86_64-windows-msvc` also builds, on a Windows host, since it needs the
-Windows SDK; CI does not build it yet. `x86_64-linux-musl` and
-`aarch64-linux-musl` build on any host and pass the test suite, which CI
-runs on them nightly. Zig links a musl program statically, and a static
+Windows SDK. There SDL is compiled for the static release C runtime
+(`libcmt`, what `/MT` selects), the one Zig links by default in every mode.
+The package has no option for another, so C or C++ of your own that goes into
+the same program must be built with `/MT` too: `/MD` or `/MDd` would mix two
+runtimes.
+
+`x86_64-linux-musl` and `aarch64-linux-musl` build on any host and pass the
+test suite, which CI runs on them nightly. Zig links a musl program statically, and a static
 program cannot `dlopen`, so a musl build has only the drivers that need no
 system library: offscreen and dummy video, dummy and disk audio, the
 software renderer. It suits headless programs and tests. Android, iOS and
