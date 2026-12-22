@@ -55,6 +55,7 @@ const Case = struct {
 };
 
 const short_image = "a pixel buffer is shorter than the image it is given for (imageLen)";
+const bad_shape = "zplatform.surface: an image was given a negative size or pitch, or a pitch shorter than its rows";
 const outside_blit = "an unchecked blit was given a rectangle outside its surface";
 const short_rows = "a pixel buffer is shorter than the rows SDL reads from it (render.updateLen)";
 const outside_lock = "Texture.lock was given an area outside the texture";
@@ -95,6 +96,10 @@ const cases = [_]Case{
     .{ .name = "create-from-exact", .message = null },
     .{ .name = "convert-pixels-short-source", .message = short_image },
     .{ .name = "convert-pixels-short-destination", .message = short_image },
+    .{ .name = "convert-pixels-negative-pitch", .message = bad_shape },
+    .{ .name = "convert-pixels-negative-height", .message = bad_shape },
+    .{ .name = "convert-pixels-pitch-below-row", .message = bad_shape },
+    .{ .name = "premultiply-alpha-pitch-below-row", .message = bad_shape },
     .{ .name = "convert-pixels-exact", .message = null },
     .{ .name = "blit-unchecked-outside-source", .message = outside_blit },
     .{ .name = "blit-unchecked-outside-destination", .message = outside_blit },
@@ -237,6 +242,31 @@ const Cases = struct {
         const src: [image_len]u8 = @splat(0);
         var dst: [image_len]u8 = undefined;
         try surface.convertPixels(side, side, .{ .bytes = &src, .format = .argb8888, .pitch = pitch }, .{ .bytes = dst[0 .. image_len - 1], .format = .abgr8888, .pitch = pitch }, .{});
+    }
+
+    /// Converts between one format, which SDL copies.
+    fn copyPixels(height: c_int, row: c_int) !void {
+        const src: [image_len]u8 = @splat(0);
+        var dst: [image_len]u8 = undefined;
+        try surface.convertPixels(side, height, .{ .bytes = &src, .format = .argb8888, .pitch = row }, .{ .bytes = &dst, .format = .argb8888, .pitch = row }, .{});
+    }
+
+    pub fn @"convert-pixels-negative-pitch"() !void {
+        try copyPixels(side, -pitch);
+    }
+
+    pub fn @"convert-pixels-negative-height"() !void {
+        try copyPixels(-side, pitch);
+    }
+
+    pub fn @"convert-pixels-pitch-below-row"() !void {
+        try copyPixels(side, pitch - 1);
+    }
+
+    pub fn @"premultiply-alpha-pitch-below-row"() !void {
+        const src: [image_len]u8 = @splat(0);
+        var dst: [image_len]u8 = undefined;
+        try surface.premultiplyAlpha(side, side, .{ .bytes = &src, .format = .argb8888, .pitch = pitch }, .{ .bytes = &dst, .format = .argb8888, .pitch = pitch - 1 }, false);
     }
 
     pub fn @"convert-pixels-exact"() !void {

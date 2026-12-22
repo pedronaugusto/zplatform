@@ -696,7 +696,7 @@ pub fn imageLen(format: PixelFormat, width: c_int, height: c_int, pitch: c_int) 
     const total = switch (format) {
         .yv12, .iyuv => rows + 2 * ((p + 1) / 2) * chroma_rows,
         .nv12, .nv21 => rows + 2 * ((p + 1) / 2) * chroma_rows,
-        .p010 => rows + @max(p, ((w + 1) / 2) * 2 * 2) * chroma_rows,
+        .p010 => rows + @max(((p + 1) / 2) * 2, ((w + 1) / 2) * 2 * 2) * chroma_rows,
         .mjpg => p,
         else => rows,
     };
@@ -736,11 +736,16 @@ pub const ConvertPixelsOptions = struct {
 /// only for the conversions it cannot do in one pass.
 ///
 /// `src` and `dst` must each hold the image, `imageLen` bytes of it, or the
-/// program stops, in every build. Fails for a format SDL cannot convert
-/// between, and a pitch of 0.
-pub fn convertPixels(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), options: ConvertPixelsOptions) Error!void {
-    expectHolds(src.bytes.len, src.format, width, height, src.pitch);
-    expectHolds(dst.bytes.len, dst.format, width, height, dst.pitch);
+/// program stops, in every build. So it does for a negative size or pitch,
+/// and for a pitch shorter than a row. An image without width or height is
+/// converted at once: SDL is not called. Fails for a format SDL cannot convert
+/// between, and a pitch of 0, and with `error.TooLong` for an image of 2 GiB
+/// or more, whose bytes SDL counts in an `int`.
+pub fn convertPixels(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), options: ConvertPixelsOptions) (Error || err.TooLong)!void {
+    try expectImage(src.bytes.len, src.format, width, height, src.pitch);
+    try expectImage(dst.bytes.len, dst.format, width, height, dst.pitch);
+    // SDL's loops over YUV rows take a size of 0 as 2^32.
+    if (width == 0 or height == 0) return;
     return err.ok(c.surface.SDL_ConvertPixelsAndColorspace(
         width,
         height,
@@ -759,12 +764,15 @@ pub fn convertPixels(width: c_int, height: c_int, src: Image([]const u8), dst: I
 
 /// Premultiplies the color of an image of `width` by `height` pixels by its
 /// alpha, from `src` to `dst`, as `Surface.premultiplyAlpha` does. `src` and
-/// `dst` may be the same bytes. Each must hold the image, `imageLen` bytes
-/// of it, or the program stops, in every build. `linear` does it in linear
+/// `dst` may be the same bytes. Each must hold the image as `convertPixels`
+/// says, or the program stops, in every build, and it fails as that does.
+/// `linear` does it in linear
 /// light, else in sRGB.
-pub fn premultiplyAlpha(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), linear: bool) Error!void {
-    expectHolds(src.bytes.len, src.format, width, height, src.pitch);
-    expectHolds(dst.bytes.len, dst.format, width, height, dst.pitch);
+pub fn premultiplyAlpha(width: c_int, height: c_int, src: Image([]const u8), dst: Image([]u8), linear: bool) (Error || err.TooLong)!void {
+    try expectImage(src.bytes.len, src.format, width, height, src.pitch);
+    try expectImage(dst.bytes.len, dst.format, width, height, dst.pitch);
+    // SDL's loops over YUV rows take a size of 0 as 2^32.
+    if (width == 0 or height == 0) return;
     return err.ok(c.surface.SDL_PremultiplyAlpha(width, height, @backingInt(src.format), src.bytes.ptr, src.pitch, @backingInt(dst.format), dst.bytes.ptr, dst.pitch, linear));
 }
 
@@ -789,6 +797,50 @@ fn rawProps(props: ?Properties) c.properties.SDL_PropertiesID {
 /// Stops the program, in every build, unless `len` bytes hold the image.
 fn expectHolds(len: usize, format: PixelFormat, width: c_int, height: c_int, pitch: c_int) void {
     aegis.assert.invariant(len >= imageLen(format, width, height, pitch), "zplatform.surface: a pixel buffer is shorter than the image it is given for (imageLen)");
+}
+
+/// Checks an image of the caller's that SDL converts by hand: stops the
+/// program, in every build, unless `len` bytes hold it and its shape is one
+/// SDL reads right, and fails for one whose bytes SDL's `int` cannot count.
+/// SDL multiplies height and pitch in one, and rounds the pitch up first
+/// (SDL_surface.c:2419, SDL_yuv.c:243, :1314), and gives a copy of a YUV
+/// image's pixels, 4 bytes each, a pitch in one (SDL_yuv.c:653, :1199).
+fn expectImage(len: usize, format: PixelFormat, width: c_int, height: c_int, pitch: c_int) err.TooLong!void {
+    expectShape(format, width, height, pitch);
+    expectHolds(len, format, width, height, pitch);
+    const max = std.math.maxInt(c_int);
+    if (format.isFourcc() and width > max / 4) return error.TooLong;
+    // Compressed data has its length for a pitch, and no rows.
+    if (format == .mjpg) return;
+    if (@as(i64, height) * pitch >= max) return error.TooLong;
+}
+
+/// Stops the program, in every build, unless the image has a size and a
+/// pitch that `imageLen` measures: SDL trusts both for the caller's own
+/// pixels. It copies `height * pitch` bytes, negative or not, and reads a
+/// whole row of the last one, however short the pitch (SDL_surface.c,
+/// SDL_ConvertPixelsAndColorspace). A pitch of 0 is SDL's to refuse.
+fn expectShape(format: PixelFormat, width: c_int, height: c_int, pitch: c_int) void {
+    const whole = width >= 0 and height >= 0 and pitch >= 0;
+    const rows_fit = whole and (pitch == 0 or width == 0 or height == 0 or pitch >= rowLen(format, width));
+    aegis.assert.invariant(rows_fit, "zplatform.surface: an image was given a negative size or pitch, or a pitch shorter than its rows");
+}
+
+/// The bytes of one row of `width` pixels, of the first plane for a planar
+/// format. 0 for a format whose rows have no fixed length.
+fn rowLen(format: PixelFormat, width: c_int) i64 {
+    const w: i64 = width;
+    return switch (format) {
+        .yv12, .iyuv, .nv12, .nv21 => w,
+        .p010 => 2 * w,
+        .yuy2, .uyvy, .yvyu => @divFloor(w + 1, 2) * 4,
+        else => if (format.isFourcc())
+            0
+        else if (format.bytesPerPixel() != 0)
+            w * format.bytesPerPixel()
+        else
+            @divFloor(w * format.bitsPerPixel() + 7, 8),
+    };
 }
 
 /// Stops the program, in every build, unless `r` lies in `surface`.

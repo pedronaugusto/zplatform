@@ -560,6 +560,30 @@ test "pixels convert and premultiply between caller buffers" {
     try expectError(error.SdlFailed, surface.convertPixels(2, 2, .{ .bytes = &src, .format = .rgba8888, .pitch = 0 }, .{ .bytes = &dst, .format = .rgba8888, .pitch = 8 }, .{}));
 }
 
+test "an image without pixels converts without SDL, and one SDL cannot count is refused" {
+    try headless.setUp();
+    // SDL would copy 100 rows, or take a width of 0 as 2^32.
+    const none: []u8 = &.{};
+    for ([_][2]c_int{ .{ 0, 100 }, .{ 100, 0 }, .{ 0, 0 } }) |size| {
+        for ([_]PixelFormat{ .argb8888, .yuy2, .iyuv, .p010, .mjpg }) |format| {
+            const src: surface.Image([]const u8) = .{ .bytes = none, .format = format, .pitch = 400 };
+            const dst: surface.Image([]u8) = .{ .bytes = none, .format = .argb8888, .pitch = 400 };
+            try surface.convertPixels(size[0], size[1], src, dst, .{});
+            try surface.premultiplyAlpha(size[0], size[1], src, dst, false);
+        }
+    }
+
+    // safe: only the lengths are read; the call fails before the bytes are.
+    var byte: [1]u8 = undefined;
+    const long = @as([*]u8, &byte)[0 .. 1 << 32];
+    const rows: surface.Image([]u8) = .{ .bytes = long, .format = .argb8888, .pitch = 1 << 16 };
+    const rows_read: surface.Image([]const u8) = .{ .bytes = long, .format = .argb8888, .pitch = 1 << 16 };
+    try expectError(error.TooLong, surface.convertPixels(4, 1 << 15, rows_read, rows, .{}));
+    try expectError(error.TooLong, surface.premultiplyAlpha(4, 1 << 15, rows_read, rows, false));
+    // One row, whose copy of 4 bytes a pixel would have a pitch of 0.
+    try expectError(error.TooLong, surface.convertPixels(1 << 30, 1, .{ .bytes = long, .format = .nv12, .pitch = 1 << 30 }, .{ .bytes = long, .format = .rgb332, .pitch = 1 << 30 }, .{}));
+}
+
 test "imageLen counts the planes SDL reads" {
     try headless.setUp();
     try expectEqual(@as(usize, 3 * 16), surface.imageLen(.rgba8888, 4, 3, 16));
@@ -567,6 +591,8 @@ test "imageLen counts the planes SDL reads" {
     try expectEqual(@as(usize, 4 * 3 + 2 * 2 * 2), surface.imageLen(.iyuv, 4, 3, 4));
     try expectEqual(@as(usize, 4 * 3 + 4 * 2), surface.imageLen(.nv12, 4, 3, 4));
     try expectEqual(@as(usize, 8 * 3 + 8 * 2), surface.imageLen(.p010, 4, 3, 8));
+    // SDL rounds an odd chroma pitch up: 40 bytes of Y, then 4 rows of 6.
+    try expectEqual(@as(usize, 5 * 8 + 6 * 4), surface.imageLen(.p010, 2, 8, 5));
     try expectEqual(@as(usize, 1000), surface.imageLen(.mjpg, 64, 64, 1000));
     try expectEqual(@as(usize, 0), surface.imageLen(.rgba8888, 4, -1, 16));
     try expectEqual(@as(usize, 0), surface.imageLen(.rgba8888, 4, 3, 0));
