@@ -501,7 +501,7 @@ test "text input, drops, the clipboard and mouse buttons read through their acce
 
     var button = eventOf(.mouse_button_down);
     button.button.button = c.mouse.SDL_BUTTON_RIGHT;
-    try expectEqual(@import("mouse.zig").MouseButton.right, button.kind().mouse_button_down.getButton());
+    try expectEqual(@import("mouse.zig").Button.right, button.kind().mouse_button_down.getButton());
 
     var common = eventOf(.locale_changed);
     try expectEqual(EventType.locale_changed, common.kind().locale_changed.getType());
@@ -530,13 +530,13 @@ test "joystick and gamepad events hold the API's hat, power state, sensor kind, 
 
     var axis = eventOf(.gamepad_axis_motion);
     axis.gaxis.axis = c.gamepad.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-    try expectEqual(@as(?@import("gamepad.zig").GamepadAxis, .right_trigger), axis.kind().gamepad_axis_motion.getAxis());
+    try expectEqual(@as(?@import("gamepad.zig").Axis, .right_trigger), axis.kind().gamepad_axis_motion.getAxis());
     axis.gaxis.axis = 200;
     try expectEqual(null, axis.gaxis.getAxis());
 
     var button = eventOf(.gamepad_button_down);
     button.gbutton.button = c.gamepad.SDL_GAMEPAD_BUTTON_START;
-    try expectEqual(@as(?@import("gamepad.zig").GamepadButton, .start), button.kind().gamepad_button_down.getButton());
+    try expectEqual(@as(?@import("gamepad.zig").Button, .start), button.kind().gamepad_button_down.getButton());
     button.gbutton.button = 200;
     try expectEqual(null, button.gbutton.getButton());
 }

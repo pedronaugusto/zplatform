@@ -199,7 +199,7 @@ What does allocate:
 - `Stream.putPlanarSamples` interleaves on SDL's stack up to 1,024 bytes
   and allocates a block above that, on every call.
 - A stream's properties group (`Stream.getProperties`), on the first call.
-- `AudioDeviceId.getName`, SDL's per-thread copy on a thread's first read.
+- `audio.DeviceId.getName`, SDL's per-thread copy on a thread's first read.
 - Each frame a camera captures: SDL's camera thread sets the frame's
   rotation property (`src/camera/SDL_camera.c:932`), which allocates the
   property and a copy of its name on every set (`SDL_SetFloatProperty`,

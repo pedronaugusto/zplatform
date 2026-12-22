@@ -53,7 +53,7 @@ const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const thread_class = @import("thread/class.zig");
 const tray_record = @import("tray/record.zig");
-const PixelFormat = @import("pixels.zig").PixelFormat;
+const PixelFormat = @import("pixels.zig").Format;
 const Surface = @import("surface.zig").Surface;
 
 const Error = err.Error;

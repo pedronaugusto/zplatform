@@ -15,10 +15,10 @@ const input_libraries = @import("testing/input_libraries.zig");
 
 const Event = events.Event;
 const Gamepad = gamepad.Gamepad;
-const GamepadAxis = gamepad.GamepadAxis;
-const GamepadButton = gamepad.GamepadButton;
-const GamepadType = gamepad.GamepadType;
-const JoystickId = joystick.JoystickId;
+const GamepadAxis = gamepad.Axis;
+const GamepadButton = gamepad.Button;
+const GamepadType = gamepad.Type;
+const JoystickId = joystick.Id;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -337,7 +337,7 @@ test "a virtual gamepad's touchpad and sensors read back, with their events" {
     try expectEqual(@as(f32, 0.25), touch.x);
     try expectEqual(@as(f32, 0.75), touch.y);
     const reading = find(queued, .gamepad_sensor_update).?.gsensor;
-    try expectEqual(@import("sensor.zig").SensorType.accel, reading.sensor);
+    try expectEqual(@import("sensor.zig").Type.accel, reading.sensor);
     try expectEqual([3]f32{ 1, 2, 3 }, reading.data);
     try expectEqual(@as(u64, 1234), reading.sensor_timestamp);
 
@@ -528,10 +528,10 @@ test "names convert to and from the strings mappings use" {
         try expectEqual(axis, GamepadAxis.fromString(axis.getString().?).?);
     }
 
-    try expectEqual(gamepad.GamepadButtonLabel.a, GamepadType.xbox360.getButtonLabel(.south));
-    try expectEqual(gamepad.GamepadButtonLabel.cross, GamepadType.ps5.getButtonLabel(.south));
-    try expectEqual(gamepad.GamepadButtonLabel.triangle, GamepadType.ps4.getButtonLabel(.north));
-    try expectEqual(gamepad.GamepadButtonLabel.unknown, GamepadType.ps5.getButtonLabel(.back));
+    try expectEqual(gamepad.ButtonLabel.a, GamepadType.xbox360.getButtonLabel(.south));
+    try expectEqual(gamepad.ButtonLabel.cross, GamepadType.ps5.getButtonLabel(.south));
+    try expectEqual(gamepad.ButtonLabel.triangle, GamepadType.ps4.getButtonLabel(.north));
+    try expectEqual(gamepad.ButtonLabel.unknown, GamepadType.ps5.getButtonLabel(.back));
     try expectEqual(@as(usize, 26), GamepadButton.count);
     try expectEqual(@as(usize, 6), GamepadAxis.count);
 }

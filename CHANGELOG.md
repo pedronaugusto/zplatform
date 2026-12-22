@@ -133,7 +133,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   tier and runs the test suite on both in the nightly tier.
 - `docs/threading.md`, `docs/coverage.md` and `docs/testing.md`.
 - Joysticks and gamepads, over `SDL_joystick.h` and `SDL_gamepad.h`:
-  `zplatform.joystick` (`JoystickId`, `*Joystick`, virtual joysticks with
+  `zplatform.joystick` (`Id`, `*Joystick`, virtual joysticks with
   their callbacks as a context's methods, the joystick lock) and
   `zplatform.gamepad` (`*Gamepad`, its buttons, axes, touchpads, sensors and
   mappings). A device unplugged under an open handle makes its calls return
@@ -146,14 +146,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   name and mapping from (UPSTREAM.md); the remedy is close, reload, reopen.
   `gamepad.addMappingsFromIo` and `addMappingsFromFile` read the whole text
   first and add no mapping when it cannot be read to its end.
-- Haptics, over `SDL_haptic.h`: `zplatform.haptic` (`HapticId`, `Haptic`,
+- Haptics, over `SDL_haptic.h`: `zplatform.haptic` (`Id`, `Haptic`,
   bound to the thread that opened it; `Features` and `EffectTypes` as
   flag words; each effect kind as a typed literal of `Effect`; gain,
   autocenter, pause and `unpause`, and rumble). A haptic device removed
   under an open handle has no event of its own: its calls fail with
   `SdlFailed`.
-- Sensors, over `SDL_sensor.h`: `zplatform.sensor` (`SensorId`,
-  `SensorType`, `*Sensor`, `getData` into a caller's slice, which
+- Sensors, over `SDL_sensor.h`: `zplatform.sensor` (`Id`,
+  `Type`, `*Sensor`, `getData` into a caller's slice, which
   allocates nothing).
 - HIDAPI, over `SDL_hidapi.h`: `zplatform.hid` (`init` and `exit`,
   `enumerate` returning a `DeviceList` freed by `SDL_hid_free_enumeration`,
@@ -162,7 +162,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   own, and enumerating or opening before any `init`, stop the program in
   every build. `hid.init` fails with `error.MainNotReady` before `zplatform.init`
   or `app.setMainReady`.
-- Audio, over `SDL_audio.h`: `zplatform.audio` (`AudioDeviceId` with the
+- Audio, over `SDL_audio.h`: `zplatform.audio` (`DeviceId` with the
   default devices and the per-device queries, `Device` opened from one, with
   pause, `unpause`, gain, binding and a postmix callback; `*Stream` with its
   formats, frequency ratio, gain, channel maps, data put and got as bytes or
@@ -172,24 +172,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   the binding functions do not take it, so unbinding it or binding it
   elsewhere, which SDL gets wrong (UPSTREAM.md), does not compile; binding a
   stream that is bound already, or listing one twice, returns
-  `error.AlreadyBound` before SDL is called; `AudioFormat` and `AudioSpec`
+  `error.AlreadyBound` before SDL is called; `Format` and `Spec`
   mirrors; WAV loading from a file or an `*iostream.IoStream`, mixing and
   conversion into `Owned` buffers). Feeding a stream each frame allocates
   nothing once warmed up, bound to a device or not, as tests pin; the puts
   that allocate are in docs/frame.md. Typed samples of another type than the
   stream's format stop the program in safe builds (in every build for a planar
   put, and for a mix whose destination is short of its source).
-- Cameras, over `SDL_camera.h`: `zplatform.camera` (`CameraId`, its
+- Cameras, over `SDL_camera.h`: `zplatform.camera` (`Id`, its
   supported formats as one `Owned` list, `*Camera` with its permission
   state and format, `acquireFrame` returning a `Frame` released with
-  `release`, `CameraSpec`, `Position` and `PermissionState` mirrors).
+  `release`, `Spec`, `Position` and `PermissionState` mirrors).
 - Event payloads hold the API's types: a hat event's `value` is a
   `joystick.Hat`, a battery event's `state` a `joystick.PowerState`, a gamepad
-  sensor event's `sensor` a `sensor.SensorType`, and the device events'
+  sensor event's `sensor` a `sensor.Type`, and the device events'
   `which` the typed IDs, which `events` re-exports. A gamepad axis or button
-  event reads its byte as a `gamepad.GamepadAxis` or `GamepadButton` through
+  event reads its byte as a `gamepad.Axis` or `gamepad.Button` through
   `getAxis` and `getButton`. `joystick.PowerState`, the same type as
-  `power.PowerState`, is open (non-exhaustive), since a battery event may hold
+  `power.State`, is open (non-exhaustive), since a battery event may hold
   a state SDL does not name.
 - The GPU API, over `SDL_gpu.h`: `zplatform.gpu` (driver queries,
   `createDevice`, `createDeviceWithProperties` and `createDeviceWithOptions`

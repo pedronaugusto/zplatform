@@ -24,7 +24,7 @@ const mouse = @import("mouse.zig");
 const Error = err.Error;
 
 /// A touch device's ID, as SDL's `SDL_TouchID`.
-pub const TouchId = enum(c.touch.SDL_TouchID) {
+pub const Id = enum(c.touch.SDL_TouchID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -36,13 +36,13 @@ pub const TouchId = enum(c.touch.SDL_TouchID) {
     /// The string is SDL's copy for the calling thread, allocated once per
     /// distinct name. It stays valid until the thread exits or SDL quits on
     /// it.
-    pub fn getName(self: TouchId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         requireVideo();
         return std.mem.span(try err.nonNull(c.touch.SDL_GetTouchDeviceName(@backingInt(self))));
     }
 
     /// The kind of device. Fails for an ID that names no device.
-    pub fn getType(self: TouchId) Error!TouchDeviceType {
+    pub fn getType(self: Id) Error!DeviceType {
         requireVideo();
         const kind = c.touch.SDL_GetTouchDeviceType(@backingInt(self));
         if (kind == c.touch.SDL_TOUCH_DEVICE_INVALID) return error.SdlFailed;
@@ -53,7 +53,7 @@ pub const TouchId = enum(c.touch.SDL_TouchID) {
     /// one block holding the list and the fingers both. The caller owns it:
     /// free it with `deinit`, after which the fingers are gone too. Fails
     /// for an ID that names no device.
-    pub fn getFingers(self: TouchId) Error!ownership.Owned([]const *const Finger) {
+    pub fn getFingers(self: Id) Error!ownership.Owned([]const *const Finger) {
         requireVideo();
         var count: c_int = 0;
         const array = try err.nonNull(c.touch.SDL_GetTouchFingers(@backingInt(self), &count));
@@ -71,9 +71,9 @@ pub const FingerId = enum(c.touch.SDL_FingerID) {
 };
 
 /// The kind of a touch device, as SDL's `SDL_TouchDeviceType`. SDL's
-/// `SDL_TOUCH_DEVICE_INVALID` is the failure `TouchId.getType` returns as
+/// `SDL_TOUCH_DEVICE_INVALID` is the failure `Id.getType` returns as
 /// an error, not a kind, so it is no field.
-pub const TouchDeviceType = enum(c.touch.SDL_TouchDeviceType) {
+pub const DeviceType = enum(c.touch.SDL_TouchDeviceType) {
     /// A touch screen: touches have window positions.
     direct = c.touch.SDL_TOUCH_DEVICE_DIRECT,
     /// A trackpad whose touches have absolute positions on the pad.
@@ -107,15 +107,15 @@ pub const Finger = extern struct {
 };
 
 /// The mouse ID of the pointer events SDL makes from touches.
-pub const touch_mouse_id: mouse.MouseId = @fromBackingInt(c.touch.SDL_TOUCH_MOUSEID);
+pub const touch_mouse_id: mouse.Id = @fromBackingInt(c.touch.SDL_TOUCH_MOUSEID);
 /// The touch ID of the touch events SDL makes from the mouse.
-pub const mouse_touch_id: TouchId = @fromBackingInt(c.touch.SDL_MOUSE_TOUCHID);
+pub const mouse_touch_id: Id = @fromBackingInt(c.touch.SDL_MOUSE_TOUCHID);
 
 /// The touch devices SDL knows now. Free the list with `deinit`.
-pub fn getDevices() Error!ownership.Owned([]const TouchId) {
+pub fn getDevices() Error!ownership.Owned([]const Id) {
     var count: c_int = 0;
     const array = try err.nonNull(c.touch.SDL_GetTouchDevices(&count));
-    return .adopt(ownership.idSlice(TouchId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// Stops the program unless video is running, before a call SDL 3.4.22

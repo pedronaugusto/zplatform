@@ -4,7 +4,7 @@
 //!
 //! Gamepads start with `zplatform.init(.{ .gamepad = true })`, which starts
 //! joysticks too and loads SDL's mappings. A gamepad is named by its
-//! joystick's `joystick.JoystickId`: `getGamepads` lists them, `isGamepad`
+//! joystick's `joystick.Id`: `getGamepads` lists them, `isGamepad`
 //! tells one apart, `open` gives a `*Gamepad`, and `close` ends it. The
 //! queries by ID are functions here that take the ID, since the ID is the
 //! joystick's.
@@ -50,15 +50,15 @@ const Guid = guid.Guid;
 const IoError = iostream.IoError;
 const IoStream = iostream.IoStream;
 const Joystick = joystick.Joystick;
-const JoystickId = joystick.JoystickId;
+const JoystickId = joystick.Id;
 const ProductId = joystick.ProductId;
 const VendorId = joystick.VendorId;
 const Properties = properties.Properties;
-const SensorType = @import("sensor.zig").SensorType;
+const SensorType = @import("sensor.zig").Type;
 
 /// The kind of a gamepad, as SDL's `SDL_GamepadType`. SDL's
 /// `SDL_GAMEPAD_TYPE_COUNT` counts the kinds and names none.
-pub const GamepadType = enum(c.gamepad.SDL_GamepadType) {
+pub const Type = enum(c.gamepad.SDL_GamepadType) {
     /// Not known.
     unknown = c.gamepad.SDL_GAMEPAD_TYPE_UNKNOWN,
     /// A gamepad SDL knows no more of.
@@ -97,20 +97,20 @@ pub const GamepadType = enum(c.gamepad.SDL_GamepadType) {
     /// The kind `text` names, as a mapping's `type:` field spells it
     /// ("xbox360", "ps5"), in any case; `unknown` for none. Any thread may
     /// call it.
-    pub fn fromString(text: [:0]const u8) GamepadType {
+    pub fn fromString(text: [:0]const u8) Type {
         return typeOf(c.gamepad.SDL_GetGamepadTypeFromString(text));
     }
 
     /// The kind's name, as a mapping spells it, or null for `unknown`. The
     /// string is SDL's and lives as long as the program. Any thread may
     /// call it.
-    pub fn getString(self: GamepadType) ?[:0]const u8 {
+    pub fn getString(self: Type) ?[:0]const u8 {
         return ownership.borrowed(c.gamepad.SDL_GetGamepadStringForType(@backingInt(self)));
     }
 
     /// The label a gamepad of this kind has on `button`. Any thread may
     /// call it.
-    pub fn getButtonLabel(self: GamepadType, button: GamepadButton) GamepadButtonLabel {
+    pub fn getButtonLabel(self: Type, button: Button) ButtonLabel {
         return labelOf(c.gamepad.SDL_GetGamepadButtonLabelForType(@backingInt(self), @backingInt(button)));
     }
 };
@@ -121,7 +121,7 @@ pub const GamepadType = enum(c.gamepad.SDL_GamepadType) {
 /// `SDL_GAMEPAD_BUTTON_INVALID` is its value for no button, which a
 /// wrapper reports as null, and `SDL_GAMEPAD_BUTTON_COUNT` counts the
 /// buttons: it is `count` here.
-pub const GamepadButton = enum(c.gamepad.SDL_GamepadButton) {
+pub const Button = enum(c.gamepad.SDL_GamepadButton) {
     /// The bottom face button (Xbox A, PlayStation cross).
     south = c.gamepad.SDL_GAMEPAD_BUTTON_SOUTH,
     /// The right face button (Xbox B, PlayStation circle).
@@ -189,20 +189,20 @@ pub const GamepadButton = enum(c.gamepad.SDL_GamepadButton) {
 
     /// The button `text` names, as a mapping spells it ("a", "dpup",
     /// "leftshoulder"), or null for none. Any thread may call it.
-    pub fn fromString(text: [:0]const u8) ?GamepadButton {
-        return std.enums.fromInt(GamepadButton, c.gamepad.SDL_GetGamepadButtonFromString(text));
+    pub fn fromString(text: [:0]const u8) ?Button {
+        return std.enums.fromInt(Button, c.gamepad.SDL_GetGamepadButtonFromString(text));
     }
 
     /// The button's name, as a mapping spells it. The string is SDL's and
     /// lives as long as the program. Any thread may call it.
-    pub fn getString(self: GamepadButton) ?[:0]const u8 {
+    pub fn getString(self: Button) ?[:0]const u8 {
         return ownership.borrowed(c.gamepad.SDL_GetGamepadStringForButton(@backingInt(self)));
     }
 };
 
 /// What is printed on a gamepad's face button, as SDL's
 /// `SDL_GamepadButtonLabel`.
-pub const GamepadButtonLabel = enum(c.gamepad.SDL_GamepadButtonLabel) {
+pub const ButtonLabel = enum(c.gamepad.SDL_GamepadButtonLabel) {
     /// Not known, or not a face button.
     unknown = c.gamepad.SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN,
     /// A.
@@ -234,7 +234,7 @@ pub const GamepadButtonLabel = enum(c.gamepad.SDL_GamepadButtonLabel) {
 /// `SDL_GAMEPAD_AXIS_INVALID` is its value for no axis, which a wrapper
 /// reports as null, and `SDL_GAMEPAD_AXIS_COUNT` counts the axes: it is
 /// `count` here.
-pub const GamepadAxis = enum(c.gamepad.SDL_GamepadAxis) {
+pub const Axis = enum(c.gamepad.SDL_GamepadAxis) {
     /// The left stick, across.
     leftx = c.gamepad.SDL_GAMEPAD_AXIS_LEFTX,
     /// The left stick, down.
@@ -261,20 +261,20 @@ pub const GamepadAxis = enum(c.gamepad.SDL_GamepadAxis) {
 
     /// The axis `text` names, as a mapping spells it ("leftx",
     /// "lefttrigger"), or null for none. Any thread may call it.
-    pub fn fromString(text: [:0]const u8) ?GamepadAxis {
-        return std.enums.fromInt(GamepadAxis, c.gamepad.SDL_GetGamepadAxisFromString(text));
+    pub fn fromString(text: [:0]const u8) ?Axis {
+        return std.enums.fromInt(Axis, c.gamepad.SDL_GetGamepadAxisFromString(text));
     }
 
     /// The axis's name, as a mapping spells it. The string is SDL's and
     /// lives as long as the program. Any thread may call it.
-    pub fn getString(self: GamepadAxis) ?[:0]const u8 {
+    pub fn getString(self: Axis) ?[:0]const u8 {
         return ownership.borrowed(c.gamepad.SDL_GetGamepadStringForAxis(@backingInt(self)));
     }
 };
 
 /// What a side of a mapping's binding is, as SDL's
 /// `SDL_GamepadBindingType`.
-pub const GamepadBindingType = enum(c.gamepad.SDL_GamepadBindingType) {
+pub const BindingType = enum(c.gamepad.SDL_GamepadBindingType) {
     /// Nothing.
     none = c.gamepad.SDL_GAMEPAD_BINDTYPE_NONE,
     /// A button.
@@ -293,15 +293,15 @@ pub const GamepadBindingType = enum(c.gamepad.SDL_GamepadBindingType) {
 /// One binding of a gamepad's mapping, as SDL's `SDL_GamepadBinding`: the
 /// joystick input on one side and the gamepad output on the other. Which
 /// field of `input` and `output` holds it is what `input_type` and
-/// `output_type` say; an output button or axis is a `GamepadButton` or
-/// `GamepadAxis` value.
-pub const GamepadBinding = extern struct {
+/// `output_type` say; an output button or axis is a `Button` or
+/// `Axis` value.
+pub const Binding = extern struct {
     /// What the joystick input is.
-    input_type: GamepadBindingType,
+    input_type: BindingType,
     /// The joystick input: a button, an axis's range or a hat's direction.
     input: @FieldType(c.gamepad.SDL_GamepadBinding, "input"),
     /// What the gamepad output is: a button or an axis.
-    output_type: GamepadBindingType,
+    output_type: BindingType,
     /// The gamepad output: a button, or an axis's range.
     output: @FieldType(c.gamepad.SDL_GamepadBinding, "output"),
 
@@ -405,13 +405,13 @@ pub const Gamepad = opaque {
 
     /// The kind of gamepad, as its mapping may override it. Any thread may
     /// call it.
-    pub fn getType(self: *Gamepad) GamepadType {
+    pub fn getType(self: *Gamepad) Type {
         return typeOf(c.gamepad.SDL_GetGamepadType(self.toRaw()));
     }
 
     /// The kind of gamepad its device is, whatever its mapping says. Any
     /// thread may call it.
-    pub fn getRealType(self: *Gamepad) GamepadType {
+    pub fn getRealType(self: *Gamepad) Type {
         return typeOf(c.gamepad.SDL_GetRealGamepadType(self.toRaw()));
     }
 
@@ -492,14 +492,14 @@ pub const Gamepad = opaque {
     /// The gamepad's mapping as its bindings, in one allocation the caller
     /// owns: free it with `deinit`, which frees the bindings with the list.
     /// Fails for a handle SDL does not know. Any thread may call it.
-    pub fn getBindings(self: *Gamepad) Error!ownership.Owned([]const *const GamepadBinding) {
+    pub fn getBindings(self: *Gamepad) Error!ownership.Owned([]const *const Binding) {
         var count: c_int = 0;
         const array = try err.nonNull(c.gamepad.SDL_GetGamepadBindings(self.toRaw(), &count));
-        return .adopt(mirror.cast([]const *const GamepadBinding, ownership.pointerSlice(array, count)));
+        return .adopt(mirror.cast([]const *const Binding, ownership.pointerSlice(array, count)));
     }
 
     /// Whether the gamepad's mapping has `axis`. Any thread may call it.
-    pub fn hasAxis(self: *Gamepad, axis: GamepadAxis) bool {
+    pub fn hasAxis(self: *Gamepad, axis: Axis) bool {
         return c.gamepad.SDL_GamepadHasAxis(self.toRaw(), @backingInt(axis));
     }
 
@@ -507,24 +507,24 @@ pub const Gamepad = opaque {
     /// for a stick, from 0 to `joystick.axis_max` for a trigger; 0 for an
     /// axis the mapping lacks. It allocates nothing. Any thread may call
     /// it.
-    pub fn getAxis(self: *Gamepad, axis: GamepadAxis) i16 {
+    pub fn getAxis(self: *Gamepad, axis: Axis) i16 {
         return c.gamepad.SDL_GetGamepadAxis(self.toRaw(), @backingInt(axis));
     }
 
     /// Whether the gamepad's mapping has `button`. Any thread may call it.
-    pub fn hasButton(self: *Gamepad, button: GamepadButton) bool {
+    pub fn hasButton(self: *Gamepad, button: Button) bool {
         return c.gamepad.SDL_GamepadHasButton(self.toRaw(), @backingInt(button));
     }
 
     /// Whether `button` is down; false for a button the mapping lacks. It
     /// allocates nothing. Any thread may call it.
-    pub fn getButton(self: *Gamepad, button: GamepadButton) bool {
+    pub fn getButton(self: *Gamepad, button: Button) bool {
         return c.gamepad.SDL_GetGamepadButton(self.toRaw(), @backingInt(button));
     }
 
     /// The label printed on `button`, for a face button. Any thread may
     /// call it.
-    pub fn getButtonLabel(self: *Gamepad, button: GamepadButton) GamepadButtonLabel {
+    pub fn getButtonLabel(self: *Gamepad, button: Button) ButtonLabel {
         return labelOf(c.gamepad.SDL_GetGamepadButtonLabel(self.toRaw(), @backingInt(button)));
     }
 
@@ -533,13 +533,13 @@ pub const Gamepad = opaque {
     /// that Apple's GameController framework does not drive, and on every
     /// other platform. See the type's doc for how long it lives. Any thread
     /// may call it.
-    pub fn getAppleSfSymbolsNameForButton(self: *Gamepad, button: GamepadButton) ?[:0]const u8 {
+    pub fn getAppleSfSymbolsNameForButton(self: *Gamepad, button: Button) ?[:0]const u8 {
         return ownership.borrowed(c.gamepad.SDL_GetGamepadAppleSFSymbolsNameForButton(self.toRaw(), @backingInt(button)));
     }
 
     /// The name of the SF Symbols glyph Apple draws `axis` with, or null,
     /// as `getAppleSfSymbolsNameForButton` says. Any thread may call it.
-    pub fn getAppleSfSymbolsNameForAxis(self: *Gamepad, axis: GamepadAxis) ?[:0]const u8 {
+    pub fn getAppleSfSymbolsNameForAxis(self: *Gamepad, axis: Axis) ?[:0]const u8 {
         return ownership.borrowed(c.gamepad.SDL_GetGamepadAppleSFSymbolsNameForAxis(self.toRaw(), @backingInt(axis)));
     }
 
@@ -753,13 +753,13 @@ pub fn getProductVersionForId(id: JoystickId) ?u16 {
 
 /// The kind of gamepad `id` is, as its mapping may override it; `unknown`
 /// for an ID that is no gamepad. Any thread may call it.
-pub fn getTypeForId(id: JoystickId) GamepadType {
+pub fn getTypeForId(id: JoystickId) Type {
     return typeOf(c.gamepad.SDL_GetGamepadTypeForID(@backingInt(id)));
 }
 
 /// The kind of gamepad `id`'s device is, whatever its mapping says. Any
 /// thread may call it.
-pub fn getRealTypeForId(id: JoystickId) GamepadType {
+pub fn getRealTypeForId(id: JoystickId) Type {
     return typeOf(c.gamepad.SDL_GetRealGamepadTypeForID(@backingInt(id)));
 }
 
@@ -888,13 +888,13 @@ pub fn eventsEnabled() bool {
 }
 
 /// SDL's gamepad type, `unknown` for a value the enum lacks.
-fn typeOf(raw: c.gamepad.SDL_GamepadType) GamepadType {
-    return std.enums.fromInt(GamepadType, raw) orelse .unknown;
+fn typeOf(raw: c.gamepad.SDL_GamepadType) Type {
+    return std.enums.fromInt(Type, raw) orelse .unknown;
 }
 
 /// SDL's button label, `unknown` for a value the enum lacks.
-fn labelOf(raw: c.gamepad.SDL_GamepadButtonLabel) GamepadButtonLabel {
-    return std.enums.fromInt(GamepadButtonLabel, raw) orelse .unknown;
+fn labelOf(raw: c.gamepad.SDL_GamepadButtonLabel) ButtonLabel {
+    return std.enums.fromInt(ButtonLabel, raw) orelse .unknown;
 }
 
 /// The player index SDL reports, null for its -1.

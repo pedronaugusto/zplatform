@@ -1,5 +1,5 @@
 //! The system's battery (`SDL_power.h`). A joystick's own battery is
-//! `joystick.Joystick.getPowerInfo`'s to report, in the same `PowerState`.
+//! `joystick.Joystick.getPowerInfo`'s to report, in the same `State`.
 
 const c = @import("c.zig");
 const err = @import("error.zig");
@@ -11,7 +11,7 @@ const Error = err.Error;
 /// an error. The enum is open: a battery event (`events.JoyBatteryEvent`)
 /// holds the state a driver, or the app, put in it, which may be a value
 /// SDL does not name.
-pub const PowerState = enum(c.power.SDL_PowerState) {
+pub const State = enum(c.power.SDL_PowerState) {
     /// Not known.
     unknown = c.power.SDL_POWERSTATE_UNKNOWN,
     /// Not plugged in, running on the battery.
@@ -36,7 +36,7 @@ pub const PowerState = enum(c.power.SDL_PowerState) {
 /// The system's battery, as `getInfo` reads it.
 pub const Info = struct {
     /// Its state.
-    state: PowerState,
+    state: State,
     /// The seconds the charge is estimated to last, or null when that is not
     /// known.
     seconds: ?c_int,
@@ -46,7 +46,7 @@ pub const Info = struct {
     /// What `SDL_GetPowerInfo` returned, and wrote to its two outputs, as an
     /// `Info`: a number below 0 is null. Fails for SDL's
     /// `SDL_POWERSTATE_ERROR`.
-    pub fn fromRaw(state: PowerState.Raw, seconds: c_int, percent: c_int) Error!Info {
+    pub fn fromRaw(state: State.Raw, seconds: c_int, percent: c_int) Error!Info {
         if (state == c.power.SDL_POWERSTATE_ERROR) return error.SdlFailed;
         return .{
             .state = @fromBackingInt(state),

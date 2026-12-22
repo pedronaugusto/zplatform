@@ -48,7 +48,7 @@ test "the desktop and current modes are SDL's own, read in place with typed fiel
     defer init.quitSubSystem(stop);
     const desktop = try display.getDesktopMode();
     try expectEqual(display, desktop.displayID);
-    try expectEqual(pixels.PixelFormat.xrgb8888, desktop.format);
+    try expectEqual(pixels.Format.xrgb8888, desktop.format);
     try expectEqual(@as(c_int, 1024), desktop.w);
     try expectEqual(@as(c_int, 768), desktop.h);
     try expectEqual(@as(f32, 1), desktop.pixel_density);

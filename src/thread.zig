@@ -33,7 +33,7 @@ pub const CreateError = Error || err.MainNotReady;
 /// pthreads, the thread's number on Windows. It is not `std.Thread.Id`,
 /// which is another number on Linux and macOS. The system may give an ended
 /// thread's ID to a new one.
-pub const ThreadId = enum(c.thread.SDL_ThreadID) {
+pub const Id = enum(c.thread.SDL_ThreadID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -190,7 +190,7 @@ pub const Thread = opaque {
     }
 
     /// The thread's ID, or null when the handle has ended.
-    pub fn getId(self: *Thread) ?ThreadId {
+    pub fn getId(self: *Thread) ?Id {
         const id = c.thread.SDL_GetThreadID(self.toRaw());
         return if (id == 0) null else @fromBackingInt(id);
     }
@@ -240,7 +240,7 @@ const ended = "zplatform.thread: SDL does not know this Thread; " ++
     "wait, detach or zplatform.quit ended it, or SDL had no memory to record it";
 
 /// The calling thread's ID, whether SDL started it or not.
-pub fn getCurrentId() ThreadId {
+pub fn getCurrentId() Id {
     return @fromBackingInt(c.thread.SDL_GetCurrentThreadID());
 }
 

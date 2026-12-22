@@ -204,7 +204,7 @@ test "the window surface is the window's size, shows, and is destroyed" {
     try expect(window.hasSurface());
     try expectEqual(@as(c_int, 320), surface.getWidth());
     try expectEqual(@as(c_int, 240), surface.getHeight());
-    try expectEqual(@import("../pixels.zig").PixelFormat.xrgb8888, surface.getFormat());
+    try expectEqual(@import("../pixels.zig").Format.xrgb8888, surface.getFormat());
     try expectEqual(surface, try window.getSurface());
     try window.updateSurface();
     try window.updateSurfaceRects(&.{ .{ .x = 0, .y = 0, .w = 10, .h = 10 }, .{ .x = 20, .y = 20, .w = 5, .h = 5 } });
@@ -230,7 +230,7 @@ test "the window's pixel format is its display's, and its properties carry no na
     try headless.setUp();
     const window = try start(.{});
     defer finish(window);
-    try expectEqual(@import("../pixels.zig").PixelFormat.xrgb8888, try window.getPixelFormat());
+    try expectEqual(@import("../pixels.zig").Format.xrgb8888, try window.getPixelFormat());
     const props = try window.getProperties();
     try expectEqual(@as(?*anyopaque, null), props.get(.SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, null));
     try expectEqual(@as(?*anyopaque, null), props.get(.SDL_PROP_WINDOW_WIN32_HWND_POINTER, null));

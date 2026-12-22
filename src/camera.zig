@@ -2,7 +2,7 @@
 //! offers, and the frames an open camera captures, as surfaces.
 //!
 //! Start cameras with `zplatform.init(.{ .camera = true })`. `getCameras` lists
-//! them by `CameraId`; `CameraId.open` opens one, which asks the user's
+//! them by `Id`; `Id.open` opens one, which asks the user's
 //! permission on platforms that ask it (`Camera.getPermissionState`, and
 //! the `SDL_EVENT_CAMERA_DEVICE_APPROVED` or `_DENIED` event). Once
 //! approved, SDL's camera thread captures frames, and the app takes the
@@ -26,7 +26,7 @@
 //! `SDL_EVENT_CAMERA_DEVICE_REMOVED` (`error.Recoverable.camera_removed`)
 //! for it, and the open `Camera` stays valid until closed: SDL hands out
 //! black frames from it in place of captured ones, so its calls go on
-//! succeeding. Its `CameraId` fails each call once SDL has dropped the
+//! succeeding. Its `Id` fails each call once SDL has dropped the
 //! device.
 //!
 //! SDL has no virtual camera: its dummy driver lists none, so the tests
@@ -48,7 +48,7 @@ const Surface = surface.Surface;
 /// A camera's ID, as SDL's `SDL_CameraID`. It names one camera from when
 /// SDL finds it until it is gone, and is not reused while the program
 /// runs. 0 is no camera. `events.CameraDeviceEvent.which` is one.
-pub const CameraId = enum(c.camera.SDL_CameraID) {
+pub const Id = enum(c.camera.SDL_CameraID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -60,13 +60,13 @@ pub const CameraId = enum(c.camera.SDL_CameraID) {
     /// The string is SDL's copy for the calling thread, allocated on the
     /// thread's first read of it. It stays valid until the thread exits or
     /// SDL quits on it.
-    pub fn getName(self: CameraId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         return ownership.borrowed(c.camera.SDL_GetCameraName(@backingInt(self))) orelse error.SdlFailed;
     }
 
     /// Where the camera faces on a phone or tablet; `unknown` elsewhere,
     /// and for an ID SDL does not know.
-    pub fn getPosition(self: CameraId) Position {
+    pub fn getPosition(self: Id) Position {
         return @fromBackingInt(c.camera.SDL_GetCameraPosition(@backingInt(self)));
     }
 
@@ -75,11 +75,11 @@ pub const CameraId = enum(c.camera.SDL_CameraID) {
     /// may still ask for any format, and SDL converts. Free the list with
     /// `deinit`: the specs are in the same allocation. Fails for an ID SDL
     /// does not know.
-    pub fn getSupportedFormats(self: CameraId) Error!ownership.Owned([]const *const CameraSpec) {
+    pub fn getSupportedFormats(self: Id) Error!ownership.Owned([]const *const Spec) {
         var count: c_int = 0;
         const array = try err.nonNull(c.camera.SDL_GetCameraSupportedFormats(@backingInt(self), &count));
         const specs = ownership.pointerSlice(array, count);
-        return .adopt(mirror.cast([]const *const CameraSpec, specs));
+        return .adopt(mirror.cast([]const *const Spec, specs));
     }
 
     /// Opens the camera. `spec` asks for a format, which SDL gives by
@@ -88,7 +88,7 @@ pub const CameraId = enum(c.camera.SDL_CameraID) {
     /// camera is not usable until they approve (`Camera.getPermissionState`).
     /// Close it with `Camera.close`. Fails for an ID SDL does not know, a
     /// camera open already, and a camera the driver cannot open.
-    pub fn open(self: CameraId, spec: ?CameraSpec) Error!*Camera {
+    pub fn open(self: Id, spec: ?Spec) Error!*Camera {
         const raw: ?*const c.camera.SDL_CameraSpec = if (spec) |*set| mirror.cast(*const c.camera.SDL_CameraSpec, set) else null;
         return .fromRaw(try err.nonNull(c.camera.SDL_OpenCamera(@backingInt(self), raw)));
     }
@@ -96,9 +96,9 @@ pub const CameraId = enum(c.camera.SDL_CameraID) {
 
 /// A camera format, as SDL's `SDL_CameraSpec`: the frames' pixel format,
 /// colorspace and size, and the frame rate as a fraction.
-pub const CameraSpec = extern struct {
+pub const Spec = extern struct {
     /// The frames' pixel format.
-    format: pixels.PixelFormat,
+    format: pixels.Format,
     /// The frames' colorspace.
     colorspace: pixels.Colorspace,
     /// The frames' width, in pixels.
@@ -177,7 +177,7 @@ pub const Camera = opaque {
     }
 
     /// The ID of the camera that was opened.
-    pub fn getId(self: *Camera) CameraId {
+    pub fn getId(self: *Camera) Id {
         return @fromBackingInt(c.camera.SDL_GetCameraID(self.toRaw()));
     }
 
@@ -191,10 +191,10 @@ pub const Camera = opaque {
     /// The format of the frames `acquireFrame` gives: the spec `open` asked
     /// for, or the one SDL chose. Fails until the user approved the
     /// camera.
-    pub fn getFormat(self: *Camera) Error!CameraSpec {
+    pub fn getFormat(self: *Camera) Error!Spec {
         var raw: c.camera.SDL_CameraSpec = undefined;
         try err.ok(c.camera.SDL_GetCameraFormat(self.toRaw(), &raw));
-        return mirror.cast(*const CameraSpec, &raw).*;
+        return mirror.cast(*const Spec, &raw).*;
     }
 
     /// The oldest frame the camera captured that the app has not taken,
@@ -261,8 +261,8 @@ pub fn getCurrentDriver() ?[:0]const u8 {
 
 /// The cameras connected now. Free the list with `deinit`. Fails when
 /// cameras are not running.
-pub fn getCameras() Error!ownership.Owned([]const CameraId) {
+pub fn getCameras() Error!ownership.Owned([]const Id) {
     var count: c_int = 0;
     const array = try err.nonNull(c.camera.SDL_GetCameras(&count));
-    return .adopt(ownership.idSlice(CameraId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }

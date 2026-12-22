@@ -9,7 +9,7 @@ const aegis = @import("aegis");
 const pixels = @import("../pixels.zig");
 const surface = @import("../surface.zig");
 
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 
 /// The bytes one row of `width` pixels of `format` takes: the pixel bytes
 /// SDL copies per row, which a pitch must reach at least for the rows not

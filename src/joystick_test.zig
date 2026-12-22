@@ -13,7 +13,7 @@ const input_libraries = @import("testing/input_libraries.zig");
 const Event = events.Event;
 const Hat = joystick.Hat;
 const Joystick = joystick.Joystick;
-const JoystickId = joystick.JoystickId;
+const JoystickId = joystick.Id;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -101,7 +101,7 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try expectEqual(vendor, id.getVendor());
     try expectEqual(product, id.getProduct());
     try expectEqual(@as(?u16, null), id.getProductVersion());
-    try expectEqual(joystick.JoystickType.flight_stick, id.getType());
+    try expectEqual(joystick.Type.flight_stick, id.getType());
     const info = joystick.getGuidInfo(id.getGuid());
     try expectEqual(vendor, info.vendor);
     try expectEqual(product, info.product);
@@ -114,7 +114,7 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try expectError(error.SdlFailed, none.open());
     try expectEqual(@as(?joystick.VendorId, null), none.getVendor());
     try expectEqual(@as(?joystick.ProductId, null), none.getProduct());
-    try expectEqual(joystick.JoystickType.unknown, none.getType());
+    try expectEqual(joystick.Type.unknown, none.getType());
     try expectEqual(@as([16]u8, @splat(0)), none.getGuid().data);
     const nothing = joystick.getGuidInfo(none.getGuid());
     try expectEqual(@as(?joystick.VendorId, null), nothing.vendor);
@@ -147,7 +147,7 @@ test "an open virtual joystick answers every query, and opens are counted" {
     try expectEqual(@as(?u16, null), js.getProductVersion());
     try expectEqual(@as(?u16, null), js.getFirmwareVersion());
     try expectEqual(@as(?[:0]const u8, null), js.getSerial());
-    try expectEqual(joystick.JoystickType.flight_stick, js.getType());
+    try expectEqual(joystick.Type.flight_stick, js.getType());
     try expectEqual(virtual.id.getGuid().data, js.getGuid().data);
     try expectEqual(@as(c_int, 2), try js.getNumAxes());
     try expectEqual(@as(c_int, 4), try js.getNumButtons());

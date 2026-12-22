@@ -13,7 +13,7 @@ const input_libraries = @import("testing/input_libraries.zig");
 const Effect = haptic.Effect;
 const Features = haptic.Features;
 const Haptic = haptic.Haptic;
-const HapticId = haptic.HapticId;
+const HapticId = haptic.Id;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;

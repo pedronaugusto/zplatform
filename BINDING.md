@@ -179,7 +179,7 @@ with the namespace's own noun dropped where it would repeat:
 `SDL_GetLogPriority` is `log.getPriority`. A function on a typed ID is a
 method of that ID: `SDL_SetNumberProperty(props, …)` is
 `props.setNumber(…)`, unless the method would make two files import each
-other: the gamepad's `SDL_Get*ForID` functions take a `JoystickId`, which
+other: the gamepad's `SDL_Get*ForID` functions take a `joystick.Id`, which
 `joystick.zig` defines, so they are `gamepad.getNameForId(id)` and the like
 (design §14). Every wrapper calls its raw function as
 `c.<file>.SDL_Name`, never through an alias, because the coverage check
@@ -275,7 +275,7 @@ cross SDL as both names the second here, read from the raw layer
 (`@FieldType` of the struct that holds it). `usb.VendorId` and
 `usb.ProductId` are SDL's `Uint16` in the joystick and gamepad calls and
 HIDAPI's `unsigned short` in `SDL_hidapi.h`, so one pair of types serves
-both, and `joystick` and `hid` re-export it. `sensor.SensorType` is
+both, and `joystick` and `hid` re-export it. `sensor.Type` is
 SDL's `SDL_SensorType`, an `int`, and the `Sint32` a gamepad sensor event
 holds.
 
@@ -283,7 +283,7 @@ An SDL alias, a second name for a value that already has one
 (`SDL_PIXELFORMAT_RGBA32`, which is `ABGR8888` or `RGBA8888` by byte
 order; `SDL_COLORSPACE_RGB_DEFAULT`), cannot be a field, since a Zig enum
 holds each value once. It is omitted, and kept as a declaration of the
-enum, `pub const rgba32: PixelFormat = .abgr8888;` chosen by the same
+enum, `pub const rgba32: Format = .abgr8888;` chosen by the same
 condition SDL's header uses. A sentinel SDL's getters return on failure
 (`SDL_BLENDMODE_INVALID`, `SDL_SCALEMODE_INVALID`) is omitted too, and the
 wrapper reports it as an error.
@@ -325,7 +325,7 @@ wrapper reports it as an error.
   (a typed ID, an enum, a flag word), or one that lists the raw field's
   type in `raw_also`. `video.DisplayMode` mirrors
   `SDL_DisplayMode` with its display typed as `DisplayId` and its format as
-  `pixels.PixelFormat`; `message_box.Button` mirrors
+  `pixels.Format`; `message_box.Button` mirrors
   `SDL_MessageBoxButtonData` with typed flags. A struct mirror keeps C's
   field names, since the check pairs them by name. SDL's pointer to its
   struct becomes a pointer to the mirror through `mirror.cast`, so a mode

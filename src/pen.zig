@@ -3,7 +3,7 @@
 //! Pen input arrives as events (`events.PenProximityEvent`,
 //! `events.PenTouchEvent`, `events.PenMotionEvent`,
 //! `events.PenButtonEvent`, `events.PenAxisEvent`), each naming its pen by
-//! a `PenId`. SDL also makes pointer and touch events from pens, from the
+//! a `Id`. SDL also makes pointer and touch events from pens, from the
 //! IDs `pen_mouse_id` and `pen_touch_id`, as SDL's hints set.
 
 const c = @import("c.zig");
@@ -15,7 +15,7 @@ const Error = err.Error;
 
 /// A pen's ID, as SDL's `SDL_PenID`. It names one pen while SDL knows it;
 /// SDL may give the same pen a new ID after it leaves proximity.
-pub const PenId = enum(c.pen.SDL_PenID) {
+pub const Id = enum(c.pen.SDL_PenID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -23,7 +23,7 @@ pub const PenId = enum(c.pen.SDL_PenID) {
 
     /// The kind of pen: on the screen it draws on, or on a separate
     /// tablet. Fails for an ID SDL does not know. Any thread may call it.
-    pub fn getDeviceType(self: PenId) Error!PenDeviceType {
+    pub fn getDeviceType(self: Id) Error!DeviceType {
         const kind = c.pen.SDL_GetPenDeviceType(@backingInt(self));
         if (kind == c.pen.SDL_PEN_DEVICE_TYPE_INVALID) return error.SdlFailed;
         return @fromBackingInt(kind);
@@ -31,12 +31,12 @@ pub const PenId = enum(c.pen.SDL_PenID) {
 };
 
 /// The mouse ID of the pointer events SDL makes from pens.
-pub const pen_mouse_id: mouse.MouseId = @fromBackingInt(c.pen.SDL_PEN_MOUSEID);
+pub const pen_mouse_id: mouse.Id = @fromBackingInt(c.pen.SDL_PEN_MOUSEID);
 /// The touch ID of the touch events SDL makes from pens.
-pub const pen_touch_id: touch.TouchId = @fromBackingInt(c.pen.SDL_PEN_TOUCHID);
+pub const pen_touch_id: touch.Id = @fromBackingInt(c.pen.SDL_PEN_TOUCHID);
 
 /// A pen's state, as SDL's `SDL_PenInputFlags`.
-pub const PenInputFlags = packed struct(c.pen.SDL_PenInputFlags) {
+pub const InputFlags = packed struct(c.pen.SDL_PenInputFlags) {
     /// The pen touches the surface.
     down: bool = false,
     /// Button 1 is held.
@@ -65,7 +65,7 @@ pub const PenInputFlags = packed struct(c.pen.SDL_PenInputFlags) {
 /// reports changed. A newer SDL may report more, so the enum is open.
 /// SDL's `SDL_PEN_AXIS_COUNT` counts them and names none: it is `count`
 /// here, not a field.
-pub const PenAxis = enum(c.pen.SDL_PenAxis) {
+pub const Axis = enum(c.pen.SDL_PenAxis) {
     /// How hard the pen presses, from 0 to 1.
     pressure = c.pen.SDL_PEN_AXIS_PRESSURE,
     /// The tilt left or right, from -90 to 90 degrees, positive to the
@@ -98,9 +98,9 @@ pub const PenAxis = enum(c.pen.SDL_PenAxis) {
 };
 
 /// The kind of a pen, as SDL's `SDL_PenDeviceType`. SDL's
-/// `SDL_PEN_DEVICE_TYPE_INVALID` is the failure `PenId.getDeviceType`
+/// `SDL_PEN_DEVICE_TYPE_INVALID` is the failure `Id.getDeviceType`
 /// returns as an error, not a kind, so it is no field.
-pub const PenDeviceType = enum(c.pen.SDL_PenDeviceType) {
+pub const DeviceType = enum(c.pen.SDL_PenDeviceType) {
     /// The platform does not say.
     unknown = c.pen.SDL_PEN_DEVICE_TYPE_UNKNOWN,
     /// The pen draws on the screen it touches.

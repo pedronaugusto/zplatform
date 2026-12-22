@@ -74,7 +74,7 @@ pub fn delayPrecise(span: Nanoseconds) void {
 
 /// A timer's ID, as SDL's `SDL_TimerID`. SDL hands them out in increasing
 /// order, from 1.
-pub const TimerId = enum(c.timer.SDL_TimerID) {
+pub const Id = enum(c.timer.SDL_TimerID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -84,7 +84,7 @@ pub const TimerId = enum(c.timer.SDL_TimerID) {
 /// A millisecond timer, from `add`.
 pub const Timer = struct {
     /// SDL's ID for it, which the callback also receives.
-    id: TimerId,
+    id: Id,
     /// The pair SDL holds.
     token: callback.Token(c.timer.SDL_TimerCallback),
 
@@ -104,7 +104,7 @@ pub const Timer = struct {
 /// A nanosecond timer, from `addNs`.
 pub const TimerNs = struct {
     /// SDL's ID for it, which the callback also receives.
-    id: TimerId,
+    id: Id,
     /// The pair SDL holds.
     token: callback.Token(c.timer.SDL_NSTimerCallback),
 
@@ -126,7 +126,7 @@ pub const AddError = err.Error || err.MainNotReady;
 /// timer; it may return `interval` to keep it.
 ///
 /// `context` points to a value whose type has
-/// `pub fn fire(self, id: TimerId, interval: Milliseconds) Milliseconds`.
+/// `pub fn fire(self, id: Id, interval: Milliseconds) Milliseconds`.
 /// It must stay valid until the timer is removed and any call already
 /// running has returned. The timer thread runs every timer's calls one after
 /// another, so a slow `fire` delays the others.
@@ -144,7 +144,7 @@ pub fn add(interval: Milliseconds, context: anytype) AddError!Timer {
 }
 
 /// `add` in nanoseconds: `context` has
-/// `pub fn fire(self, id: TimerId, interval: Nanoseconds) Nanoseconds`.
+/// `pub fn fire(self, id: Id, interval: Nanoseconds) Nanoseconds`.
 /// It needs SDL's main thread as `add` does.
 pub fn addNs(interval: Nanoseconds, context: anytype) AddError!TimerNs {
     if (!try main_thread.isRecorded()) return error.MainNotReady;

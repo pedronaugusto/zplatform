@@ -9,7 +9,7 @@ const headless = @import("testing/headless.zig");
 
 const IoStream = iostream.IoStream;
 const Surface = surface.Surface;
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 const Color = pixels.Color;
 const Rect = c.rect.SDL_Rect;
 

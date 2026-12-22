@@ -499,7 +499,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   NULL check, and `SDL_GetVideoDevice()` is NULL until video starts. The
   public functions that reach it are `SDL_GetTouchDeviceName`,
   `SDL_GetTouchDeviceType` and `SDL_GetTouchFingers`. zplatform's
-  `TouchId` methods assert that video is running.
+  `touch.Id` methods assert that video is running.
 - **The Windows and GDK entry calls fail elsewhere rather than doing
   nothing.** `SDL_RegisterApp`, `SDL_UnregisterApp` and
   `SDL_GDKSuspendComplete` set "That operation is not supported" on every
@@ -629,7 +629,7 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   one recording channel, and 44,100 Hz (`src/audio/SDL_audio.c:1847-1854`),
   so that one app's low request does not set the hardware for every later
   one. `SDL_OpenAudioDevice`'s doc calls the spec a request but not this.
-  `AudioDeviceId.open`'s doc says so, and the disk driver test reads the
+  `audio.DeviceId.open`'s doc says so, and the disk driver test reads the
   floor back.
 - **A no-copy buffer outlives its last read.** SDL releases a
   `SDL_PutAudioStreamDataNoCopy` buffer when a read moves past its track

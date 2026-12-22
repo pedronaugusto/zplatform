@@ -419,7 +419,7 @@ test "a texture's format, size, access and modulation read back" {
     defer f.finish();
     const texture = try f.renderer.createTexture(.argb8888, .streaming, 5, 3);
     defer texture.destroy();
-    try expectEqual(pixels.PixelFormat.argb8888, texture.getFormat());
+    try expectEqual(pixels.Format.argb8888, texture.getFormat());
     try expectEqual(@as(c_int, 5), texture.getWidth());
     try expectEqual(@as(c_int, 3), texture.getHeight());
     try expectEqual(render.FSize{ .w = 5, .h = 3 }, try texture.getSize());
@@ -476,7 +476,7 @@ test "creating a texture fails for no size, too large a size and no format, and 
     try create.set(.SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, 2);
     const texture = try r.createTextureWithProperties(create);
     defer texture.destroy();
-    try expectEqual(pixels.PixelFormat.abgr8888, texture.getFormat());
+    try expectEqual(pixels.Format.abgr8888, texture.getFormat());
     try expectEqual(@as(c_int, 6), texture.getWidth());
     try r.setTarget(texture);
     try r.setTarget(null);

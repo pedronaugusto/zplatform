@@ -46,7 +46,7 @@ pub const Keystroke = keys.Keystroke;
 /// when SDL reports it added (`SDL_EVENT_KEYBOARD_ADDED`) until it is
 /// removed. 0 stands for no particular keyboard: a key event SDL could
 /// not trace to one, or one the app pushed.
-pub const KeyboardId = enum(c.keyboard.SDL_KeyboardID) {
+pub const Id = enum(c.keyboard.SDL_KeyboardID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -58,7 +58,7 @@ pub const KeyboardId = enum(c.keyboard.SDL_KeyboardID) {
     /// The string is SDL's copy for the calling thread, allocated once per
     /// distinct name. It stays valid until the thread exits or SDL quits on
     /// it.
-    pub fn getName(self: KeyboardId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         thread_class.main();
         return std.mem.span(try err.nonNull(c.keyboard.SDL_GetKeyboardNameForID(@backingInt(self))));
     }
@@ -74,11 +74,11 @@ pub fn has() bool {
 /// includes some mice, KVM switches and power buttons, so wait for a key
 /// from one before treating it as in use. Free the list with `deinit`.
 /// Call it on the main thread.
-pub fn getKeyboards() Error!ownership.Owned([]const KeyboardId) {
+pub fn getKeyboards() Error!ownership.Owned([]const Id) {
     thread_class.main();
     var count: c_int = 0;
     const array = try err.nonNull(c.keyboard.SDL_GetKeyboards(&count));
-    return .adopt(ownership.idSlice(KeyboardId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// The window with the keyboard focus, or null for none. Call it on the
@@ -92,14 +92,14 @@ pub fn getFocus() ?*Window {
 }
 
 /// Which keys are down, by position: SDL's own array, read in place.
-pub const KeyboardState = struct {
+pub const State = struct {
     /// One entry per scancode, `Scancode.count` of them: true while that
     /// key is down.
     keys: []const bool,
 
     /// Whether the key at `position` is down. False for a value past the
     /// array, which no key reports.
-    pub fn isPressed(self: KeyboardState, position: Scancode) bool {
+    pub fn isPressed(self: State, position: Scancode) bool {
         const index = c_enum.unsigned(@backingInt(position));
         return index < self.keys.len and self.keys[index];
     }
@@ -114,7 +114,7 @@ pub const KeyboardState = struct {
 /// press and release between two pumps never shows. The key events are
 /// exact where this is not. Any thread may call it, and it allocates
 /// nothing.
-pub fn getState() KeyboardState {
+pub fn getState() State {
     var count: c_int = 0;
     const array = c.keyboard.SDL_GetKeyboardState(&count) orelse
         aegis.assert.never("SDL_GetKeyboardState returns SDL's static array, never NULL");

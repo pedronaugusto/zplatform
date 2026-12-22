@@ -355,7 +355,7 @@ pub fn getDxgiOutputInfo(display: video.DisplayId) Error!DxgiOutput {
 /// range to it. Fails with `error.NotSupported` off Linux.
 ///
 /// `id` is the kernel's number for the thread, `std.Thread.getCurrentId()`
-/// on it, not a `thread.ThreadId`. Do not pass 0 for the calling thread: the
+/// on it, not a `thread.Id`. Do not pass 0 for the calling thread: the
 /// kernel takes it, RealtimeKit does not.
 ///
 /// Lowering a nice value needs a privilege. When the kernel refuses, SDL

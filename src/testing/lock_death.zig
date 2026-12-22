@@ -386,7 +386,7 @@ fn expectNotReady(result: anytype) !void {
 const Never = struct {
     answers: u32 = 0,
 
-    pub fn fire(_: *Never, _: zplatform.timer.TimerId, _: zplatform.timer.Milliseconds) zplatform.timer.Milliseconds {
+    pub fn fire(_: *Never, _: zplatform.timer.Id, _: zplatform.timer.Milliseconds) zplatform.timer.Milliseconds {
         return .fromRaw(0);
     }
 
@@ -396,7 +396,7 @@ const Never = struct {
 };
 
 const NeverNs = struct {
-    pub fn fire(_: *NeverNs, _: zplatform.timer.TimerId, _: zplatform.timer.Nanoseconds) zplatform.timer.Nanoseconds {
+    pub fn fire(_: *NeverNs, _: zplatform.timer.Id, _: zplatform.timer.Nanoseconds) zplatform.timer.Nanoseconds {
         return .fromRaw(0);
     }
 };

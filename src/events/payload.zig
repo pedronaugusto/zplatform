@@ -105,7 +105,7 @@ pub const KeyboardDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The keyboard.
-    which: keyboard.KeyboardId,
+    which: keyboard.Id,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_KeyboardDeviceEvent;
@@ -121,7 +121,7 @@ pub const KeyboardEvent = extern struct {
     /// The window with the keyboard focus, if any.
     windowID: WindowId,
     /// The keyboard, or 0 when SDL cannot tell.
-    which: keyboard.KeyboardId,
+    which: keyboard.Id,
     /// The key's position.
     scancode: keyboard.Scancode,
     /// The key's symbol, by the current layout.
@@ -315,7 +315,7 @@ pub const MouseDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The mouse.
-    which: mouse.MouseId,
+    which: mouse.Id,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_MouseDeviceEvent;
@@ -332,9 +332,9 @@ pub const MouseMotionEvent = extern struct {
     windowID: WindowId,
     /// The mouse, `touch.touch_mouse_id` or `pen.pen_mouse_id` for one
     /// SDL made from touch or pen input, or 0 when SDL cannot tell.
-    which: mouse.MouseId,
+    which: mouse.Id,
     /// The buttons held.
-    state: mouse.MouseButtonFlags,
+    state: mouse.ButtonFlags,
     /// The position on x, in the window.
     x: f32,
     /// The position on y, in the window.
@@ -359,7 +359,7 @@ pub const MouseButtonEvent = extern struct {
     /// The window with the mouse focus, if any.
     windowID: WindowId,
     /// The mouse, as `MouseMotionEvent.which` says.
-    which: mouse.MouseId,
+    which: mouse.Id,
     /// The button's number; `getButton` has it typed.
     button: u8,
     /// Whether the button is down.
@@ -376,7 +376,7 @@ pub const MouseButtonEvent = extern struct {
     pub const Raw = c.events.SDL_MouseButtonEvent;
 
     /// The button.
-    pub fn getButton(self: *const MouseButtonEvent) mouse.MouseButton {
+    pub fn getButton(self: *const MouseButtonEvent) mouse.Button {
         return @fromBackingInt(self.button);
     }
 };
@@ -391,13 +391,13 @@ pub const MouseWheelEvent = extern struct {
     /// The window with the mouse focus, if any.
     windowID: WindowId,
     /// The mouse, as `MouseMotionEvent.which` says.
-    which: mouse.MouseId,
+    which: mouse.Id,
     /// The scroll across, positive to the right.
     x: f32,
     /// The scroll along, positive away from the user.
     y: f32,
     /// Whether the platform flips the amounts.
-    direction: mouse.MouseWheelDirection,
+    direction: mouse.WheelDirection,
     /// The pointer's position on x, in the window.
     mouse_x: f32,
     /// The pointer's position on y, in the window.
@@ -419,7 +419,7 @@ pub const JoyAxisEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The axis's index.
     axis: u8,
     padding1: u8,
@@ -441,7 +441,7 @@ pub const JoyBallEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The trackball's index.
     ball: u8,
     padding1: u8,
@@ -464,7 +464,7 @@ pub const JoyHatEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The hat's index.
     hat: u8,
     /// The hat's position.
@@ -485,7 +485,7 @@ pub const JoyButtonEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The button's index.
     button: u8,
     /// Whether the button is down.
@@ -506,7 +506,7 @@ pub const JoyDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_JoyDeviceEvent;
@@ -520,7 +520,7 @@ pub const JoyBatteryEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The battery's state.
     state: joystick.PowerState,
     /// The charge left, from 0 to 100, or -1 when unknown.
@@ -538,7 +538,7 @@ pub const GamepadAxisEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The axis, as SDL's `Uint8`; `getAxis` has it typed.
     axis: u8,
     padding1: u8,
@@ -551,10 +551,10 @@ pub const GamepadAxisEvent = extern struct {
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadAxisEvent;
 
-    /// The axis, or null for a value `gamepad.GamepadAxis` does not name
+    /// The axis, or null for a value `gamepad.Axis` does not name
     /// (an event the app pushed may hold one).
-    pub fn getAxis(self: *const GamepadAxisEvent) ?gamepad.GamepadAxis {
-        return std.enums.fromInt(gamepad.GamepadAxis, self.axis);
+    pub fn getAxis(self: *const GamepadAxisEvent) ?gamepad.Axis {
+        return std.enums.fromInt(gamepad.Axis, self.axis);
     }
 };
 
@@ -567,7 +567,7 @@ pub const GamepadButtonEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The button, as SDL's `Uint8`; `getButton` has it typed.
     button: u8,
     /// Whether the button is down.
@@ -578,10 +578,10 @@ pub const GamepadButtonEvent = extern struct {
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadButtonEvent;
 
-    /// The button, or null for a value `gamepad.GamepadButton` does not
+    /// The button, or null for a value `gamepad.Button` does not
     /// name (an event the app pushed may hold one).
-    pub fn getButton(self: *const GamepadButtonEvent) ?gamepad.GamepadButton {
-        return std.enums.fromInt(gamepad.GamepadButton, self.button);
+    pub fn getButton(self: *const GamepadButtonEvent) ?gamepad.Button {
+        return std.enums.fromInt(gamepad.Button, self.button);
     }
 };
 
@@ -595,7 +595,7 @@ pub const GamepadDeviceEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_GamepadDeviceEvent;
@@ -610,7 +610,7 @@ pub const GamepadTouchpadEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The touchpad's index.
     touchpad: i32,
     /// The finger's index.
@@ -634,9 +634,9 @@ pub const GamepadSensorEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The gamepad's joystick.
-    which: joystick.JoystickId,
+    which: joystick.Id,
     /// The kind of sensor.
-    sensor: sensor.SensorType,
+    sensor: sensor.Type,
     /// The reading, up to three values.
     data: [3]f32,
     /// When the sensor took the reading, in nanoseconds on its own clock,
@@ -705,7 +705,7 @@ pub const TouchFingerEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The touch device.
-    touchID: touch.TouchId,
+    touchID: touch.Id,
     /// The finger, for as long as it touches.
     fingerID: touch.FingerId,
     /// The position on x, from 0 to 1 across the window (a touch screen)
@@ -754,11 +754,11 @@ pub const PenProximityEvent = extern struct {
     /// The window with the pen focus, if any.
     windowID: WindowId,
     /// The pen.
-    which: pen.PenId,
+    which: pen.Id,
     /// The pen's state.
-    pen_state: pen.PenInputFlags,
+    pen_state: pen.InputFlags,
     /// The kind of pen.
-    device_type: pen.PenDeviceType,
+    device_type: pen.DeviceType,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_PenProximityEvent;
@@ -774,15 +774,15 @@ pub const PenMotionEvent = extern struct {
     /// The window with the pen focus, if any.
     windowID: WindowId,
     /// The pen.
-    which: pen.PenId,
+    which: pen.Id,
     /// The pen's state.
-    pen_state: pen.PenInputFlags,
+    pen_state: pen.InputFlags,
     /// The position on x, in the window.
     x: f32,
     /// The position on y, in the window.
     y: f32,
     /// The kind of pen.
-    device_type: pen.PenDeviceType,
+    device_type: pen.DeviceType,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_PenMotionEvent;
@@ -798,9 +798,9 @@ pub const PenTouchEvent = extern struct {
     /// The window with the pen focus, if any.
     windowID: WindowId,
     /// The pen.
-    which: pen.PenId,
+    which: pen.Id,
     /// The pen's state.
-    pen_state: pen.PenInputFlags,
+    pen_state: pen.InputFlags,
     /// The position on x, in the window.
     x: f32,
     /// The position on y, in the window.
@@ -810,7 +810,7 @@ pub const PenTouchEvent = extern struct {
     /// Whether the pen is down.
     down: bool,
     /// The kind of pen.
-    device_type: pen.PenDeviceType,
+    device_type: pen.DeviceType,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_PenTouchEvent;
@@ -826,9 +826,9 @@ pub const PenButtonEvent = extern struct {
     /// The window with the pen focus, if any.
     windowID: WindowId,
     /// The pen.
-    which: pen.PenId,
+    which: pen.Id,
     /// The pen's state.
-    pen_state: pen.PenInputFlags,
+    pen_state: pen.InputFlags,
     /// The position on x, in the window.
     x: f32,
     /// The position on y, in the window.
@@ -838,7 +838,7 @@ pub const PenButtonEvent = extern struct {
     /// Whether the button is down.
     down: bool,
     /// The kind of pen.
-    device_type: pen.PenDeviceType,
+    device_type: pen.DeviceType,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_PenButtonEvent;
@@ -854,19 +854,19 @@ pub const PenAxisEvent = extern struct {
     /// The window with the pen focus, if any.
     windowID: WindowId,
     /// The pen.
-    which: pen.PenId,
+    which: pen.Id,
     /// The pen's state.
-    pen_state: pen.PenInputFlags,
+    pen_state: pen.InputFlags,
     /// The position on x, in the window.
     x: f32,
     /// The position on y, in the window.
     y: f32,
     /// The axis that changed.
-    axis: pen.PenAxis,
-    /// Its new value, in the axis's range (`pen.PenAxis` says it).
+    axis: pen.Axis,
+    /// Its new value, in the axis's range (`pen.Axis` says it).
     value: f32,
     /// The kind of pen.
-    device_type: pen.PenDeviceType,
+    device_type: pen.DeviceType,
 
     /// SDL's type, which this one mirrors field for field.
     pub const Raw = c.events.SDL_PenAxisEvent;
@@ -939,7 +939,7 @@ pub const SensorEvent = extern struct {
     /// When the event was made.
     timestamp: Ticks,
     /// The sensor.
-    which: sensor.SensorId,
+    which: sensor.Id,
     /// The reading, up to six values, as the sensor's type says.
     data: [6]f32,
     /// When the sensor took the reading, in nanoseconds on its own clock,

@@ -3,15 +3,15 @@
 //! WAV files, mixing and conversion.
 //!
 //! Start audio with `zplatform.init(.{ .audio = true })`. A device SDL knows is
-//! an `AudioDeviceId`: a physical device from `getPlaybackDevices` or
-//! `getRecordingDevices`, or `AudioDeviceId.default_playback` and
+//! an `DeviceId`: a physical device from `getPlaybackDevices` or
+//! `getRecordingDevices`, or `DeviceId.default_playback` and
 //! `default_recording`, which follow the system's default. Opening one
-//! (`AudioDeviceId.open`) gives a `Device`, the app's own logical device
+//! (`DeviceId.open`) gives a `Device`, the app's own logical device
 //! on it, which `Device.close` ends. Sound reaches a device through a
 //! `Stream` bound to it: the app puts samples in one format, the device
 //! takes them out in its own, and SDL converts, resamples and mixes:
 //!
-//!     const device = try audio.AudioDeviceId.default_playback.open(null);
+//!     const device = try audio.DeviceId.default_playback.open(null);
 //!     defer device.close();
 //!     const stream = try audio.createStream(.{ .format = .@"f32", .channels = 2, .freq = 48000 }, null);
 //!     defer stream.destroy();
@@ -79,7 +79,7 @@ const IoStream = @import("iostream.zig").IoStream;
 /// declarations `s16`, `s32` and `f32`, chosen by the target's byte order
 /// as SDL's header chooses them. SDL's `SDL_AUDIO_MASK_*` constants are the
 /// format's bit fields, not formats: the methods read them.
-pub const AudioFormat = enum(c.audio.SDL_AudioFormat) {
+pub const Format = enum(c.audio.SDL_AudioFormat) {
     /// No format, or one SDL does not know.
     unknown = c.audio.SDL_AUDIO_UNKNOWN,
     /// Unsigned 8-bit samples.
@@ -119,15 +119,15 @@ pub const AudioFormat = enum(c.audio.SDL_AudioFormat) {
 
     const big_endian = builtin.target.cpu.arch.endian() == .big;
     /// `SDL_AUDIO_S16`: signed 16-bit samples in the target's byte order.
-    pub const s16: AudioFormat = if (big_endian) .s16be else .s16le;
+    pub const s16: Format = if (big_endian) .s16be else .s16le;
     /// `SDL_AUDIO_S32`: signed 32-bit samples in the target's byte order.
-    pub const s32: AudioFormat = if (big_endian) .s32be else .s32le;
+    pub const s32: Format = if (big_endian) .s32be else .s32le;
     /// `SDL_AUDIO_F32`: 32-bit float samples in the target's byte order.
-    pub const @"f32": AudioFormat = if (big_endian) .f32be else .f32le;
+    pub const @"f32": Format = if (big_endian) .f32be else .f32le;
 
     /// The format of Zig's sample type `T` in the target's byte order:
     /// `u8`, `i8`, `i16`, `i32` or `f32`. Any other type does not compile.
-    pub fn of(comptime T: type) AudioFormat {
+    pub fn of(comptime T: type) Format {
         return switch (T) {
             u8 => .u8,
             i8 => .s8,
@@ -140,62 +140,62 @@ pub const AudioFormat = enum(c.audio.SDL_AudioFormat) {
 
     /// The format with these properties, as SDL's
     /// `SDL_DEFINE_AUDIO_FORMAT` makes it. `bits` is the size of a sample.
-    pub fn define(signed: bool, big_endian_order: bool, float: bool, bits: u8) AudioFormat {
+    pub fn define(signed: bool, big_endian_order: bool, float: bool, bits: u8) Format {
         return @fromBackingInt(c_enum.fromUnsigned(c.audio.SDL_DEFINE_AUDIO_FORMAT(@intFromBool(signed), @intFromBool(big_endian_order), @intFromBool(float), bits)));
     }
 
     /// The size of a sample, in bits.
-    pub fn bitSize(self: AudioFormat) u8 {
+    pub fn bitSize(self: Format) u8 {
         // safe: SDL_AUDIO_BITSIZE masks the format with 0xFF.
         return @intCast(c.audio.SDL_AUDIO_BITSIZE(@backingInt(self)));
     }
 
     /// The size of a sample, in bytes.
-    pub fn byteSize(self: AudioFormat) u8 {
+    pub fn byteSize(self: Format) u8 {
         // safe: SDL_AUDIO_BYTESIZE is the 8-bit bit size over 8.
         return @intCast(c.audio.SDL_AUDIO_BYTESIZE(@backingInt(self)));
     }
 
     /// Whether the samples are floats.
-    pub fn isFloat(self: AudioFormat) bool {
+    pub fn isFloat(self: Format) bool {
         return c.audio.SDL_AUDIO_ISFLOAT(@backingInt(self)) != 0;
     }
 
     /// Whether the samples are integers.
-    pub fn isInt(self: AudioFormat) bool {
+    pub fn isInt(self: Format) bool {
         return c.audio.SDL_AUDIO_ISINT(@backingInt(self));
     }
 
     /// Whether the samples are big-endian.
-    pub fn isBigEndian(self: AudioFormat) bool {
+    pub fn isBigEndian(self: Format) bool {
         return c.audio.SDL_AUDIO_ISBIGENDIAN(@backingInt(self)) != 0;
     }
 
     /// Whether the samples are little-endian.
-    pub fn isLittleEndian(self: AudioFormat) bool {
+    pub fn isLittleEndian(self: Format) bool {
         return c.audio.SDL_AUDIO_ISLITTLEENDIAN(@backingInt(self));
     }
 
     /// Whether the samples are signed.
-    pub fn isSigned(self: AudioFormat) bool {
+    pub fn isSigned(self: Format) bool {
         return c.audio.SDL_AUDIO_ISSIGNED(@backingInt(self)) != 0;
     }
 
     /// Whether the samples are unsigned.
-    pub fn isUnsigned(self: AudioFormat) bool {
+    pub fn isUnsigned(self: Format) bool {
         return c.audio.SDL_AUDIO_ISUNSIGNED(@backingInt(self));
     }
 
     /// SDL's name for the format (`"SDL_AUDIO_S16LE"`), and
     /// `"SDL_AUDIO_UNKNOWN"` for one it does not know. The string is SDL's,
     /// and lives as long as the program.
-    pub fn getName(self: AudioFormat) [:0]const u8 {
+    pub fn getName(self: Format) [:0]const u8 {
         return ownership.borrowed(c.audio.SDL_GetAudioFormatName(@backingInt(self))).?;
     }
 
     /// The byte that fills a buffer of this format with silence: 0x80 for
     /// `u8`, 0 for every other format.
-    pub fn getSilenceValue(self: AudioFormat) u8 {
+    pub fn getSilenceValue(self: Format) u8 {
         // safe: SDL returns 0x80 or 0.
         return @intCast(c.audio.SDL_GetSilenceValueForFormat(@backingInt(self)));
     }
@@ -204,9 +204,9 @@ pub const AudioFormat = enum(c.audio.SDL_AudioFormat) {
 /// A format of audio data, as SDL's `SDL_AudioSpec`: the sample format,
 /// the number of interleaved channels (1 to 8; SDL's order for each count
 /// is in `SDL_audio.h`), and the sample frames per second.
-pub const AudioSpec = extern struct {
+pub const Spec = extern struct {
     /// The sample format.
-    format: AudioFormat,
+    format: Format,
     /// The number of channels.
     channels: c_int,
     /// The sample frames per second.
@@ -216,7 +216,7 @@ pub const AudioSpec = extern struct {
     pub const Raw = c.audio.SDL_AudioSpec;
 
     /// The size of a sample frame, one sample for each channel, in bytes.
-    pub fn frameSize(self: AudioSpec) usize {
+    pub fn frameSize(self: Spec) usize {
         return c.audio.SDL_AUDIO_FRAMESIZE(.{ .format = @backingInt(self.format), .channels = self.channels, .freq = self.freq });
     }
 };
@@ -226,7 +226,7 @@ pub const AudioSpec = extern struct {
 /// `id`). A physical device's ID names it from when SDL finds it until it
 /// is gone, and is not reused while the program runs. 0 is no device.
 /// `events.AudioDeviceEvent.which` is one.
-pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
+pub const DeviceId = enum(c.audio.SDL_AudioDeviceID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -234,10 +234,10 @@ pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
 
     /// The system's default playback device, whichever it is when asked.
     /// A device opened through it follows the default as it changes.
-    pub const default_playback: AudioDeviceId = @fromBackingInt(c.audio.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+    pub const default_playback: DeviceId = @fromBackingInt(c.audio.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
     /// The system's default recording device, whichever it is when asked.
     /// A device opened through it follows the default as it changes.
-    pub const default_recording: AudioDeviceId = @fromBackingInt(c.audio.SDL_AUDIO_DEVICE_DEFAULT_RECORDING);
+    pub const default_recording: DeviceId = @fromBackingInt(c.audio.SDL_AUDIO_DEVICE_DEFAULT_RECORDING);
 
     /// The device's name, as the system reports it; for an opened device,
     /// its physical device's, and for a default ID, the current default's.
@@ -246,7 +246,7 @@ pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
     /// The string is SDL's copy for the calling thread, allocated on the
     /// thread's first read of it. It stays valid until the thread exits or
     /// SDL quits on it.
-    pub fn getName(self: AudioDeviceId) Error![:0]const u8 {
+    pub fn getName(self: DeviceId) Error![:0]const u8 {
         return ownership.borrowed(c.audio.SDL_GetAudioDeviceName(@backingInt(self))) orelse error.SdlFailed;
     }
 
@@ -255,18 +255,18 @@ pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
     /// may change later (`SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED`). A device
     /// not open reports the format SDL would prefer. Fails for an ID SDL
     /// does not know and when audio is not running.
-    pub fn getFormat(self: AudioDeviceId) Error!DeviceFormat {
+    pub fn getFormat(self: DeviceId) Error!DeviceFormat {
         var raw: c.audio.SDL_AudioSpec = undefined;
         var frames: c_int = 0;
         try err.ok(c.audio.SDL_GetAudioDeviceFormat(@backingInt(self), &raw, &frames));
-        return .{ .spec = mirror.cast(*const AudioSpec, &raw).*, .sample_frames = frames };
+        return .{ .spec = mirror.cast(*const Spec, &raw).*, .sample_frames = frames };
     }
 
     /// The device's channel map: for each channel of its format, the
     /// channel of SDL's order it carries. Null for SDL's own order, which
     /// most devices use. Free the list with `deinit`. Fails for an ID SDL
     /// does not know and when audio is not running.
-    pub fn getChannelMap(self: AudioDeviceId) Error!?ownership.Owned([]const c_int) {
+    pub fn getChannelMap(self: DeviceId) Error!?ownership.Owned([]const c_int) {
         var count: c_int = 0;
         const map = c.audio.SDL_GetAudioDeviceChannelMap(@backingInt(self), &count);
         return channelMap(map, count) orelse
@@ -277,13 +277,13 @@ pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
     /// Whether the ID is a physical device's, and not a device the app
     /// opened. Read from the ID's bits, for any value: the default IDs
     /// count as physical.
-    pub fn isPhysical(self: AudioDeviceId) bool {
+    pub fn isPhysical(self: DeviceId) bool {
         return c.audio.SDL_IsAudioDevicePhysical(@backingInt(self));
     }
 
     /// Whether the ID is a playback device's, and not a recording one's.
     /// Read from the ID's bits, for any value.
-    pub fn isPlayback(self: AudioDeviceId) bool {
+    pub fn isPlayback(self: DeviceId) bool {
         return c.audio.SDL_IsAudioDevicePlayback(@backingInt(self));
     }
 
@@ -301,22 +301,22 @@ pub const AudioDeviceId = enum(c.audio.SDL_AudioDeviceID) {
     /// logical device on its physical device. Fails for an ID SDL does not
     /// know, a removed device asked for by ID, and when audio is not
     /// running.
-    pub fn open(self: AudioDeviceId, spec: ?AudioSpec) Error!Device {
+    pub fn open(self: DeviceId, spec: ?Spec) Error!Device {
         const id = try err.nonZero(c.audio.SDL_OpenAudioDevice(@backingInt(self), rawSpec(&spec)));
         return .{ .id = @fromBackingInt(id) };
     }
 };
 
-/// A device's format, as `AudioDeviceId.getFormat` reads it.
+/// A device's format, as `DeviceId.getFormat` reads it.
 pub const DeviceFormat = struct {
     /// The format the device runs at.
-    spec: AudioSpec,
+    spec: Spec,
     /// The size of the device's buffer, in sample frames: the most SDL
     /// takes from or gives a stream at once.
     sample_frames: c_int,
 };
 
-/// A logical device the app opened with `AudioDeviceId.open`: its own
+/// A logical device the app opened with `DeviceId.open`: its own
 /// pause state, gain and streams on a physical device. Close it with
 /// `close`. Its `id` is what SDL's events name it by.
 ///
@@ -325,7 +325,7 @@ pub const DeviceFormat = struct {
 /// is removed it goes on as a stand-in, as the module's doc says.
 pub const Device = struct {
     /// The device's ID, which SDL's events carry.
-    id: AudioDeviceId,
+    id: DeviceId,
 
     /// Closes the device, unbinding its streams, which stay valid. SDL
     /// closes the physical device when its last logical device closes,
@@ -415,7 +415,7 @@ pub const Device = struct {
     /// returned `Postmix` is removed.
     ///
     /// `context` points to a value whose type has
-    /// `pub fn postmix(self, spec: audio.AudioSpec, buffer: []f32) void`.
+    /// `pub fn postmix(self, spec: audio.Spec, buffer: []f32) void`.
     /// It runs on SDL's audio thread for the device, with the physical
     /// device's lock held, so every call on any logical device of the same
     /// hardware waits for it: it must be quick, and must not call the
@@ -486,7 +486,7 @@ fn PostmixAdapter(comptime Context: type) type {
             // safe: buflen is positive here.
             const bytes: usize = @intCast(buflen);
             const samples = ownership.writableCounted(f32, buffer orelse return, bytes / @sizeOf(f32));
-            context.postmix(mirror.cast(*const AudioSpec, spec orelse return).*, samples);
+            context.postmix(mirror.cast(*const Spec, spec orelse return).*, samples);
         }
     };
 }
@@ -581,9 +581,9 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// leaves that end as it is. Data put before keeps the format it was
         /// put in. SDL ignores, without failing, the end a bound device sets:
         /// the output of a playback stream, the input of a recording one. Fails
-        /// for a format SDL does not convert (`AudioFormat`'s fields), a
+        /// for a format SDL does not convert (`Format`'s fields), a
         /// channel count outside 1 to 8, and a rate that is not positive.
-        pub fn setFormat(self: *Self, input: ?AudioSpec, output: ?AudioSpec) Error!void {
+        pub fn setFormat(self: *Self, input: ?Spec, output: ?Spec) Error!void {
             return err.ok(c.audio.SDL_SetAudioStreamFormat(self.toRaw(), rawSpec(&input), rawSpec(&output)));
         }
 
@@ -668,7 +668,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         }
 
         /// Queues `samples`, interleaved, as `putData` does, typed: `T` is the
-        /// sample type of the input format (`AudioFormat.of`). In Debug and
+        /// sample type of the input format (`Format.of`). In Debug and
         /// ReleaseSafe a stream whose input format is another stops the
         /// program, naming both; the check takes the stream's lock once more,
         /// and is compiled out of ReleaseFast and ReleaseSmall. Fails as
@@ -718,7 +718,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// past it. Channels past the input's count are ignored, and missing
         /// ones are silent. SDL copies the samples.
         ///
-        /// `T` must be the input format's sample type (`AudioFormat.of`): SDL
+        /// `T` must be the input format's sample type (`Format.of`): SDL
         /// reads each buffer at the size of the input's samples, so another
         /// type would have it read past the caller's buffers. The call reads
         /// the stream's input format first, under its lock, and stops the
@@ -826,7 +826,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         }
 
         /// The device the stream is bound to, or null when it is not bound.
-        pub fn getDevice(self: *Self) ?AudioDeviceId {
+        pub fn getDevice(self: *Self) ?DeviceId {
             const id = c.audio.SDL_GetAudioStreamDevice(self.toRaw());
             return if (id == 0) null else @fromBackingInt(id);
         }
@@ -910,7 +910,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         fn checkFormat(self: *Self, comptime side: Side, comptime T: type, comptime function: []const u8) void {
             const formats = self.getFormat();
             const spec = @field(formats, @tagName(side)) orelse return;
-            if (spec.format == AudioFormat.of(T)) return;
+            if (spec.format == Format.of(T)) return;
             wrongFormat(function, @typeName(T), @tagName(side), spec.format);
         }
 
@@ -920,7 +920,7 @@ fn StreamOf(comptime kind: StreamKind) type {
         fn checkFormatAlways(self: *Self, comptime T: type) void {
             const input = self.getFormat().input orelse return;
             aegis.assert.invariant(
-                input.format == AudioFormat.of(T),
+                input.format == Format.of(T),
                 "zplatform.audio: putPlanarSamples was given samples of another type than the stream's input format",
             );
         }
@@ -930,9 +930,9 @@ fn StreamOf(comptime kind: StreamKind) type {
 /// The formats of a stream's two ends, as `Stream.getFormat` reads them.
 pub const StreamFormat = struct {
     /// The format data is put in, or null when not set.
-    input: ?AudioSpec,
+    input: ?Spec,
     /// The format data comes out in, or null when not set.
-    output: ?AudioSpec,
+    output: ?Spec,
 };
 
 /// A stream's lock, held from `Stream.lock` until `unlock`, which must be
@@ -1063,25 +1063,25 @@ pub fn getCurrentDriver() ?[:0]const u8 {
 
 /// The playback devices connected now, removed ones left out. Free the
 /// list with `deinit`. Fails when audio is not running.
-pub fn getPlaybackDevices() Error!ownership.Owned([]const AudioDeviceId) {
+pub fn getPlaybackDevices() Error!ownership.Owned([]const DeviceId) {
     var count: c_int = 0;
     const array = try err.nonNull(c.audio.SDL_GetAudioPlaybackDevices(&count));
-    return .adopt(ownership.idSlice(AudioDeviceId, array, count));
+    return .adopt(ownership.idSlice(DeviceId, array, count));
 }
 
 /// The recording devices connected now, removed ones left out. Free the
 /// list with `deinit`. Fails when audio is not running.
-pub fn getRecordingDevices() Error!ownership.Owned([]const AudioDeviceId) {
+pub fn getRecordingDevices() Error!ownership.Owned([]const DeviceId) {
     var count: c_int = 0;
     const array = try err.nonNull(c.audio.SDL_GetAudioRecordingDevices(&count));
-    return .adopt(ownership.idSlice(AudioDeviceId, array, count));
+    return .adopt(ownership.idSlice(DeviceId, array, count));
 }
 
 /// A new stream converting `input` to `output`; either may be null and
 /// set later (`Stream.setFormat`, or by binding it to a device). Destroy it
 /// with `destroy`. Audio need not be running. Fails for a format SDL does
 /// not convert, as `Stream.setFormat` does.
-pub fn createStream(input: ?AudioSpec, output: ?AudioSpec) Error!*Stream {
+pub fn createStream(input: ?Spec, output: ?Spec) Error!*Stream {
     return .fromRaw(try err.nonNull(c.audio.SDL_CreateAudioStream(rawSpec(&input), rawSpec(&output))));
 }
 
@@ -1093,8 +1093,8 @@ pub fn createStream(input: ?AudioSpec, output: ?AudioSpec) Error!*Stream {
 /// that. Destroying the stream closes the device. The stream is a
 /// `DeviceStream`, whose binding cannot change: it has no `unbind`, and
 /// `Device.bindStream`, `bindStreams` and `unbindStreams` do not take it
-/// (`DeviceStream` has why). Fails as `AudioDeviceId.open` does.
-pub fn openDeviceStream(id: AudioDeviceId, spec: ?AudioSpec) Error!*DeviceStream {
+/// (`DeviceStream` has why). Fails as `DeviceId.open` does.
+pub fn openDeviceStream(id: DeviceId, spec: ?Spec) Error!*DeviceStream {
     return .fromRaw(try err.nonNull(c.audio.SDL_OpenAudioDeviceStream(@backingInt(id), rawSpec(&spec), null, null)));
 }
 
@@ -1119,7 +1119,7 @@ const max_streams = std.math.maxInt(c_int);
 /// `deinit`.
 pub const Wav = struct {
     /// The format of `data`.
-    spec: AudioSpec,
+    spec: Spec,
     /// The samples, interleaved, as SDL decoded them: PCM as it is, and
     /// ADPCM, A-law and mu-law decoded to 16-bit samples.
     data: ownership.Owned([]u8),
@@ -1156,7 +1156,7 @@ const RawWav = struct {
 
     fn adopt(self: *const RawWav) Error!Wav {
         const data = try err.nonNull(self.data);
-        return .{ .spec = mirror.cast(*const AudioSpec, &self.spec).*, .data = .adopt(ownership.writableBytes(data, self.len)) };
+        return .{ .spec = mirror.cast(*const Spec, &self.spec).*, .data = .adopt(ownership.writableBytes(data, self.len)) };
     }
 };
 
@@ -1167,7 +1167,7 @@ const RawWav = struct {
 /// SDL. `dst` holds `src.len` bytes or more; a shorter one stops the
 /// program, in every build. Fails for a format SDL does not mix, and with
 /// `error.TooLong` past SDL's `Uint32`.
-pub fn mix(dst: []u8, src: []const u8, format: AudioFormat, volume: f32) Error!void {
+pub fn mix(dst: []u8, src: []const u8, format: Format, volume: f32) Error!void {
     aegis.assert.invariant(dst.len >= src.len, "zplatform.audio: mix was given a destination shorter than its source");
     const len = aegis.int.cast(u32, src.len) catch return error.TooLong;
     return err.ok(c.audio.SDL_MixAudio(dst.ptr, src.ptr, @backingInt(format), len, volume));
@@ -1178,11 +1178,11 @@ pub fn mix(dst: []u8, src: []const u8, format: AudioFormat, volume: f32) Error!v
 /// sound converted once on loading. Fails for a format SDL does not
 /// convert, data that is not a whole number of sample frames, and with
 /// `error.TooLong` past SDL's `int`.
-pub fn convertSamples(input: AudioSpec, data: []const u8, output: AudioSpec) Error!ownership.Owned([]u8) {
+pub fn convertSamples(input: Spec, data: []const u8, output: Spec) Error!ownership.Owned([]u8) {
     const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
     var converted: ?[*]u8 = null;
     var converted_len: c_int = 0;
-    try err.ok(c.audio.SDL_ConvertAudioSamples(rawSpec(&@as(?AudioSpec, input)), data.ptr, len, rawSpec(&@as(?AudioSpec, output)), &converted, &converted_len));
+    try err.ok(c.audio.SDL_ConvertAudioSamples(rawSpec(&@as(?Spec, input)), data.ptr, len, rawSpec(&@as(?Spec, output)), &converted, &converted_len));
     // safe: SDL fills a length no less than 0 on success.
     return .adopt(ownership.writableBytes(try err.nonNull(converted), @intCast(converted_len)));
 }
@@ -1199,14 +1199,14 @@ const max_frame_size = max_channels * 4;
 const format_checks = builtin.optimize.runtimeSafety();
 
 /// `spec`, as SDL takes an optional spec.
-fn rawSpec(spec: *const ?AudioSpec) ?*const c.audio.SDL_AudioSpec {
+fn rawSpec(spec: *const ?Spec) ?*const c.audio.SDL_AudioSpec {
     return if (spec.*) |*set| mirror.cast(*const c.audio.SDL_AudioSpec, set) else null;
 }
 
 /// A spec SDL filled, or null for its format of 0, a spec not set.
-fn setSpec(raw: *const c.audio.SDL_AudioSpec) ?AudioSpec {
+fn setSpec(raw: *const c.audio.SDL_AudioSpec) ?Spec {
     if (raw.format == c.audio.SDL_AUDIO_UNKNOWN) return null;
-    return mirror.cast(*const AudioSpec, raw).*;
+    return mirror.cast(*const Spec, raw).*;
 }
 
 /// A channel map SDL returned, or null for its NULL.
@@ -1217,7 +1217,7 @@ fn channelMap(map: ?[*]c_int, count: c_int) ?ownership.Owned([]const c_int) {
     return .adopt(ownership.counted(c_int, entries, len));
 }
 
-fn wrongFormat(comptime function: []const u8, sample: []const u8, side: []const u8, format: AudioFormat) noreturn {
+fn wrongFormat(comptime function: []const u8, sample: []const u8, side: []const u8, format: Format) noreturn {
     @branchHint(.cold);
     std.debug.panic("zplatform.audio: {s} was given {s} samples for a stream whose {s} format is {s}", .{
         function, sample, side, format.getName(),

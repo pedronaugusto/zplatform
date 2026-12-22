@@ -132,7 +132,7 @@ test "keyboards list, report focus, and name only the keyboards SDL knows" {
     const list = try keyboard.getKeyboards();
     defer list.deinit();
     for (list.items) |id| _ = try id.getName();
-    try expectError(error.SdlFailed, @as(keyboard.KeyboardId, @fromBackingInt(0xdead)).getName());
+    try expectError(error.SdlFailed, @as(keyboard.Id, @fromBackingInt(0xdead)).getName());
     try expect(std.mem.find(u8, err.lastError(), "not found") != null or err.lastError().len > 0);
     _ = keyboard.getFocus();
     keyboard.reset();

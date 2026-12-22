@@ -689,7 +689,7 @@ fn checkStructMirror(comptime what: []const u8, comptime T: type, comptime tally
 /// that stands for it bit for bit:
 ///
 /// - a mirror whose `Raw` it is (a typed ID, an enum, a flag word, a
-///   struct mirror), or that lists it in `raw_also` (`sensor.SensorType`
+///   struct mirror), or that lists it in `raw_also` (`sensor.Type`
 ///   for a gamepad sensor event's `Sint32`);
 /// - an aegis scalar listed in `scalar_twins` with that raw type (an event's
 ///   `timestamp`, `timer.Ticks`, for SDL's `Uint64`);
@@ -920,7 +920,7 @@ comptime {
     // host builds (no msvc but on Windows). Zig's own C type sizes, read
     // here for every target, cover the rest: `unsigned short` is
     // 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
-    // (`sensor.SensorType`) on each.
+    // (`sensor.Type`) on each.
     for (package_targets) |triple| {
         const arch, const tag, const abi = triple;
         const os: std.Target.Os = .{ .tag = tag, .version_range = .{ .none = {} } };

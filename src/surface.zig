@@ -35,7 +35,7 @@ const blend_mode = @import("blend_mode.zig");
 
 const Error = err.Error;
 const IoStream = iostream.IoStream;
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 const Colorspace = pixels.Colorspace;
 const Palette = pixels.Palette;
 const Color = pixels.Color;
@@ -122,7 +122,7 @@ pub const Surface = opaque {
 
     /// A new surface of `width` by `height` pixels in `format`, its pixels
     /// all zero bytes. The caller owns it: free it with `destroy`. Fails for
-    /// a negative size, `PixelFormat.unknown`, or a size whose bytes
+    /// a negative size, `pixels.Format.unknown`, or a size whose bytes
     /// overflow.
     pub fn create(width: c_int, height: c_int, format: PixelFormat) Error!*Surface {
         return fromRaw(try err.nonNull(c.surface.SDL_CreateSurface(width, height, @backingInt(format))));
@@ -488,7 +488,7 @@ pub const Surface = opaque {
     }
 
     /// A copy of the surface in `format`. The caller owns the copy: free it
-    /// with `destroy`. Fails for `PixelFormat.unknown` and a format SDL
+    /// with `destroy`. Fails for `pixels.Format.unknown` and a format SDL
     /// cannot convert to.
     pub fn convert(self: *Surface, format: PixelFormat) Error!*Surface {
         return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurface(self.toRaw(), @backingInt(format))));
@@ -667,7 +667,7 @@ pub const Surface = opaque {
 /// The bytes SDL reads or writes for an image of `width` by `height` pixels
 /// in `format`, `pitch` bytes from one row to the next: `height * pitch`,
 /// plus the chroma planes of a planar YUV format, laid out as SDL lays
-/// them. For `PixelFormat.mjpg`, whose data is compressed, SDL takes the
+/// them. For `pixels.Format.mjpg`, whose data is compressed, SDL takes the
 /// byte count as the pitch. 0 when a size or the pitch is not positive.
 pub fn imageLen(format: PixelFormat, width: c_int, height: c_int, pitch: c_int) usize {
     if (width <= 0 or height <= 0 or pitch <= 0) return 0;

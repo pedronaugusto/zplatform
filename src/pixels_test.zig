@@ -7,7 +7,7 @@ const pixels = @import("pixels.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 const Colorspace = pixels.Colorspace;
 const Palette = pixels.Palette;
 
@@ -58,14 +58,14 @@ test "the predicates and accessors read the format's fields" {
     try expectEqual(@as(?pixels.BitmapOrder, .none), PixelFormat.index8.bitmapOrder());
     try expectEqual(@as(?pixels.BitmapOrder, .@"1234"), PixelFormat.index1msb.bitmapOrder());
     try expectEqual(@as(?pixels.BitmapOrder, .@"4321"), PixelFormat.index4lsb.bitmapOrder());
-    try expectEqual(@as(?pixels.PixelType, .index1), PixelFormat.index1lsb.pixelType());
+    try expectEqual(@as(?pixels.Type, .index1), PixelFormat.index1lsb.pixelType());
     try expectEqual(@as(u8, 1), PixelFormat.index1lsb.bitsPerPixel());
     try expectEqual(@as(u8, 0), PixelFormat.index1lsb.bytesPerPixel());
     try expectEqual(@as(?pixels.PackedOrder, null), PixelFormat.index8.packedOrder());
 
     const rgba = PixelFormat.rgba8888;
     try expect(rgba.isPacked() and rgba.isAlpha() and !rgba.isIndexed() and !rgba.isArray() and !rgba.isFourcc());
-    try expectEqual(@as(?pixels.PixelType, .packed32), rgba.pixelType());
+    try expectEqual(@as(?pixels.Type, .packed32), rgba.pixelType());
     try expectEqual(@as(?pixels.PackedOrder, .rgba), rgba.packedOrder());
     try expectEqual(@as(?pixels.PackedLayout, .@"8888"), rgba.packedLayout());
     try expectEqual(@as(?pixels.ArrayOrder, null), rgba.arrayOrder());
@@ -83,7 +83,7 @@ test "the predicates and accessors read the format's fields" {
 
     const yuy2 = PixelFormat.yuy2;
     try expect(yuy2.isFourcc() and !yuy2.isPacked() and !yuy2.isIndexed() and !yuy2.isAlpha());
-    try expectEqual(@as(?pixels.PixelType, null), yuy2.pixelType());
+    try expectEqual(@as(?pixels.Type, null), yuy2.pixelType());
     try expectEqual(@as(u8, 0), yuy2.bitsPerPixel());
     try expectEqual(@as(u8, 2), yuy2.bytesPerPixel());
     try expectEqual(@as(u8, 1), PixelFormat.nv12.bytesPerPixel());

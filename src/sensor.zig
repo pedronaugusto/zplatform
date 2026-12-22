@@ -26,7 +26,7 @@ const Properties = properties.Properties;
 /// A sensor's ID, as SDL's `SDL_SensorID`. It names one sensor from when
 /// SDL finds it until it is removed, and is never reused while the program
 /// runs. 0 is no sensor. `events.SensorEvent.which` is one.
-pub const SensorId = enum(c.sensor.SDL_SensorID) {
+pub const Id = enum(c.sensor.SDL_SensorID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -38,33 +38,33 @@ pub const SensorId = enum(c.sensor.SDL_SensorID) {
     /// The string is SDL's copy for the calling thread, allocated once per
     /// distinct name. It stays valid until the thread exits or SDL quits on
     /// it.
-    pub fn getName(self: SensorId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         return ownership.borrowed(c.sensor.SDL_GetSensorNameForID(@backingInt(self))) orelse error.SdlFailed;
     }
 
     /// The kind of sensor. Fails for an ID that names no sensor.
-    pub fn getType(self: SensorId) Error!SensorType {
+    pub fn getType(self: Id) Error!Type {
         return typeOf(c.sensor.SDL_GetSensorTypeForID(@backingInt(self)));
     }
 
     /// The platform's own number for the kind of sensor (Android's
     /// `Sensor.getType()`, a Windows sensor type's index). Fails for an ID
     /// that names no sensor, which SDL reports as -1.
-    pub fn getNonPortableType(self: SensorId) Error!c_int {
+    pub fn getNonPortableType(self: Id) Error!c_int {
         return err.nonNegative(c.sensor.SDL_GetSensorNonPortableTypeForID(@backingInt(self)));
     }
 
     /// Opens the sensor. Fails for an ID that names no sensor. SDL counts
     /// opens: a sensor opened again is the same `*Sensor`, and it stays
     /// open until each open has its `close`.
-    pub fn open(self: SensorId) Error!*Sensor {
+    pub fn open(self: Id) Error!*Sensor {
         return .fromRaw(try err.nonNull(c.sensor.SDL_OpenSensor(@backingInt(self))));
     }
 
     /// The open sensor with this ID, or null when it is not open. This is a
     /// lookup: it does not open the sensor or count an open, so it is not
     /// the caller's to close.
-    pub fn getSensor(self: SensorId) ?*Sensor {
+    pub fn getSensor(self: Id) ?*Sensor {
         return .fromRawOptional(c.sensor.SDL_GetSensorFromID(@backingInt(self)));
     }
 };
@@ -83,7 +83,7 @@ pub const SensorId = enum(c.sensor.SDL_SensorID) {
 /// x (pitch), y (yaw) and z (roll), positive counter-clockwise looking down
 /// the axis. The `_l` and `_r` kinds are a split controller's left and
 /// right halves (Joy-Cons).
-pub const SensorType = enum(c.sensor.SDL_SensorType) {
+pub const Type = enum(c.sensor.SDL_SensorType) {
     /// A sensor SDL does not classify; `getNonPortableType` says what it is.
     unknown = c.sensor.SDL_SENSOR_UNKNOWN,
     /// An accelerometer.
@@ -157,7 +157,7 @@ pub const Sensor = opaque {
     }
 
     /// The kind of sensor. Fails for a sensor that is not open.
-    pub fn getType(self: *Sensor) Error!SensorType {
+    pub fn getType(self: *Sensor) Error!Type {
         return typeOf(c.sensor.SDL_GetSensorType(self.toRaw()));
     }
 
@@ -168,13 +168,13 @@ pub const Sensor = opaque {
     }
 
     /// The sensor's ID. Fails for a sensor that is not open.
-    pub fn getId(self: *Sensor) Error!SensorId {
+    pub fn getId(self: *Sensor) Error!Id {
         return @fromBackingInt(try err.nonZero(c.sensor.SDL_GetSensorID(self.toRaw())));
     }
 
     /// Copies the sensor's latest values into `values`, as SDL last read
     /// them: an accelerometer and a gyroscope have three, in the units
-    /// `SensorType` gives. SDL keeps 16 values a sensor and fills no more
+    /// `Type` gives. SDL keeps 16 values a sensor and fills no more
     /// than that, or than `values` holds; a value the sensor does not have
     /// is 0. SDL reads the device as events are pumped (unless
     /// `SDL_HINT_AUTO_UPDATE_SENSORS` is off), or on `update`. The call
@@ -193,10 +193,10 @@ pub const Sensor = opaque {
 
 /// The sensors SDL knows now, empty when there are none or the sensor
 /// subsystem is not running. Free the list with `deinit`.
-pub fn getSensors() Error!ownership.Owned([]const SensorId) {
+pub fn getSensors() Error!ownership.Owned([]const Id) {
     var count: c_int = 0;
     const array = try err.nonNull(c.sensor.SDL_GetSensors(&count));
-    return .adopt(ownership.idSlice(SensorId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// Reads every open sensor and looks for sensors added or removed. SDL does
@@ -207,8 +207,8 @@ pub fn update() void {
     c.sensor.SDL_UpdateSensors();
 }
 
-/// The `SensorType` SDL returned, or a failure for its `SDL_SENSOR_INVALID`.
-fn typeOf(raw: c.sensor.SDL_SensorType) Error!SensorType {
+/// The `Type` SDL returned, or a failure for its `SDL_SENSOR_INVALID`.
+fn typeOf(raw: c.sensor.SDL_SensorType) Error!Type {
     if (raw == c.sensor.SDL_SENSOR_INVALID) return error.SdlFailed;
     return @fromBackingInt(raw);
 }

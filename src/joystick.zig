@@ -3,9 +3,9 @@
 //! (`gamepad`) is a joystick SDL has a mapping for.
 //!
 //! Joysticks start with `zplatform.init(.{ .joystick = true })` (or `.gamepad`,
-//! which starts them too). A joystick SDL has found is a `JoystickId`, from
+//! which starts them too). A joystick SDL has found is a `Id`, from
 //! when SDL reports it added (`SDL_EVENT_JOYSTICK_ADDED`) until it is
-//! removed; `JoystickId.open` gives a `*Joystick`, which `close` ends.
+//! removed; `Id.open` gives a `*Joystick`, which `close` ends.
 //!
 //! Each frame, update and read:
 //!
@@ -53,7 +53,7 @@ const Properties = properties.Properties;
 /// `error.Disconnected` when the device was unplugged under the handle.
 pub const DeviceError = Error || err.Disconnected;
 
-const SensorType = @import("sensor.zig").SensorType;
+const SensorType = @import("sensor.zig").Type;
 
 /// A joystick's ID, as SDL's `SDL_JoystickID`, which gamepads share: a
 /// gamepad is a joystick SDL has a mapping for. It names one device from
@@ -64,7 +64,7 @@ const SensorType = @import("sensor.zig").SensorType;
 /// string they return is SDL's copy for the calling thread, kept until the
 /// thread ends or SDL quits; the first read of each string on a thread
 /// allocates it.
-pub const JoystickId = enum(c.joystick.SDL_JoystickID) {
+pub const Id = enum(c.joystick.SDL_JoystickID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -74,21 +74,21 @@ pub const JoystickId = enum(c.joystick.SDL_JoystickID) {
     /// `Joystick.close`. Opening a joystick that is open already returns
     /// the same handle and counts one more open. Fails for an ID SDL does
     /// not know. Any thread may call it.
-    pub fn open(self: JoystickId) Error!*Joystick {
+    pub fn open(self: Id) Error!*Joystick {
         return .fromRaw(try err.nonNull(c.joystick.SDL_OpenJoystick(@backingInt(self))));
     }
 
     /// The joystick's handle if it is open, or null when it is not, or the
     /// ID names no joystick. This is a lookup: whoever opened it closes it.
     /// Any thread may call it.
-    pub fn getJoystick(self: JoystickId) ?*Joystick {
+    pub fn getJoystick(self: Id) ?*Joystick {
         return .fromRawOptional(c.joystick.SDL_GetJoystickFromID(@backingInt(self)));
     }
 
     /// The joystick's name. Fails for an ID SDL does not know, or a
     /// joystick with no name. See the type's doc for how long it lives.
     /// Any thread may call it.
-    pub fn getName(self: JoystickId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         return std.mem.span(try err.nonNull(c.joystick.SDL_GetJoystickNameForID(@backingInt(self))));
     }
 
@@ -96,50 +96,50 @@ pub const JoystickId = enum(c.joystick.SDL_JoystickID) {
     /// path). Fails for an ID SDL does not know, or a joystick with no
     /// path, as a virtual one has none. See the type's doc for how long it
     /// lives. Any thread may call it.
-    pub fn getPath(self: JoystickId) Error![:0]const u8 {
+    pub fn getPath(self: Id) Error![:0]const u8 {
         return std.mem.span(try err.nonNull(c.joystick.SDL_GetJoystickPathForID(@backingInt(self))));
     }
 
     /// The joystick's player index, or null when it has none. Any thread
     /// may call it.
-    pub fn getPlayerIndex(self: JoystickId) ?c_int {
+    pub fn getPlayerIndex(self: Id) ?c_int {
         return playerIndex(c.joystick.SDL_GetJoystickPlayerIndexForID(@backingInt(self)));
     }
 
     /// The joystick's GUID, which names its kind of device across runs and
     /// machines (bus, vendor, product, version, name), not this device.
     /// All zero for an ID SDL does not know. Any thread may call it.
-    pub fn getGuid(self: JoystickId) Guid {
+    pub fn getGuid(self: Id) Guid {
         return c.joystick.SDL_GetJoystickGUIDForID(@backingInt(self));
     }
 
     /// The joystick's USB vendor ID, or null when it is unknown or the ID
     /// names no joystick. Any thread may call it.
-    pub fn getVendor(self: JoystickId) ?VendorId {
+    pub fn getVendor(self: Id) ?VendorId {
         return knownId(VendorId, c.joystick.SDL_GetJoystickVendorForID(@backingInt(self)));
     }
 
     /// The joystick's USB product ID, or null when it is unknown or the ID
     /// names no joystick. Any thread may call it.
-    pub fn getProduct(self: JoystickId) ?ProductId {
+    pub fn getProduct(self: Id) ?ProductId {
         return knownId(ProductId, c.joystick.SDL_GetJoystickProductForID(@backingInt(self)));
     }
 
     /// The joystick's product version, or null when it is unknown or the
     /// ID names no joystick. Any thread may call it.
-    pub fn getProductVersion(self: JoystickId) ?u16 {
+    pub fn getProductVersion(self: Id) ?u16 {
         return known(c.joystick.SDL_GetJoystickProductVersionForID(@backingInt(self)));
     }
 
     /// The kind of joystick, from its GUID; `unknown` for an ID SDL does
     /// not know. Any thread may call it.
-    pub fn getType(self: JoystickId) JoystickType {
+    pub fn getType(self: Id) Type {
         return @fromBackingInt(c.joystick.SDL_GetJoystickTypeForID(@backingInt(self)));
     }
 
     /// Whether the joystick is a virtual one (`attachVirtual`). False for
     /// an ID SDL does not know. Any thread may call it.
-    pub fn isVirtual(self: JoystickId) bool {
+    pub fn isVirtual(self: Id) bool {
         return c.joystick.SDL_IsJoystickVirtual(@backingInt(self));
     }
 };
@@ -148,7 +148,7 @@ pub const JoystickId = enum(c.joystick.SDL_JoystickID) {
 /// carries the kind it was attached with, which may be a value SDL does
 /// not name, so the enum is open. SDL's `SDL_JOYSTICK_TYPE_COUNT` counts
 /// the kinds and names none.
-pub const JoystickType = enum(c.joystick.SDL_JoystickType) {
+pub const Type = enum(c.joystick.SDL_JoystickType) {
     /// Not known.
     unknown = c.joystick.SDL_JOYSTICK_TYPE_UNKNOWN,
     /// A gamepad.
@@ -201,7 +201,7 @@ pub const ConnectionState = enum(c.joystick.SDL_JoystickConnectionState) {
 };
 
 /// A battery's state, which the system's own battery shares.
-pub const PowerState = power.PowerState;
+pub const PowerState = power.State;
 
 /// A device's battery, as one of the power queries reads it.
 pub const PowerInfo = struct {
@@ -285,7 +285,7 @@ pub const GuidInfo = struct {
     crc16: u16,
 };
 
-/// What a GUID from `JoystickId.getGuid` or `Joystick.getGuid` says of its
+/// What a GUID from `Id.getGuid` or `Joystick.getGuid` says of its
 /// device. Any thread may call it.
 pub fn getGuidInfo(id: Guid) GuidInfo {
     var vendor: u16 = 0;
@@ -340,7 +340,7 @@ pub const Joystick = opaque {
 
     /// The joystick's ID. Fails for a handle SDL does not know. Any thread
     /// may call it.
-    pub fn getId(self: *Joystick) Error!JoystickId {
+    pub fn getId(self: *Joystick) Error!Id {
         return @fromBackingInt(try err.nonZero(c.joystick.SDL_GetJoystickID(self.toRaw())));
     }
 
@@ -386,7 +386,7 @@ pub const Joystick = opaque {
         return err.ok(c.joystick.SDL_SetJoystickPlayerIndex(self.toRaw(), index orelse -1));
     }
 
-    /// The joystick's GUID (`JoystickId.getGuid`); all zero for a handle
+    /// The joystick's GUID (`Id.getGuid`); all zero for a handle
     /// SDL does not know. Any thread may call it.
     pub fn getGuid(self: *Joystick) Guid {
         return c.joystick.SDL_GetJoystickGUID(self.toRaw());
@@ -423,7 +423,7 @@ pub const Joystick = opaque {
     }
 
     /// The kind of joystick. Any thread may call it.
-    pub fn getType(self: *Joystick) JoystickType {
+    pub fn getType(self: *Joystick) Type {
         return @fromBackingInt(c.joystick.SDL_GetJoystickType(self.toRaw()));
     }
 
@@ -617,10 +617,10 @@ pub fn has() bool {
 
 /// The joysticks connected now, gamepads among them. Free the list with
 /// `deinit`. Fails when joysticks are not running. Any thread may call it.
-pub fn getJoysticks() Error!ownership.Owned([]const JoystickId) {
+pub fn getJoysticks() Error!ownership.Owned([]const Id) {
     var count: c_int = 0;
     const array = try err.nonNull(c.joystick.SDL_GetJoysticks(&count));
-    return .adopt(ownership.idSlice(JoystickId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// The open joystick with player index `index`, or null when no open
@@ -687,7 +687,7 @@ fn known(value: u16) ?u16 {
 }
 
 /// A USB ID SDL reports, null for its 0.
-fn knownId(comptime Id: type, value: u16) ?Id {
+fn knownId(comptime UsbId: type, value: u16) ?UsbId {
     return if (value == 0) null else @fromBackingInt(value);
 }
 
@@ -735,7 +735,7 @@ pub const VirtualSensorDesc = extern struct {
 pub const VirtualDesc = struct {
     /// Its kind. A `gamepad` gets a gamepad mapping from SDL, built from
     /// `button_mask` and `axis_mask`.
-    type: JoystickType = .unknown,
+    type: Type = .unknown,
     /// Its USB vendor ID, or null for none.
     vendor_id: ?VendorId = null,
     /// Its USB product ID, or null for none.
@@ -756,11 +756,11 @@ pub const VirtualDesc = struct {
     /// Its sensors.
     sensors: []const VirtualSensorDesc = &.{},
     /// For a gamepad, which gamepad buttons its buttons are: bit `n` for
-    /// `gamepad.GamepadButton` value `n`, its buttons taking the set bits in
+    /// `gamepad.Button` value `n`, its buttons taking the set bits in
     /// order. 0 takes the first `nbuttons` gamepad buttons.
     button_mask: u32 = 0,
     /// For a gamepad, which gamepad axes its axes are, as `button_mask`
-    /// does for buttons with `gamepad.GamepadAxis`. 0 takes the sticks and then
+    /// does for buttons with `gamepad.Axis`. 0 takes the sticks and then
     /// the triggers, as many as `naxes` covers.
     axis_mask: u32 = 0,
     /// Its name, or null for SDL's name for its kind ("Virtual
@@ -771,7 +771,7 @@ pub const VirtualDesc = struct {
 /// A virtual joystick from `attachVirtual`. `detach` removes it.
 pub const Virtual = struct {
     /// Its ID, as SDL reported it added.
-    id: JoystickId,
+    id: Id,
 
     /// Removes the virtual joystick, as unplugging a device does: SDL sends
     /// the removed events, and an open handle to it turns disconnected.
@@ -790,7 +790,7 @@ fn DescCallback(comptime name: []const u8) type {
 
 /// Attaches a virtual joystick with what `desc` describes, and returns it.
 /// SDL reports it added, as a device plugged in; open it with
-/// `JoystickId.open` (or `gamepad.open`) and drive it with the
+/// `Id.open` (or `gamepad.open`) and drive it with the
 /// `Joystick.setVirtual*` calls.
 ///
 /// `context` is null, or points to a value whose type has any of these

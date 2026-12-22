@@ -732,7 +732,7 @@ const Cases = struct {
     }
 };
 
-const float_stereo: zplatform.audio.AudioSpec = .{ .format = .f32, .channels = 2, .freq = 48000 };
+const float_stereo: zplatform.audio.Spec = .{ .format = .f32, .channels = 2, .freq = 48000 };
 
 /// Mixes 4 bytes of signed 16-bit samples into a destination of `len`.
 fn mix(comptime len: usize) !void {
@@ -919,7 +919,7 @@ fn setHook(context: *HookContext) !NativeHook {
 /// Puts 4 samples on each channel of a 16-bit stereo stream from buffers
 /// of `T` of `len` samples, the second channel's short when `len` is.
 fn planar(comptime T: type, comptime len: usize) !void {
-    const spec: zplatform.audio.AudioSpec = .{ .format = .s16, .channels = 2, .freq = 8000 };
+    const spec: zplatform.audio.Spec = .{ .format = .s16, .channels = 2, .freq = 8000 };
     const stream = try zplatform.audio.createStream(spec, spec);
     defer stream.destroy();
     const left: [4]T = @splat(1);
@@ -1023,7 +1023,7 @@ const Fixture = struct {
     renderer: *render.Renderer,
     texture: *render.Texture,
 
-    fn create(format: zplatform.pixels.PixelFormat, access: render.TextureAccess) !Fixture {
+    fn create(format: zplatform.pixels.Format, access: render.TextureAccess) !Fixture {
         const target = try Surface.create(side, side, .argb8888);
         errdefer target.destroy();
         const renderer = try render.createSoftwareRenderer(target);

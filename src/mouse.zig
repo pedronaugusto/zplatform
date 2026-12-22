@@ -1,7 +1,7 @@
 //! Mice, the mouse's state, relative mode and cursors (`SDL_mouse.h`).
 //!
 //! SDL reports every mouse as one pointer, in `getState`, and each mouse
-//! by its `MouseId` in the events (`events.MouseMotionEvent`,
+//! by its `Id` in the events (`events.MouseMotionEvent`,
 //! `events.MouseButtonEvent`, `events.MouseWheelEvent`). Touch and pen
 //! input also move the pointer, from the IDs `touch.touch_mouse_id` and
 //! `pen.pen_mouse_id`, unless their hints turn that off.
@@ -30,7 +30,7 @@ const Window = video.Window;
 /// for no particular mouse: an event SDL could not trace to one, or one the
 /// app pushed. `touch.touch_mouse_id` and `pen.pen_mouse_id` are the IDs
 /// SDL gives the pointer events it makes from touch and pen input.
-pub const MouseId = enum(c.mouse.SDL_MouseID) {
+pub const Id = enum(c.mouse.SDL_MouseID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -41,7 +41,7 @@ pub const MouseId = enum(c.mouse.SDL_MouseID) {
     ///
     /// The string is SDL's. It stays valid until the mouse is removed, or
     /// video quits.
-    pub fn getName(self: MouseId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         thread_class.main();
         return std.mem.span(try err.nonNull(c.mouse.SDL_GetMouseNameForID(@backingInt(self))));
     }
@@ -50,7 +50,7 @@ pub const MouseId = enum(c.mouse.SDL_MouseID) {
 /// The mouse buttons, as SDL's `SDL_BUTTON_*` numbers: the value of
 /// `events.MouseButtonEvent.button`. A mouse with more buttons reports
 /// numbers past `x2`, so the enum is open.
-pub const MouseButton = enum(c_int) {
+pub const Button = enum(c_int) {
     /// The left button.
     left = c.mouse.SDL_BUTTON_LEFT,
     /// The middle button, often the wheel.
@@ -72,9 +72,9 @@ pub const MouseButton = enum(c_int) {
 
 /// Which mouse buttons are held, as SDL's `SDL_MouseButtonFlags`: bit
 /// `n - 1` for button `n`. The fields are named for SDL's constants
-/// (`SDL_BUTTON_LMASK` is `lmask`); `isPressed` takes a `MouseButton`,
+/// (`SDL_BUTTON_LMASK` is `lmask`); `isPressed` takes a `Button`,
 /// including one past `x2`.
-pub const MouseButtonFlags = packed struct(c.mouse.SDL_MouseButtonFlags) {
+pub const ButtonFlags = packed struct(c.mouse.SDL_MouseButtonFlags) {
     /// The left button.
     lmask: bool = false,
     /// The middle button.
@@ -95,7 +95,7 @@ pub const MouseButtonFlags = packed struct(c.mouse.SDL_MouseButtonFlags) {
 
     /// Whether `button` is held. False for a number past the 32 bits SDL
     /// keeps, or below 1.
-    pub fn isPressed(self: MouseButtonFlags, button: MouseButton) bool {
+    pub fn isPressed(self: ButtonFlags, button: Button) bool {
         const number = @backingInt(button);
         if (number < 1) return false;
         const bit = std.math.cast(u5, number - 1) orelse return false;
@@ -104,7 +104,7 @@ pub const MouseButtonFlags = packed struct(c.mouse.SDL_MouseButtonFlags) {
 };
 
 /// Which way the wheel scrolls, as SDL's `SDL_MouseWheelDirection`.
-pub const MouseWheelDirection = enum(c.mouse.SDL_MouseWheelDirection) {
+pub const WheelDirection = enum(c.mouse.SDL_MouseWheelDirection) {
     /// As the platform's default.
     normal = c.mouse.SDL_MOUSEWHEEL_NORMAL,
     /// Reversed ("natural" scrolling). Multiply the event's amounts by -1
@@ -339,11 +339,11 @@ pub fn has() bool {
 /// hardware; others report one mouse for all of them, and a touch screen
 /// or pen may appear as one. Free the list with `deinit`. Call it on the
 /// main thread.
-pub fn getMice() Error!ownership.Owned([]const MouseId) {
+pub fn getMice() Error!ownership.Owned([]const Id) {
     thread_class.main();
     var count: c_int = 0;
     const array = try err.nonNull(c.mouse.SDL_GetMice(&count));
-    return .adopt(ownership.idSlice(MouseId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// The window with the mouse focus, or null for none. This is a lookup:
@@ -357,7 +357,7 @@ pub fn getFocus() ?*Window {
 /// functions reads them.
 pub const State = struct {
     /// The buttons held.
-    buttons: MouseButtonFlags,
+    buttons: ButtonFlags,
     /// The position, or the motion, on x.
     x: f32,
     /// The position, or the motion, on y.
@@ -474,7 +474,7 @@ var transform_set: ?*anyopaque = null;
 /// the returned `Transform` is removed.
 ///
 /// `context` points to a value whose type has
-/// `pub fn transform(self, timestamp: timer.Ticks, window: ?*video.Window, mouse: MouseId, x: *f32, y: *f32) void`.
+/// `pub fn transform(self, timestamp: timer.Ticks, window: ?*video.Window, mouse: Id, x: *f32, y: *f32) void`.
 /// It runs on the thread pumping events, the main thread, while SDL
 /// processes the platform's input. `context` must stay valid until the
 /// transform is removed.
@@ -499,7 +499,7 @@ fn TransformAdapter(comptime Context: type) type {
         const Self = @This();
 
         /// SDL's transform callback.
-        pub fn transform(self: *Self, timestamp: timer.Ticks, window: ?*Window, mouse: MouseId, x: ?*f32, y: ?*f32) void {
+        pub fn transform(self: *Self, timestamp: timer.Ticks, window: ?*Window, mouse: Id, x: ?*f32, y: ?*f32) void {
             const context = callback.contextOf(Context, self);
             context.transform(timestamp, window, mouse, x orelse return, y orelse return);
         }

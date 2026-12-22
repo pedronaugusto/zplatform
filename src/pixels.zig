@@ -1,6 +1,6 @@
 //! Pixel formats, colorspaces, colors and palettes (`SDL_pixels.h`).
 //!
-//! A `PixelFormat` and a `Colorspace` are SDL's own 32-bit words, read
+//! A `Format` and a `Colorspace` are SDL's own 32-bit words, read
 //! through methods: `format.bytesPerPixel()`, `format.isIndexed()`,
 //! `colorspace.isFullRange()`. Each method is SDL's macro of the same name,
 //! which the ABI check compares with C's.
@@ -32,8 +32,8 @@ const Error = err.Error;
 /// SDL's eight byte-order aliases (`SDL_PIXELFORMAT_RGBA32` and the rest)
 /// name the packed format that has those bytes in memory on this target, so
 /// each is the same value as one field. Zig enums hold each value once, so
-/// they are declarations: `PixelFormat.rgba32`.
-pub const PixelFormat = enum(c.pixels.SDL_PixelFormat) {
+/// they are declarations: `Format.rgba32`.
+pub const Format = enum(c.pixels.SDL_PixelFormat) {
     /// No format, or a format SDL could not tell.
     unknown = c.pixels.SDL_PIXELFORMAT_UNKNOWN,
     index1lsb = c.pixels.SDL_PIXELFORMAT_INDEX1LSB,
@@ -126,27 +126,27 @@ pub const PixelFormat = enum(c.pixels.SDL_PixelFormat) {
 
     /// Red, green, blue and alpha bytes in that order in memory, on any
     /// target: `abgr8888` on a little-endian one.
-    pub const rgba32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_RGBA32);
+    pub const rgba32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_RGBA32);
     /// Alpha, red, green and blue bytes in that order in memory.
-    pub const argb32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_ARGB32);
+    pub const argb32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_ARGB32);
     /// Blue, green, red and alpha bytes in that order in memory.
-    pub const bgra32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_BGRA32);
+    pub const bgra32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_BGRA32);
     /// Alpha, blue, green and red bytes in that order in memory.
-    pub const abgr32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_ABGR32);
+    pub const abgr32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_ABGR32);
     /// Red, green, blue and an unused byte in that order in memory.
-    pub const rgbx32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_RGBX32);
+    pub const rgbx32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_RGBX32);
     /// An unused byte, red, green and blue in that order in memory.
-    pub const xrgb32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_XRGB32);
+    pub const xrgb32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_XRGB32);
     /// Blue, green, red and an unused byte in that order in memory.
-    pub const bgrx32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_BGRX32);
+    pub const bgrx32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_BGRX32);
     /// An unused byte, blue, green and red in that order in memory.
-    pub const xbgr32: PixelFormat = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_XBGR32);
+    pub const xbgr32: Format = @fromBackingInt(c.pixels.SDL_PIXELFORMAT_XBGR32);
 
     /// The format's name, SDL's constant spelt out
     /// (`"SDL_PIXELFORMAT_RGBA8888"`), or `"SDL_PIXELFORMAT_UNKNOWN"` for one
     /// SDL does not name. The string is SDL's, static, valid for the life of
     /// the process.
-    pub fn getName(self: PixelFormat) [:0]const u8 {
+    pub fn getName(self: Format) [:0]const u8 {
         const name = c.pixels.SDL_GetPixelFormatName(@backingInt(self)) orelse
             aegis.assert.never("SDL_GetPixelFormatName returns a static string, never NULL");
         return std.mem.span(name);
@@ -155,7 +155,7 @@ pub const PixelFormat = enum(c.pixels.SDL_PixelFormat) {
     /// The bits per pixel and the channel masks of the format. A FOURCC
     /// (YUV) format has no masks, and 32 or 0 bits per pixel. Fails for a
     /// format SDL does not know.
-    pub fn getMasks(self: PixelFormat) Error!Masks {
+    pub fn getMasks(self: Format) Error!Masks {
         var masks: Masks = .{ .bits_per_pixel = 0, .r = 0, .g = 0, .b = 0, .a = 0 };
         try err.ok(c.pixels.SDL_GetMasksForPixelFormat(@backingInt(self), &masks.bits_per_pixel, &masks.r, &masks.g, &masks.b, &masks.a));
         return masks;
@@ -164,8 +164,8 @@ pub const PixelFormat = enum(c.pixels.SDL_PixelFormat) {
     /// The format with these bits per pixel and masks, or null when SDL
     /// knows none. Where SDL has two names for one layout, it returns the
     /// one of the native byte order.
-    pub fn getForMasks(masks: Masks) ?PixelFormat {
-        const format: PixelFormat = @fromBackingInt(c.pixels.SDL_GetPixelFormatForMasks(masks.bits_per_pixel, masks.r, masks.g, masks.b, masks.a));
+    pub fn getForMasks(masks: Masks) ?Format {
+        const format: Format = @fromBackingInt(c.pixels.SDL_GetPixelFormatForMasks(masks.bits_per_pixel, masks.r, masks.g, masks.b, masks.a));
         return if (format == .unknown) null else format;
     }
 
@@ -176,97 +176,97 @@ pub const PixelFormat = enum(c.pixels.SDL_PixelFormat) {
     /// format, allocating once, and frees every table at `SDL_Quit`: the
     /// pointer is valid until then, and the same on every call. Fails for a
     /// format SDL does not know, and when SDL cannot allocate the table.
-    pub fn getDetails(self: PixelFormat) Error!*const Details {
+    pub fn getDetails(self: Format) Error!*const Details {
         return err.nonNull(c.pixels.SDL_GetPixelFormatDetails(@backingInt(self)));
     }
 
     /// Whether pixels are indices into a palette.
-    pub fn isIndexed(self: PixelFormat) bool {
+    pub fn isIndexed(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_INDEXED(@backingInt(self));
     }
 
     /// Whether each pixel is one 8, 16 or 32-bit word with the channels
     /// packed in it.
-    pub fn isPacked(self: PixelFormat) bool {
+    pub fn isPacked(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_PACKED(@backingInt(self));
     }
 
     /// Whether each pixel is an array of channels, one integer or float
     /// each.
-    pub fn isArray(self: PixelFormat) bool {
+    pub fn isArray(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_ARRAY(@backingInt(self));
     }
 
     /// Whether the format is a packed 32-bit word with 10 bits per color.
-    pub fn is10Bit(self: PixelFormat) bool {
+    pub fn is10Bit(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_10BIT(@backingInt(self));
     }
 
     /// Whether each channel is a float, 16 or 32 bits.
-    pub fn isFloat(self: PixelFormat) bool {
+    pub fn isFloat(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_FLOAT(@backingInt(self));
     }
 
     /// Whether the format has an alpha channel.
-    pub fn isAlpha(self: PixelFormat) bool {
+    pub fn isAlpha(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_ALPHA(@backingInt(self));
     }
 
     /// Whether the format is a FOURCC code (the YUV formats, `mjpg`,
     /// `external_oes`) rather than a layout SDL describes in bits.
-    pub fn isFourcc(self: PixelFormat) bool {
+    pub fn isFourcc(self: Format) bool {
         return c.pixels.SDL_ISPIXELFORMAT_FOURCC(@backingInt(self));
     }
 
     /// Bits per pixel: 0 for a FOURCC format, and the bits that carry color
     /// for a packed one, which may be fewer than its bytes hold (`xrgb8888`
     /// is 24).
-    pub fn bitsPerPixel(self: PixelFormat) u8 {
+    pub fn bitsPerPixel(self: Format) u8 {
         // safe: SDL_BITSPERPIXEL masks to 8 bits.
         return @truncate(c.pixels.SDL_BITSPERPIXEL(@backingInt(self)));
     }
 
     /// Bytes per pixel: 2 for the packed YUV formats and `p010`, 1 for the
     /// other FOURCC formats, 0 for an indexed format of fewer than 8 bits.
-    pub fn bytesPerPixel(self: PixelFormat) u8 {
+    pub fn bytesPerPixel(self: Format) u8 {
         // safe: SDL_BYTESPERPIXEL masks to 8 bits.
         return @truncate(c.pixels.SDL_BYTESPERPIXEL(@backingInt(self)));
     }
 
     /// How the format stores pixels, or null for a FOURCC format, whose
     /// code has no such field, and for a type this SDL does not name.
-    pub fn pixelType(self: PixelFormat) ?PixelType {
+    pub fn pixelType(self: Format) ?Type {
         if (self.isFourcc()) return null;
-        return std.enums.fromInt(PixelType, c.pixels.SDL_PIXELTYPE(@backingInt(self)));
+        return std.enums.fromInt(Type, c.pixels.SDL_PIXELTYPE(@backingInt(self)));
     }
 
     /// The bit order of an indexed format, or null for any other.
-    pub fn bitmapOrder(self: PixelFormat) ?BitmapOrder {
+    pub fn bitmapOrder(self: Format) ?BitmapOrder {
         if (!self.isIndexed()) return null;
         return std.enums.fromInt(BitmapOrder, c.pixels.SDL_PIXELORDER(@backingInt(self)));
     }
 
     /// The channel order of a packed format, or null for any other.
-    pub fn packedOrder(self: PixelFormat) ?PackedOrder {
+    pub fn packedOrder(self: Format) ?PackedOrder {
         if (!self.isPacked()) return null;
         return std.enums.fromInt(PackedOrder, c.pixels.SDL_PIXELORDER(@backingInt(self)));
     }
 
     /// The channel order of an array format, or null for any other.
-    pub fn arrayOrder(self: PixelFormat) ?ArrayOrder {
+    pub fn arrayOrder(self: Format) ?ArrayOrder {
         if (!self.isArray()) return null;
         return std.enums.fromInt(ArrayOrder, c.pixels.SDL_PIXELORDER(@backingInt(self)));
     }
 
     /// The channel widths of a packed format, or null for any other.
-    pub fn packedLayout(self: PixelFormat) ?PackedLayout {
+    pub fn packedLayout(self: Format) ?PackedLayout {
         if (!self.isPacked()) return null;
         return std.enums.fromInt(PackedLayout, c.pixels.SDL_PIXELLAYOUT(@backingInt(self)));
     }
 };
 
 /// The bits per pixel and channel masks of a format, as
-/// `PixelFormat.getMasks` returns them and `PixelFormat.getForMasks` takes
+/// `Format.getMasks` returns them and `Format.getForMasks` takes
 /// them.
 pub const Masks = struct {
     /// Bits per pixel.
@@ -282,7 +282,7 @@ pub const Masks = struct {
 };
 
 /// How a format stores its pixels, as `SDL_PixelType`.
-pub const PixelType = enum(c.pixels.SDL_PixelType) {
+pub const Type = enum(c.pixels.SDL_PixelType) {
     unknown = c.pixels.SDL_PIXELTYPE_UNKNOWN,
     index1 = c.pixels.SDL_PIXELTYPE_INDEX1,
     index4 = c.pixels.SDL_PIXELTYPE_INDEX4,
@@ -629,7 +629,7 @@ pub const Rgb = struct {
 };
 
 /// SDL's table for one pixel format: SDL's `SDL_PixelFormatDetails`, from
-/// `PixelFormat.getDetails`, which SDL owns.
+/// `Format.getDetails`, which SDL owns.
 pub const Details = c.pixels.SDL_PixelFormatDetails;
 
 /// A palette: SDL's `SDL_Palette`, reference-counted. Destroy one you

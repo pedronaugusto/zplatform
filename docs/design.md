@@ -527,7 +527,7 @@ How long the callback lives decides its shape in Zig:
   be lost (BINDING.md, "Callback conversions"): SDL's integer to a typed ID,
   an aegis unit or a flag word bit for bit, to `?E` for an exhaustive enum
   (null for a value `E` lacks), and a C string to `?[:0]const u8`. A timer's
-  handler is `fire(self, id: TimerId, interval: Milliseconds) Milliseconds`,
+  handler is `fire(self, id: timer.Id, interval: Milliseconds) Milliseconds`,
   not `(u32, u32) u32`.
 - **Callbacks do not allocate.** No thunk allocates, so a context can be
   stack- or arena-owned by the caller.
@@ -1138,9 +1138,9 @@ targets and a review of the ledger for 1.0 follow it.
   looked up or allocated at run time. Names of the app's own go through
   `setNumber`, `getString` and the rest.
 - **Gamepads' per-ID queries are free functions.** A joystick's are methods
-  of `joystick.JoystickId` (`id.getName()`), but `gamepad.getNameForId(id)`
+  of `joystick.Id` (`id.getName()`), but `gamepad.getNameForId(id)`
   and the rest of `SDL_Get*ForID` in `SDL_gamepad.h` take the ID as their
-  argument: a `JoystickId` method returning a `*Gamepad` would make
+  argument: a `joystick.Id` method returning a `*Gamepad` would make
   `joystick.zig` and `gamepad.zig` import each other, which preflight
   refuses, and SDL names the gamepad's set separately anyway. `Gamepad`
   names `Joystick` (`getJoystick`), never the reverse.
@@ -1185,7 +1185,7 @@ targets and a review of the ledger for 1.0 follow it.
   for; a test of Zig's C type sizes covers the targets a host does not build.
   Two pairs of types for one idea made a caller convert between them for
   nothing.
-- **`power.PowerState` is one type for every battery.** It is SDL's
+- **`power.State` is one type for every battery.** It is SDL's
   `SDL_PowerState`, from `SDL_power.h`, so `power.zig` owns it, and
   `joystick.PowerState` is the same type under the name joysticks, gamepads
   and the battery event use. It is open (non-exhaustive), as every enum an
@@ -1194,10 +1194,10 @@ targets and a review of the ledger for 1.0 follow it.
 - **Event payloads hold the API's types where SDL's field is the type.**
   A hat event's `value` is `joystick.Hat`, a battery event's `state`
   `joystick.PowerState`, a gamepad sensor event's `sensor`
-  `sensor.SensorType` (its `Sint32` is listed in `raw_also`). A gamepad
+  `sensor.Type` (its `Sint32` is listed in `raw_also`). A gamepad
   axis or button event holds SDL's `Uint8`, not the enum, so the field
   stays a `u8` and `getAxis` and `getButton` read it as an optional
-  `gamepad.GamepadAxis` or `GamepadButton`, as `MouseButtonEvent.getButton`
+  `gamepad.Axis` or `gamepad.Button`, as `MouseButtonEvent.getButton`
   does.
 - **`gamepad.reloadMappings` refuses an open gamepad with an error.**
   SDL's reload frees every mapping, including the one an open gamepad's
@@ -1233,8 +1233,8 @@ targets and a review of the ledger for 1.0 follow it.
   kept until that thread ends or SDL quits. The wrappers return them as
   `[:0]const u8` and say so; the first read of a string on a thread
   allocates (docs/frame.md).
-- **`sensor.SensorId` lives with sensors.** It moved from `events` to
-  `sensor.zig`, which `events` re-exports, as `JoystickId` moved to
+- **`sensor.Id` lives with sensors.** It moved from `events` to
+  `sensor.zig`, which `events` re-exports, as `joystick.Id` moved to
   `joystick.zig`: the ID's methods are the sensor's per-ID queries.
 - **A haptic device's features nest the effect kinds.** `haptic.Features`
   is a `packed struct(u32)` whose low 16 bits are `haptic.EffectTypes`,
@@ -1281,24 +1281,24 @@ targets and a review of the ledger for 1.0 follow it.
   its strings are `[:0]const hid.WideChar` with no copy. `hid.wideToUtf8`
   converts one into a caller's buffer. `VendorId` and `ProductId` are
   typed, so the two `u16`s cannot be swapped.
-- **`audio.AudioDeviceId` and `camera.CameraId` live with their
+- **`audio.DeviceId` and `camera.Id` live with their
   subsystems.** They moved from `events` to `audio.zig` and `camera.zig`,
-  which `events` re-exports, as `JoystickId` and `SensorId` moved: each
+  which `events` re-exports, as `joystick.Id` and `sensor.Id` moved: each
   ID's methods are the subsystem's per-ID queries. The default device
-  constants are `AudioDeviceId.default_playback` and `default_recording`.
+  constants are `audio.DeviceId.default_playback` and `default_recording`.
 - **`audio.Device` is a value.** SDL names a logical device by its ID
-  alone, with no pointer, so `AudioDeviceId.open` returns a struct
+  alone, with no pointer, so `audio.DeviceId.open` returns a struct
   holding the ID, and `Device.close` is SDL's verb. `Device.unpause` is
   `SDL_ResumeAudioDevice`, as `Haptic.unpause` is (`resume` is a
   keyword); a stream's `pauseDevice`, `resumeDevice` and `devicePaused`
   keep SDL's names, which have no keyword in them.
-- **`audio.AudioFormat` is open.** SDL builds a format from bit fields
+- **`audio.Format` is open.** SDL builds a format from bit fields
   (`SDL_DEFINE_AUDIO_FORMAT`), so a value may name a format its
   converters do not take. The native byte order's aliases (`SDL_AUDIO_S16`
   and the like) are declarations chosen by the target's byte order, as
   SDL's header chooses them; the `SDL_AUDIO_MASK_*` constants are the
   format's bit fields, which the methods read, and are listed in
-  `raw_omitted`. `AudioFormat.of(T)` maps a Zig sample type to its
+  `raw_omitted`. `audio.Format.of(T)` maps a Zig sample type to its
   format.
 - **Typed samples check the stream's format.** `Stream.putSamples` and
   `getSamples` take a Zig sample type and, in Debug and ReleaseSafe, read
@@ -1370,8 +1370,8 @@ targets and a review of the ledger for 1.0 follow it.
   with a message as `SdlFailed`, as `Haptic.getEffectStatus` does. The
   frame is a `camera.Frame` value whose `release` gives it back; its
   surface is borrowed until then.
-- **A camera's formats are one allocation.** `CameraId.getSupportedFormats`
-  returns `Owned([]const *const camera.CameraSpec)`: SDL puts the
+- **A camera's formats are one allocation.** `camera.Id.getSupportedFormats`
+  returns `Owned([]const *const camera.Spec)`: SDL puts the
   pointer array and the specs in one block, which `deinit` frees.
 - **The tests select the dummy camera driver.** `headless.setUp` sets
   `SDL_HINT_CAMERA_DRIVER` to `dummy`, as it does video and audio, so no

@@ -10,7 +10,7 @@ const c = @import("../c.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
 
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 const Properties = properties.Properties;
 
 /// No properties: SDL's 0, which every create info takes by default.

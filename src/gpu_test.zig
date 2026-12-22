@@ -321,10 +321,10 @@ test "the texture format helpers agree with SDL's own block tables" {
         try expect(format.texelBlockSize() > 0);
     }
 
-    try expectEqual(pixels.PixelFormat.rgba32, gpu.TextureFormat.r8g8b8a8_unorm.toPixelFormat().?);
-    try expectEqual(gpu.TextureFormat.r8g8b8a8_unorm, gpu.TextureFormat.fromPixelFormat(pixels.PixelFormat.rgba32).?);
-    try expectEqual(@as(?pixels.PixelFormat, null), gpu.TextureFormat.bc1_rgba_unorm.toPixelFormat());
-    try expectEqual(@as(?pixels.PixelFormat, null), gpu.TextureFormat.invalid.toPixelFormat());
+    try expectEqual(pixels.Format.rgba32, gpu.TextureFormat.r8g8b8a8_unorm.toPixelFormat().?);
+    try expectEqual(gpu.TextureFormat.r8g8b8a8_unorm, gpu.TextureFormat.fromPixelFormat(pixels.Format.rgba32).?);
+    try expectEqual(@as(?pixels.Format, null), gpu.TextureFormat.bc1_rgba_unorm.toPixelFormat());
+    try expectEqual(@as(?pixels.Format, null), gpu.TextureFormat.invalid.toPixelFormat());
     try expectEqual(@as(?gpu.TextureFormat, null), gpu.TextureFormat.fromPixelFormat(.index8));
 }
 

@@ -15,7 +15,7 @@ test "the virtual IDs and the device kinds are SDL's values" {
     try headless.setUp();
     try expectEqual(c.touch.SDL_TOUCH_MOUSEID, @backingInt(touch.touch_mouse_id));
     try expectEqual(c.touch.SDL_MOUSE_TOUCHID, @backingInt(touch.mouse_touch_id));
-    try expectEqual(c.touch.SDL_TOUCH_DEVICE_INDIRECT_RELATIVE, @backingInt(touch.TouchDeviceType.indirect_relative));
+    try expectEqual(c.touch.SDL_TOUCH_DEVICE_INDIRECT_RELATIVE, @backingInt(touch.DeviceType.indirect_relative));
 }
 
 test "the offscreen driver has no touch devices, and an unknown ID fails each lookup" {
@@ -30,7 +30,7 @@ test "the offscreen driver has no touch devices, and an unknown ID fails each lo
         const fingers = try id.getFingers();
         fingers.deinit();
     }
-    const unknown: touch.TouchId = @fromBackingInt(0x5eed);
+    const unknown: touch.Id = @fromBackingInt(0x5eed);
     try expectError(error.SdlFailed, unknown.getName());
     try expectError(error.SdlFailed, unknown.getType());
     try expectError(error.SdlFailed, unknown.getFingers());

@@ -24,13 +24,13 @@ test "the system's battery reads as a state SDL names, with its numbers in range
     // Two calls can differ, by a moment or by a query that timed out, so
     // this one is not compared with SDL's.
     const info = try power.getInfo();
-    try expect(std.enums.tagName(power.PowerState, info.state) != null);
+    try expect(std.enums.tagName(power.State, info.state) != null);
     if (info.percent) |value| try expect(value >= 0 and value <= 100);
     if (info.seconds) |value| try expect(value >= 0);
 }
 
 test "a joystick's battery has the system battery's type" {
     try headless.setUp();
-    try expect(joystick.PowerState == power.PowerState);
-    try expectEqual(c.power.SDL_POWERSTATE_CHARGED, @backingInt(power.PowerState.charged));
+    try expect(joystick.PowerState == power.State);
+    try expectEqual(c.power.SDL_POWERSTATE_CHARGED, @backingInt(power.State.charged));
 }

@@ -9,9 +9,9 @@ const iostream = @import("iostream.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
-const AudioDeviceId = audio.AudioDeviceId;
-const AudioFormat = audio.AudioFormat;
-const AudioSpec = audio.AudioSpec;
+const AudioDeviceId = audio.DeviceId;
+const AudioFormat = audio.Format;
+const AudioSpec = audio.Spec;
 const Stream = audio.Stream;
 
 const expect = std.testing.expect;

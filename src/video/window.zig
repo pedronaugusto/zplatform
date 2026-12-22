@@ -828,7 +828,7 @@ pub const Window = opaque {
     }
 
     /// The pixel format of the display mode the window is shown in.
-    pub fn getPixelFormat(self: *Window) Error!pixels.PixelFormat {
+    pub fn getPixelFormat(self: *Window) Error!pixels.Format {
         thread_class.main();
         const format = c.video.SDL_GetWindowPixelFormat(self.toRaw());
         if (format == c.pixels.SDL_PIXELFORMAT_UNKNOWN) return error.SdlFailed;

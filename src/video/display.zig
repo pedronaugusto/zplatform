@@ -46,7 +46,7 @@ pub const DisplayMode = extern struct {
     /// The display the mode belongs to.
     displayID: DisplayId,
     /// The pixel format.
-    format: pixels.PixelFormat,
+    format: pixels.Format,
     /// The width, in screen coordinates.
     w: c_int,
     /// The height, in screen coordinates.

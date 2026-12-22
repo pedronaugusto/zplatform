@@ -8,7 +8,7 @@ const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
 const Sensor = sensor.Sensor;
-const SensorId = sensor.SensorId;
+const SensorId = sensor.Id;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -29,10 +29,10 @@ fn expectMessage(needle: []const u8) !void {
 
 test "the sensor kinds are SDL's values, and the event's ID is the sensor's" {
     try headless.setUp();
-    try expectEqual(c.sensor.SDL_SENSOR_ACCEL, @backingInt(sensor.SensorType.accel));
-    try expectEqual(c.sensor.SDL_SENSOR_GYRO_R, @backingInt(sensor.SensorType.gyro_r));
-    const later: sensor.SensorType = @fromBackingInt(c.sensor.SDL_SENSOR_COUNT);
-    try expect(std.enums.tagName(sensor.SensorType, later) == null);
+    try expectEqual(c.sensor.SDL_SENSOR_ACCEL, @backingInt(sensor.Type.accel));
+    try expectEqual(c.sensor.SDL_SENSOR_GYRO_R, @backingInt(sensor.Type.gyro_r));
+    const later: sensor.Type = @fromBackingInt(c.sensor.SDL_SENSOR_COUNT);
+    try expect(std.enums.tagName(sensor.Type, later) == null);
     try expectEqual(@as(f32, 9.80665), sensor.standard_gravity);
     try expect(events.SensorId == SensorId);
     try expect(@FieldType(events.SensorEvent, "which") == SensorId);

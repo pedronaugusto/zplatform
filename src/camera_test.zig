@@ -12,7 +12,7 @@ const init = @import("init.zig");
 const mirror = @import("mirror.zig");
 const headless = @import("testing/headless.zig");
 
-const CameraId = camera.CameraId;
+const CameraId = camera.Id;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -33,7 +33,7 @@ test "the camera mirrors are SDL's values, and the event's ID is the camera's" {
     try expectEqual(c.camera.SDL_CAMERA_PERMISSION_STATE_APPROVED, @backingInt(camera.PermissionState.approved));
     try expect(events.CameraId == CameraId);
     try expect(@FieldType(events.CameraDeviceEvent, "which") == CameraId);
-    const spec: camera.CameraSpec = .{
+    const spec: camera.Spec = .{
         .format = .rgba32,
         .colorspace = .srgb,
         .width = 640,

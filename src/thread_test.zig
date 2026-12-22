@@ -28,7 +28,7 @@ const Returner = struct {
 const Stayer = struct {
     running: *mutex.Semaphore,
     leave: *mutex.Semaphore,
-    id: ?thread.ThreadId = null,
+    id: ?thread.Id = null,
 
     pub fn run(self: *Stayer) c_int {
         self.id = thread.getCurrentId();
@@ -66,7 +66,7 @@ test "a thread has its name, ID and state while it runs, and wait returns its re
             try expectEqual(@as(c_int, 42), result);
             // SDL looks the ended handle up and finds nothing.
             try expectEqual(thread.State.unknown, worker.getState());
-            try expectEqual(@as(?thread.ThreadId, null), worker.getId());
+            try expectEqual(@as(?thread.Id, null), worker.getId());
             try expectEqual(@as(?[:0]const u8, null), worker.getName());
         }
     }.body);
@@ -134,7 +134,7 @@ test "detach ends the handle at once and the thread goes on" {
                 c.timer.SDL_Delay(1);
             }
             try expectEqual(thread.State.unknown, state);
-            try expectEqual(@as(?thread.ThreadId, null), id);
+            try expectEqual(@as(?thread.Id, null), id);
             try expect(!left_early);
         }
     }.body);
@@ -227,7 +227,7 @@ test "a thread may lower its own priority, and the system has it at the lowest" 
 /// A value that records its cleanup.
 const Tracked = struct {
     cleaned: u32 = 0,
-    cleaned_on: ?thread.ThreadId = null,
+    cleaned_on: ?thread.Id = null,
 
     pub fn cleanup(self: *Tracked) void {
         self.cleaned += 1;
@@ -242,7 +242,7 @@ const Setter = struct {
     value: *Tracked,
     before: ?*Tracked = null,
     after: ?*Tracked = null,
-    id: ?thread.ThreadId = null,
+    id: ?thread.Id = null,
 
     pub fn run(self: *Setter) c_int {
         self.id = thread.getCurrentId();

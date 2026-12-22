@@ -63,7 +63,7 @@ const Error = err.Error;
 /// A haptic device's ID, as SDL's `SDL_HapticID`. It names one device
 /// while it stays connected and is never reused while the program runs; a
 /// device unplugged and plugged in again has a new one. 0 is no device.
-pub const HapticId = enum(c.haptic.SDL_HapticID) {
+pub const Id = enum(c.haptic.SDL_HapticID) {
     _,
 
     /// SDL's type, which this one mirrors.
@@ -75,7 +75,7 @@ pub const HapticId = enum(c.haptic.SDL_HapticID) {
     /// The string is SDL's copy for the calling thread, allocated once per
     /// distinct name. It stays valid until the thread exits or SDL quits on
     /// it.
-    pub fn getName(self: HapticId) Error![:0]const u8 {
+    pub fn getName(self: Id) Error![:0]const u8 {
         thread_class.main();
         return ownership.borrowed(c.haptic.SDL_GetHapticNameForID(@backingInt(self))) orelse error.SdlFailed;
     }
@@ -85,7 +85,7 @@ pub const HapticId = enum(c.haptic.SDL_HapticID) {
     /// SDL counts opens: a device opened again is the same SDL device, and
     /// it stays open until each open has its `close`. Fails for an ID
     /// that names no device. Call it on the main thread.
-    pub fn open(self: HapticId) Error!Haptic {
+    pub fn open(self: Id) Error!Haptic {
         thread_class.main();
         return .fromRaw(try err.nonNull(c.haptic.SDL_OpenHaptic(@backingInt(self))));
     }
@@ -94,7 +94,7 @@ pub const HapticId = enum(c.haptic.SDL_HapticID) {
     /// lookup: it neither opens the device nor counts an open, so it is not
     /// the caller's to close. The `Haptic` is the calling thread's. Call it
     /// on the main thread.
-    pub fn getHaptic(self: HapticId) ?Haptic {
+    pub fn getHaptic(self: Id) ?Haptic {
         thread_class.main();
         const raw = c.haptic.SDL_GetHapticFromID(@backingInt(self)) orelse return null;
         return .fromRaw(raw);
@@ -669,7 +669,7 @@ pub const Haptic = struct {
     }
 
     /// The device's ID. Fails for a device that is not open.
-    pub fn getId(self: Haptic) Error!HapticId {
+    pub fn getId(self: Haptic) Error!Id {
         return @fromBackingInt(try err.nonZero(c.haptic.SDL_GetHapticID(self.handle)));
     }
 
@@ -847,11 +847,11 @@ pub const Haptic = struct {
 /// The haptic devices connected now, empty when there are none or the
 /// haptic subsystem is not running. Free the list with `deinit`. Call it on
 /// the main thread.
-pub fn getHaptics() Error!ownership.Owned([]const HapticId) {
+pub fn getHaptics() Error!ownership.Owned([]const Id) {
     thread_class.main();
     var count: c_int = 0;
     const array = try err.nonNull(c.haptic.SDL_GetHaptics(&count));
-    return .adopt(ownership.idSlice(HapticId, array, count));
+    return .adopt(ownership.idSlice(Id, array, count));
 }
 
 /// Whether the mouse has force feedback.

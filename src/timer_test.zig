@@ -76,7 +76,7 @@ const Repeater = struct {
     id: std.atomic.Value(u32) = .init(0),
     thread: std.atomic.Value(std.Thread.Id) = .init(0),
 
-    pub fn fire(self: *Repeater, id: timer.TimerId, interval: timer.Milliseconds) timer.Milliseconds {
+    pub fn fire(self: *Repeater, id: timer.Id, interval: timer.Milliseconds) timer.Milliseconds {
         self.id.store(@backingInt(id), .monotonic);
         self.thread.store(std.Thread.getCurrentId(), .monotonic);
         const count = self.fired.load(.monotonic) + 1;
@@ -91,7 +91,7 @@ const RepeaterNs = struct {
     fired: std.atomic.Value(u32) = .init(0),
     limit: u32,
 
-    pub fn fire(self: *RepeaterNs, _: timer.TimerId, interval: timer.Nanoseconds) timer.Nanoseconds {
+    pub fn fire(self: *RepeaterNs, _: timer.Id, interval: timer.Nanoseconds) timer.Nanoseconds {
         const count = self.fired.load(.monotonic) + 1;
         const last = count == self.limit;
         self.fired.store(count, .release);

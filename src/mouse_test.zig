@@ -11,7 +11,7 @@ const windows = @import("testing/windows.zig");
 const Surface = @import("surface.zig").Surface;
 
 const Window = video.Window;
-const MouseButtonFlags = mouse.MouseButtonFlags;
+const MouseButtonFlags = mouse.ButtonFlags;
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -60,7 +60,7 @@ test "button flags are SDL's bits, and isPressed reads any button's" {
     try expect(!held.isPressed(@fromBackingInt(0)));
     try expect(!held.isPressed(@fromBackingInt(33)));
     try expect(!held.isPressed(@fromBackingInt(-4)));
-    try expectEqual(@as(c_uint, c.mouse.SDL_BUTTON_X2MASK), c.mouse.SDL_BUTTON_MASK(@backingInt(mouse.MouseButton.x2)));
+    try expectEqual(@as(c_uint, c.mouse.SDL_BUTTON_X2MASK), c.mouse.SDL_BUTTON_MASK(@backingInt(mouse.Button.x2)));
 }
 
 test "mice list and name only the mice SDL knows, and the state reads back" {
@@ -71,7 +71,7 @@ test "mice list and name only the mice SDL knows, and the state reads back" {
     const list = try mouse.getMice();
     defer list.deinit();
     for (list.items) |id| _ = try id.getName();
-    try expectError(error.SdlFailed, @as(mouse.MouseId, @fromBackingInt(0x1234)).getName());
+    try expectError(error.SdlFailed, @as(mouse.Id, @fromBackingInt(0x1234)).getName());
     try expectMessage("not found");
     const touch = @import("touch.zig");
     _ = try touch.touch_mouse_id.getName();
@@ -189,7 +189,7 @@ test "the cursor hides and shows" {
 const Doubler = struct {
     calls: usize = 0,
 
-    pub fn transform(self: *Doubler, timestamp: timer.Ticks, window: ?*Window, which: mouse.MouseId, x: *f32, y: *f32) void {
+    pub fn transform(self: *Doubler, timestamp: timer.Ticks, window: ?*Window, which: mouse.Id, x: *f32, y: *f32) void {
         _ = timestamp;
         _ = window;
         _ = which;

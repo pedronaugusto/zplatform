@@ -396,10 +396,10 @@ pub const InitState = struct {
     /// The thread between `shouldInit` or `shouldQuit` and
     /// `setInitialized`, or `nobody`. SDL's own record of it is written with
     /// no lock and never cleared, so another thread cannot read it.
-    changing: aegis.Atomic(thread.ThreadId) = .init(nobody),
+    changing: aegis.Atomic(thread.Id) = .init(nobody),
 
     /// No thread: SDL's 0, which no thread has.
-    const nobody: thread.ThreadId = @fromBackingInt(0);
+    const nobody: thread.Id = @fromBackingInt(0);
 
     /// The change to make, when the state is not initialised: initialise,
     /// then call `InitChange.setInitialized`. Null when it is initialised.

@@ -31,7 +31,7 @@ const gpu_state = @import("gpu_state.zig");
 
 const Error = err.Error;
 const Properties = properties.Properties;
-const PixelFormat = pixels.PixelFormat;
+const PixelFormat = pixels.Format;
 const Palette = pixels.Palette;
 const Color = pixels.Color;
 const FColor = pixels.FColor;
