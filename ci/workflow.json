@@ -47,6 +47,22 @@
       "tiers": [
         "release"
       ]
+    },
+    {
+      "name": "Vulkan on SwiftShader",
+      "step": "gpu-vulkan",
+      "args": [
+        "-Dvulkan-driver=swiftshader"
+      ],
+      "os": [
+        "ubuntu-latest",
+        "ubuntu-24.04-arm",
+        "windows-latest"
+      ],
+      "tiers": [
+        "release",
+        "nightly"
+      ]
     }
   ],
   "hardened": true,

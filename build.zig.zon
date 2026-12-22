@@ -237,5 +237,23 @@
             .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.8.0#b92eb37a348af71e193068369c13ad9ff45f7d5f",
             .hash = "shakedown-0.8.0-BR8U402uHQCxCM_tR_VVDF3Ub8vARHbSZtM_MGNyRZG4",
         },
+        // SwiftShader, a software Vulkan driver, out of Chrome for Testing:
+        // the gpu-vulkan step's driver, fetched only for it, with
+        // -Dvulkan-driver=swiftshader, and only the target's.
+        .swiftshader_linux_x64 = .{
+            .url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64/chrome-headless-shell-linux64.zip",
+            .hash = "N-V-__8AAK8UiRGYf9OamRnnBkS8qaN4BKbgdgRDi_-FB09-",
+            .lazy = true,
+        },
+        .swiftshader_linux_arm64 = .{
+            .url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux-arm64/chrome-headless-shell-linux-arm64.zip",
+            .hash = "N-V-__8AAIq1khFttVPIblhlyOKyZNwzNgMEFqha2JhhMlVn",
+            .lazy = true,
+        },
+        .swiftshader_windows_x64 = .{
+            .url = "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-headless-shell-win64.zip",
+            .hash = "N-V-__8AAFMC-BGLYqBeppcNiT8OCpJOqrpqKQ_og7Rkl_j9",
+            .lazy = true,
+        },
     },
 }

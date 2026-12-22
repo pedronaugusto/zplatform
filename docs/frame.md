@@ -283,8 +283,9 @@ reallocated on every submit with 3 or more in flight on Direct3D 12
 (`SDL_gpu_vulkan.c:10769-10775`). Direct3D 12 without unrestricted buffer
 pitch makes a GPU buffer for each texture upload or download whose rows are
 not a multiple of 256 bytes or whose offset is not one of 512 (`:6070-6131`,
-`:6380-6433`). The tests that pin these zeros run on Metal. They have not run on
-Vulkan, and Direct3D 12 has not been measured: the
+`:6380-6433`). The tests that pin these zeros run on Metal. The `gpu-vulkan`
+step runs them on Vulkan, and is awaiting its first run
+([docs/testing.md](testing.md)). Direct3D 12 has not been measured: the
 hosted `gpu-warp` job clears and copies, and counts nothing.
 
 ### What the wrappers compile to

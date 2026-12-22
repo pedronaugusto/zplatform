@@ -78,7 +78,7 @@ A library has no build options that a consumer's build depends on. zplatform
 therefore compiles one SDL configuration per desktop target and offers no
 `-D` options. A target that needs a kit only its user has (a phone's, a
 console's) would take its path through a function in `build.zig`, never as a
-`-D` option.
+`-D` option. (`-Dvulkan-driver` is of one test step alone, docs/testing.md.)
 What Zig's target cannot say, that a build is for Microsoft's GDK, is said in
 one place, `build/target.zig`, which no option reaches (section 14).
 
@@ -827,8 +827,11 @@ because SDL designed it as handles and plain-data create-info structs.
   driver that makes Metal views, which `offscreen` does not, so the GPU
   tests start the cocoa driver as a background app and open only hidden
   windows.
-- Linux: no hosted runner image installs a Vulkan driver, so the Vulkan
-  device test skips there, saying so, and SDL's Vulkan backend is unproven.
+- Linux: no hosted runner image installs a Vulkan driver. The `gpu-vulkan`
+  step brings SwiftShader, a software one, and runs the GPU and Vulkan tests
+  on it, where none may skip (docs/testing.md). It has not run yet. It is a
+  step of its own, for its archive is over 100 MB. In the plain test run the
+  Vulkan device test skips where there is no driver, saying so.
 - Windows runners have no GPU, so DXGI lists only the "Microsoft Basic
   Render Driver" (WARP). D3D12 must run on it there: a test that only runs
   on a developer's machine is no test. SDL takes adapter 0 through
@@ -1002,10 +1005,12 @@ job also runs nightly. It passes there. It draws nothing: shaders on Direct3D
   Linux, the hardened run, and the cross job, which compiles every target of
   `ci/workflow.json`: Linux x86_64 and aarch64 with glibc and with musl, and
   Windows x86_64 and aarch64 (gnu), linked against the Windows SDK on the
-  Windows runner; and the D3D12-on-WARP proof (`gpu-warp`) on
-  `windows-latest`;
+  Windows runner; the D3D12-on-WARP proof (`gpu-warp`) on `windows-latest`;
+  and the Vulkan proof (`gpu-vulkan`) on Linux and Windows, which has not run
+  there yet;
 - nightly: the ARM runners' suites, the Debug suite of each musl target on
-  its Linux runner, ThreadSanitizer, and the ABI-drift mutations.
+  its Linux runner, ThreadSanitizer, the Vulkan proof, and the ABI-drift
+  mutations.
 
 `x86_64-windows-msvc` needs a Windows host with the Windows SDK and is not in
 CI yet. The caps are preflight's.

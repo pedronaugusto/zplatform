@@ -219,6 +219,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `View.destroy`).
 - `zig build gpu-warp`: a program over the GPU API that clears and reads back
   a texture on SDL's Direct3D 12 backend, on WARP, run on a Windows host.
+- `zig build gpu-vulkan`: the GPU and Vulkan tests on SDL's Vulkan backend over
+  SwiftShader, a software driver fetched only for this step
+  (`-Dvulkan-driver=swiftshader`), or over a driver of the machine's
+  (`-Dvulkan-driver=<path>`).
 - I/O streams, over `SDL_iostream.h`: `zplatform.iostream`, with
   `*iostream.IoStream` over files, memory, growing memory and the app's own
   sources, typed reads and writes in either byte order, whole files loaded

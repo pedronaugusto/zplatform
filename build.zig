@@ -190,6 +190,38 @@ pub fn dev(b: *std.Build, tools: type) void {
         gpu_warp_step.dependOn(&run.step);
     } else dependOnLinked(gpu_warp_step, gpu_warp);
 
+    // The Vulkan proof: the GPU and Vulkan tests once more, on SDL's Vulkan
+    // GPU backend over SwiftShader, Google's software Vulkan driver, from a
+    // pinned Chrome for Testing archive. Nothing may skip there
+    // (src/testing/vulkan_proof.zig). The archives are over 100 MB each, so
+    // they are lazy development dependencies: -Dvulkan-driver=swiftshader
+    // fetches the target's one, and nothing else fetches any. A path runs the
+    // proof on a driver already on this machine, and fetches nothing. Where no
+    // archive is pinned, or the host cannot run the target, it is compiled.
+    const vulkan_step = b.step("gpu-vulkan", "Prove SDL's Vulkan GPU backend on a software driver (needs -Dvulkan-driver)");
+    if (b.option([]const u8, "vulkan-driver", "The Vulkan driver of the gpu-vulkan step: 'swiftshader' fetches the pinned one, anything else is a driver's absolute path")) |driver| {
+        const proof = b.addTest(.{
+            .name = "zplatform-vulkan-proof",
+            .root_module = tests.root_module,
+            .filters = &.{ "gpu_test.", "vulkan_test." },
+        });
+        const library: error{ NotPinned, LazyDependencyNeeded }!std.Build.LazyPath =
+            if (std.mem.eql(u8, driver, "swiftshader")) swiftShader(b, target.result) else b.graph.cwdRelativePath(driver);
+        if (library) |path| if (canRun(b, target.result)) {
+            const run = b.addRunArtifact(proof);
+            run.setCwd(p.path("."));
+            run.addFileArg2(path, .{ .prefix = "--preflight-env=ZPLATFORM_VULKAN_PROOF=" });
+            vulkan_step.dependOn(&run.step);
+            // A test run as the others are, by preflight's runner, which
+            // takes `--preflight-env`.
+            test_step.dependOn(&run.step);
+        } else dependOnLinked(vulkan_step, proof) else |e| switch (e) {
+            error.NotPinned => dependOnLinked(vulkan_step, proof),
+            // Zig fetches the archive, then configures the build again.
+            error.LazyDependencyNeeded => {},
+        }
+    } else vulkan_step.dependOn(&b.addFail("the Vulkan proof needs a driver: run this step with -Dvulkan-driver=swiftshader or -Dvulkan-driver=<path>").step);
+
     //=====================================================================
     // The examples: the README's code, each block a region of one of them
     // (preflight's snippets check holds the two the same). Each runs on
@@ -486,6 +518,25 @@ fn addSpirvShaders(b: *std.Build, p: *std.Build, module: *std.Build.Module) void
         });
         module.addAnonymousImport(b.fmt("{s}.spv", .{shader.name}), .{ .root_source_file = object.getEmittedBin() });
     }
+}
+
+/// SwiftShader's library for `target`, from the archive pinned for it.
+/// None is pinned for macOS, which has Metal, and Chrome for Testing
+/// publishes none for the other targets. The library exports
+/// `vkGetInstanceProcAddr` itself, so SDL loads it directly: no Vulkan
+/// loader, no driver manifest and no environment a loader would read.
+fn swiftShader(b: *std.Build, target: std.Target) error{ NotPinned, LazyDependencyNeeded }!std.Build.LazyPath {
+    const dependency: []const u8, const library: []const u8 = switch (target.os.tag) {
+        .linux => switch (target.cpu.arch) {
+            .x86_64 => .{ "swiftshader_linux_x64", "libvk_swiftshader.so" },
+            .aarch64 => .{ "swiftshader_linux_arm64", "libvk_swiftshader.so" },
+            else => return error.NotPinned,
+        },
+        .windows => if (target.cpu.arch == .x86_64) .{ "swiftshader_windows_x64", "vk_swiftshader.dll" } else return error.NotPinned,
+        else => return error.NotPinned,
+    };
+    const archive = try b.dependencyLazy(dependency, .{});
+    return archive.path(library);
 }
 
 /// The examples under examples/, by file name.

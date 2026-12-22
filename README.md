@@ -606,9 +606,10 @@ configuration comes from.
 
 The GPU API's tests run on Metal, on macOS. On Direct3D 12 one program runs in
 CI, `gpu-warp`: on WARP, Windows' software adapter, it clears a texture and
-reads it back; no test draws with a shader there. The tests have
-not run on Vulkan: without a driver for it the Vulkan device test skips, saying
-so.
+reads it back; no test draws with a shader there. `gpu-vulkan`, the same tests
+as on Metal on SDL's Vulkan backend over SwiftShader, a software driver
+fetched for that step alone, is set up in CI and has not run there yet.
+Without a Vulkan driver the Vulkan device test skips, saying so.
 
 There is no fuzz target for SDL's parsers (BMP, PNG, WAV, gamepad mappings).
 An open camera has no test, since SDL has no virtual camera: the camera tests

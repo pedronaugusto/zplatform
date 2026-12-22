@@ -61,7 +61,8 @@ Steps of their own: `check-coverage` (docs/coverage.md), `check-test-setup`
 `b.dependency`, built with nothing fetched and run: a window on the dummy
 driver, a frame drawn and read back, an event pushed and polled),
 `linux-probes` (below), `linux-config` (writes `docs/linux-config.md`),
-`abi-drift` (the ABI check's mutations), `gpu-warp` (below) and `bench`.
+`abi-drift` (the ABI check's mutations), `gpu-warp` and `gpu-vulkan` (below)
+and `bench`.
 
 ## Headless setup
 
@@ -212,11 +213,19 @@ device on the "Microsoft Basic Render Driver", and every pixel comes back
 right. That proves the device, a clear, a copy and a fence. No test draws or
 dispatches with a shader on Direct3D 12.
 
-## Vulkan
+## Vulkan on SwiftShader
 
-No hosted runner has a Vulkan driver, and there the test run skips its Vulkan
-device test, saying so. Nothing has shown that the GPU API works on SDL's Vulkan
-backend.
+No hosted runner has a Vulkan driver, and there the plain test run skips its
+Vulkan device test, saying so. The `gpu-vulkan` step brings a driver: with
+`-Dvulkan-driver=swiftshader` it fetches SwiftShader, Google's software Vulkan
+driver, out of a Chrome for Testing archive pinned by hash, and with
+`-Dvulkan-driver=<path>` it uses one already on the machine. It then runs the
+GPU and Vulkan tests once more on SDL's `vulkan` GPU backend, and a test that
+would skip fails (`src/testing/vulkan_proof.zig`). For a target with no pinned
+archive, such as macOS, the first form compiles the tests and runs none. The release and nightly
+tiers run it on hosted Linux, x86_64 and aarch64, and on Windows
+(`ci/workflow.json`). It is awaiting its first run: until one passes, nothing
+has shown that the GPU API works on SDL's Vulkan backend.
 
 ## The Linux headers
 
