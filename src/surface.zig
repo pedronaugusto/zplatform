@@ -499,9 +499,22 @@ pub const Surface = opaque {
         return clip;
     }
 
-    /// Mirrors the surface in place. Fails for a format of fewer than 8
-    /// bits per pixel.
+    /// Mirrors the surface in place. Left to right, or both ways, it fails
+    /// for a format of fewer than 8 bits per pixel, which every YUV format and
+    /// MJPG is (`pixels.Format.bitsPerPixel`). Top to bottom, it fails for a
+    /// planar YUV format and MJPG, whose data is not rows alone. A flip that
+    /// fails so has moved no pixel.
     pub fn flip(self: *Surface, mode: FlipMode) Error!void {
+        const format = self.getFormat();
+        const flips = switch (mode) {
+            .none => return,
+            .horizontal, .horizontal_and_vertical => format.bitsPerPixel() >= 8,
+            .vertical => isRows(format),
+        };
+        if (!flips) {
+            err.setError("A surface of format {s} cannot be flipped this way", .{format.getName()});
+            return error.SdlFailed;
+        }
         return err.ok(c.surface.SDL_FlipSurface(self.toRaw(), @backingInt(mode)));
     }
 

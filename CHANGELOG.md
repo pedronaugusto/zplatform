@@ -51,6 +51,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Fixed
 
+- `Surface.flip(.horizontal_and_vertical)` moves no pixel where it fails, and
+  `flip(.none)` succeeds.
 - `Surface.blitTiled` draws a scaled tile of which less than one source pixel
   is left at the right or the bottom.
 - Every blit from a YUV or MJPG surface draws its picture, by the surface's

@@ -534,6 +534,41 @@ test "an RLE surface must be locked to reach its pixels" {
     try expect(!src.hasRle());
 }
 
+test "a flip moves every row of a surface that is rows alone, or no pixel" {
+    try headless.setUp();
+    // The surface's data, at the start of a buffer that must stay as it is.
+    var bytes: [256]u8 = undefined;
+    for (&bytes, 0..) |*byte, i| byte.* = @truncate(i);
+    const before = bytes;
+    const Refused = struct { PixelFormat, c_int, surface.FlipMode };
+    for ([_]Refused{
+        .{ .mjpg, 32, .vertical },
+        .{ .nv12, 4, .vertical },
+        .{ .nv21, 4, .vertical },
+        .{ .iyuv, 4, .vertical },
+        .{ .yv12, 4, .vertical },
+        .{ .mjpg, 32, .horizontal_and_vertical },
+        .{ .iyuv, 4, .horizontal_and_vertical },
+        .{ .yuy2, 8, .horizontal_and_vertical },
+        .{ .index1msb, 1, .horizontal_and_vertical },
+        .{ .yuy2, 8, .horizontal },
+    }) |refused| {
+        const format, const pitch, const mode = refused;
+        const s = try Surface.createFrom(4, 4, format, bytes[0..surface.imageLen(format, 4, 4, pitch)], pitch);
+        defer s.destroy();
+        try s.flip(.none);
+        try expectError(error.SdlFailed, s.flip(mode));
+        try expect(std.mem.find(u8, err.lastError(), "cannot be flipped") != null);
+        try expectEqualSlices(u8, &before, &bytes);
+    }
+
+    const packed_yuv = try Surface.createFrom(4, 4, .yuy2, bytes[0..32], 8);
+    defer packed_yuv.destroy();
+    try packed_yuv.flip(.vertical);
+    for (0..4) |row| try expectEqualSlices(u8, before[(3 - row) * 8 ..][0..8], bytes[row * 8 ..][0..8]);
+    try expectEqualSlices(u8, before[32..], bytes[32..]);
+}
+
 test "an image round-trips through BMP and PNG, in memory and on disk" {
     try headless.setUp();
     const src = try solid(3, 2, red);

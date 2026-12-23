@@ -215,6 +215,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   `SDL_StretchSurface` then reads. Without the conversion it reads the tile's
   first pixels, which is right. `Surface.blitTiled` converts the whole surface
   first when a tiling ends so.
+- **A flip from top to bottom looks at no format.** `SDL_FlipSurfaceVertical`
+  (`src/video/SDL_surface.c:1812`) swaps the first and last `h` rows of
+  `pitch` bytes: the luma plane alone of a planar YUV surface, and memory far
+  behind an MJPG one, whose pitch is the length of its data. Left to right it
+  refuses both, but `SDL_FLIP_HORIZONTAL_AND_VERTICAL` runs the second half
+  after the first has failed (`:1857`). `Surface.flip` refuses them before SDL
+  is called.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface
