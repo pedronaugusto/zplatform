@@ -121,6 +121,13 @@ test "a virtual gamepad gets a mapping, and its ID answers before it is opened" 
     try expectError(error.SdlFailed, gamepad.open(plain.id));
 }
 
+test "the list of gamepads is empty while joysticks are not running" {
+    try headless.setUp();
+    const list = try gamepad.getGamepads();
+    defer list.deinit();
+    try expectEqual(@as(usize, 0), list.items.len);
+}
+
 test "a gamepad's name read through its ID stays as it was when a mapping names it anew" {
     try headless.setUp();
     try start();

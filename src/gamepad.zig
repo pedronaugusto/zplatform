@@ -669,8 +669,10 @@ pub fn has() bool {
     return c.gamepad.SDL_HasGamepad();
 }
 
-/// The gamepads connected now, by their joysticks' IDs. Free the list with
-/// `deinit`. Fails when gamepads are not running. Any thread may call it.
+/// The gamepads connected now, by their joysticks' IDs, empty when there are
+/// none or the joystick subsystem, which gamepads start, is not running. Free
+/// the list with `deinit`. Fails only without memory for it. Any thread may
+/// call it.
 pub fn getGamepads() Error!ownership.Owned([]const JoystickId) {
     var count: c_int = 0;
     const array = try err.nonNull(c.gamepad.SDL_GetGamepads(&count));

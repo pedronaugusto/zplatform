@@ -129,6 +129,13 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try expectError(error.SdlFailed, virtual.detach());
 }
 
+test "the list of joysticks is empty while joysticks are not running" {
+    try headless.setUp();
+    const list = try joystick.getJoysticks();
+    defer list.deinit();
+    try expectEqual(@as(usize, 0), list.items.len);
+}
+
 test "a joystick's name read through its ID outlives the joystick subsystem" {
     try headless.setUp();
     try start();

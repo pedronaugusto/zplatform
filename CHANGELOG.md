@@ -93,6 +93,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   valid until it closes, and no longer leaks its strings on a second call.
 - `joystick.attachVirtual` refuses more than 255 axes, buttons, trackballs or
   hats with `error.TooLong`: SDL's update of such a joystick would not end.
+- The docs of `joystick.getJoysticks` and `gamepad.getGamepads` say that the
+  list is empty while joysticks are not running, which is no failure.
 - The doc of a stream's `getProperties` says that
   `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` keeps only a `Stream` when
   audio quits, never a `DeviceStream`.
