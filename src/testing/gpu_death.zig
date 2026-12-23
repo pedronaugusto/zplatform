@@ -2,13 +2,15 @@
 //!
 //! The contracts keep SDL inside its own arrays: a bind whose slots reach
 //! past the stage's (SDL's own check wraps in `Uint32`, and its backends
-//! then write past their arrays), and a uniform push longer than SDL's
-//! 32768-byte uniform buffer. They are `aegis.assert.invariant`, on in
+//! then write past their arrays), a uniform push longer than SDL's
+//! 32768-byte uniform buffer, and a shader or pipeline that counts more
+//! resources, vertex buffers, attributes or color targets than SDL's arrays
+//! hold (which SDL checks only in debug mode). They are `aegis.assert.invariant`, on in
 //! every build, so each must stop the child in Debug, ReleaseSafe and
 //! ReleaseFast alike, naming the contract, before SDL is called; the dying
-//! cases use a pass or command buffer no SDL call made, which SDL is never
-//! reached with. Each contract has a case at its bound that must run
-//! through on a real device.
+//! cases use a pass, command buffer or device no SDL call made, which SDL is
+//! never reached with. The binds and the pushes have a case at their bound
+//! that must run through on a real device.
 //!
 //! The thread checks: a command buffer used off the thread that acquired
 //! it, and a main-thread call (`metal.createView`) made on another thread,
@@ -60,6 +62,18 @@ const cases = [_]Case{
     .{ .name = "push-fragment-uniform-too-long", .message = uniform_too_long },
     .{ .name = "push-compute-uniform-too-long", .message = uniform_too_long },
     .{ .name = "push-uniform-at-bound", .message = null },
+    .{ .name = "pipeline-vertex-buffers-past", .message = "more vertex buffers than SDL's 16 slots" },
+    .{ .name = "pipeline-vertex-attributes-past", .message = "more vertex attributes than SDL's 16" },
+    .{ .name = "pipeline-vertex-slot-past", .message = "a vertex buffer in a slot past SDL's 16" },
+    .{ .name = "pipeline-vertex-list-null", .message = "counts items in a list that is null" },
+    .{ .name = "pipeline-color-targets-past", .message = "more color targets than SDL's 8" },
+    .{ .name = "shader-samplers-past", .message = "more samplers than SDL's 16 slots" },
+    .{ .name = "shader-storage-textures-past", .message = "more storage textures than SDL's 8 slots" },
+    .{ .name = "shader-storage-buffers-past", .message = "more storage buffers than SDL's 8 slots" },
+    .{ .name = "shader-uniform-buffers-past", .message = "more uniform buffers than SDL's 4 slots" },
+    .{ .name = "compute-uniform-buffers-past", .message = "more uniform buffers than SDL's 4 slots" },
+    .{ .name = "compute-write-textures-past", .message = "more storage textures or buffers than SDL's 8 of each" },
+    .{ .name = "compute-write-buffers-past", .message = "more storage textures or buffers than SDL's 8 of each" },
     .{ .name = "command-buffer-off-thread", .message = if (checks_enabled) off_thread else null },
     .{ .name = "command-buffer-on-owner", .message = null },
     .{ .name = "metal-view-off-thread", .message = if (checks_enabled) main_only else null },
@@ -140,6 +154,26 @@ fn fakeComputePass() gpu.ComputePass {
 
 fn fakeCommandBuffer() gpu.CommandBuffer {
     return .fromRaw(fake(c.gpu.SDL_GPUCommandBuffer));
+}
+
+/// Creates a graphics pipeline of `input` and `targets` on no device.
+fn createPipeline(input: gpu.VertexInputState, targets: gpu.GraphicsPipelineTargetInfo) !void {
+    _ = try fake(gpu.Device).createGraphicsPipeline(&.{
+        .vertex_shader = fake(gpu.Shader),
+        .fragment_shader = fake(gpu.Shader),
+        .vertex_input_state = input,
+        .target_info = targets,
+    });
+}
+
+/// A shader of no code that counts nothing.
+fn emptyShader() gpu.ShaderCreateInfo {
+    return .{ .code_size = 0, .code = null, .entrypoint = null, .format = .{ .msl = true }, .stage = .vertex };
+}
+
+/// A compute pipeline of no code that counts nothing.
+fn emptyCompute() gpu.ComputePipelineCreateInfo {
+    return .{ .code_size = 0, .code = null, .entrypoint = null, .format = .{ .msl = true } };
 }
 
 /// A device on the backend SDL picks, with video started; null, saying
@@ -283,6 +317,71 @@ const Cases = struct {
         commands.pushComputeUniformData(0, slice);
         try commands.submit();
         try device.waitForIdle();
+    }
+
+    pub fn pipelineVertexBuffersPast() !void {
+        const buffers: [17]gpu.VertexBufferDescription = @splat(.{ .slot = 0, .pitch = 4 });
+        try createPipeline(.{ .vertex_buffer_descriptions = &buffers, .num_vertex_buffers = buffers.len }, .{});
+    }
+
+    pub fn pipelineVertexAttributesPast() !void {
+        const attributes: [17]gpu.VertexAttribute = @splat(.{ .location = 0, .buffer_slot = 0, .format = .float, .offset = 0 });
+        try createPipeline(.{ .vertex_attributes = &attributes, .num_vertex_attributes = attributes.len }, .{});
+    }
+
+    pub fn pipelineVertexSlotPast() !void {
+        try createPipeline(try .init(&.{ .{ .slot = 15, .pitch = 4 }, .{ .slot = 16, .pitch = 4 } }, &.{}), .{});
+    }
+
+    pub fn pipelineVertexListNull() !void {
+        try createPipeline(.{ .num_vertex_buffers = 1 }, .{});
+    }
+
+    pub fn pipelineColorTargetsPast() !void {
+        const colors: [9]gpu.ColorTargetDescription = @splat(.{ .format = .r8g8b8a8_unorm });
+        try createPipeline(.{}, .{ .color_target_descriptions = &colors, .num_color_targets = colors.len });
+    }
+
+    pub fn shaderSamplersPast() !void {
+        var info = emptyShader();
+        info.num_samplers = 17;
+        _ = try fake(gpu.Device).createShader(&info);
+    }
+
+    pub fn shaderStorageTexturesPast() !void {
+        var info = emptyShader();
+        info.num_storage_textures = 9;
+        _ = try fake(gpu.Device).createShader(&info);
+    }
+
+    pub fn shaderStorageBuffersPast() !void {
+        var info = emptyShader();
+        info.num_storage_buffers = 9;
+        _ = try fake(gpu.Device).createShader(&info);
+    }
+
+    pub fn shaderUniformBuffersPast() !void {
+        var info = emptyShader();
+        info.num_uniform_buffers = 5;
+        _ = try fake(gpu.Device).createShader(&info);
+    }
+
+    pub fn computeUniformBuffersPast() !void {
+        var info = emptyCompute();
+        info.num_uniform_buffers = 5;
+        _ = try fake(gpu.Device).createComputePipeline(&info);
+    }
+
+    pub fn computeWriteTexturesPast() !void {
+        var info = emptyCompute();
+        info.num_readwrite_storage_textures = 9;
+        _ = try fake(gpu.Device).createComputePipeline(&info);
+    }
+
+    pub fn computeWriteBuffersPast() !void {
+        var info = emptyCompute();
+        info.num_readwrite_storage_buffers = 9;
+        _ = try fake(gpu.Device).createComputePipeline(&info);
     }
 
     /// A command buffer acquired on this thread, labelled on another.

@@ -777,7 +777,8 @@ because SDL designed it as handles and plain-data create-info structs.
   `?[*]const` of the mirrored element with a `u32` count, and an `init`
   builds the list-carrying ones (`VertexInputState`,
   `GraphicsPipelineTargetInfo`) from slices, failing with `TooLong` past
-  SDL's `Uint32`. Their `props` field takes a property set. They, and
+  the slots SDL has for them. Counts written by hand are asserted at the
+  create call, in every build, since SDL checks them only in debug mode. Their `props` field takes a property set. They, and
   every struct parameter (viewport, scissor, blit, transfer locations),
   are passed by pointer straight to SDL: a by-value API would copy each
   into a temporary to take its address. That departs from BINDING.md's

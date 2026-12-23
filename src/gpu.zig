@@ -17,7 +17,8 @@
 //! command buffer and submitting it calls nothing of SDL's but the one
 //! function each method wraps. What it adds in safe builds is the
 //! command buffer's thread check; what it adds in every build are the
-//! contracts that keep SDL inside its arrays (`CommandBuffer`).
+//! contracts that keep SDL inside its arrays (`CommandBuffer`, and the
+//! counts of a shader or pipeline to create).
 //!
 //! Recoverable states are values: a swapchain texture that is not
 //! available is null, an unsignalled fence is false. A lost device is
@@ -131,6 +132,7 @@ pub const texture_samplers_per_stage = command.texture_samplers_per_stage;
 pub const storage_textures_per_stage = command.storage_textures_per_stage;
 pub const storage_buffers_per_stage = command.storage_buffers_per_stage;
 pub const vertex_buffer_slots = command.vertex_buffer_slots;
+pub const vertex_attribute_slots = command.vertex_attribute_slots;
 pub const color_target_slots = command.color_target_slots;
 pub const compute_write_textures = command.compute_write_textures;
 pub const compute_write_buffers = command.compute_write_buffers;

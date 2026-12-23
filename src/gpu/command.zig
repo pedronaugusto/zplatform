@@ -68,6 +68,9 @@ pub const storage_textures_per_stage = 8;
 pub const storage_buffers_per_stage = 8;
 /// The vertex buffer slots: SDL's `MAX_VERTEX_BUFFERS`.
 pub const vertex_buffer_slots = 16;
+/// The vertex attributes of a graphics pipeline: SDL's
+/// `MAX_VERTEX_ATTRIBUTES`.
+pub const vertex_attribute_slots = 16;
 /// The color targets of a render pass: SDL's `MAX_COLOR_TARGET_BINDINGS`.
 pub const color_target_slots = 8;
 /// The storage textures a compute pass writes: SDL's

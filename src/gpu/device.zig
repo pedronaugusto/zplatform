@@ -15,6 +15,7 @@
 //! first. Their doc comments say "alone on the device" for this.
 
 const aegis = @import("aegis");
+const std = @import("std");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
@@ -144,13 +145,28 @@ pub const Device = opaque {
     /// A compute pipeline, as `info` describes it; SDL reads `info` now.
     /// On Metal, why its shader failed goes only to SDL's log: `lastError`
     /// is not about it. Release it with `release`. Safe on any thread.
+    ///
+    /// A count in `info` past the stage's slots (`uniform_buffers_per_stage`
+    /// and the rest, `compute_write_textures`, `compute_write_buffers`)
+    /// stops the program, in every build: SDL would write past its arrays.
     pub fn createComputePipeline(self: *Device, info: *const pipeline.ComputePipelineCreateInfo) Error!*ComputePipeline {
+        expectStageCounts(info.num_samplers, info.num_readonly_storage_textures, info.num_readonly_storage_buffers, info.num_uniform_buffers);
+        aegis.assert.invariant(info.num_readwrite_storage_textures <= command.compute_write_textures and info.num_readwrite_storage_buffers <= command.compute_write_buffers, "zplatform.gpu: a compute pipeline writes more storage textures or buffers than SDL's 8 of each");
         return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUComputePipeline(self.toRaw(), mirror.cast(*const c.gpu.SDL_GPUComputePipelineCreateInfo, info))));
     }
 
     /// A graphics pipeline, as `info` describes it; SDL reads `info` and
     /// its lists now. Release it with `release`. Safe on any thread.
+    ///
+    /// More vertex buffers than `vertex_buffer_slots`, attributes than
+    /// `vertex_attribute_slots` or color targets than `color_target_slots`,
+    /// and a vertex buffer in a slot past the last, stop the program, in
+    /// every build: SDL would write past its arrays. On Direct3D 12 it fails
+    /// for an attribute whose `buffer_slot` is no index into the list of
+    /// vertex buffers.
     pub fn createGraphicsPipeline(self: *Device, info: *const pipeline.GraphicsPipelineCreateInfo) Error!*GraphicsPipeline {
+        aegis.assert.invariant(info.target_info.num_color_targets <= command.color_target_slots, "zplatform.gpu: a graphics pipeline has more color targets than SDL's 8");
+        try self.expectVertexInput(&info.vertex_input_state);
         return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUGraphicsPipeline(self.toRaw(), mirror.cast(*const c.gpu.SDL_GPUGraphicsPipelineCreateInfo, info))));
     }
 
@@ -166,7 +182,12 @@ pub const Device = opaque {
     /// made. On Metal, why it failed (the compiler's text, a missing entry
     /// point) goes only to SDL's log: `lastError` is not about it. Release
     /// it with `release`. Safe on any thread.
+    ///
+    /// A count in `info` past the stage's slots (`uniform_buffers_per_stage`
+    /// and the rest) stops the program, in every build: SDL would write past
+    /// its arrays once a pipeline uses the shader.
     pub fn createShader(self: *Device, info: *const pipeline.ShaderCreateInfo) Error!*Shader {
+        expectStageCounts(info.num_samplers, info.num_storage_textures, info.num_storage_buffers, info.num_uniform_buffers);
         return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUShader(self.toRaw(), mirror.cast(*const c.gpu.SDL_GPUShaderCreateInfo, info))));
     }
 
@@ -377,4 +398,39 @@ pub const Device = opaque {
     pub fn gdkResume(self: *Device) void {
         c.gpu.SDL_GDKResumeGPU(self.toRaw());
     }
+
+    /// Holds a pipeline's vertex layout to what SDL's arrays hold, and on
+    /// Direct3D 12 to what the backend reads by slot from the caller's list.
+    fn expectVertexInput(self: *Device, input: *const pipeline.VertexInputState) Error!void {
+        aegis.assert.invariant(input.num_vertex_buffers <= command.vertex_buffer_slots, "zplatform.gpu: a graphics pipeline has more vertex buffers than SDL's 16 slots");
+        aegis.assert.invariant(input.num_vertex_attributes <= command.vertex_attribute_slots, "zplatform.gpu: a graphics pipeline has more vertex attributes than SDL's 16");
+        const buffers = counted(pipeline.VertexBufferDescription, input.vertex_buffer_descriptions, input.num_vertex_buffers);
+        const attributes = counted(pipeline.VertexAttribute, input.vertex_attributes, input.num_vertex_attributes);
+        for (buffers) |description| {
+            aegis.assert.invariant(description.slot < command.vertex_buffer_slots, "zplatform.gpu: a graphics pipeline has a vertex buffer in a slot past SDL's 16");
+        }
+        if (pipeline.slotsIndexBuffers(buffers, attributes)) return;
+        if (!std.mem.eql(u8, try self.getDriver(), "direct3d12")) return;
+        err.setError("on direct3d12 a vertex attribute's buffer_slot must be an index into the pipeline's vertex buffers: list them by slot, from 0", .{});
+        return error.SdlFailed;
+    }
 };
+
+/// The `count` items of a list in a create info, which may be null for
+/// none.
+fn counted(comptime T: type, list: ?[*]const T, count: u32) []const T {
+    if (count == 0) return &.{};
+    aegis.assert.invariant(list != null, "zplatform.gpu: a create info counts items in a list that is null");
+    return ownership.counted(T, list.?, count);
+}
+
+/// Stops the program, in every build, when a shader or compute pipeline
+/// counts more resources than a stage has slots. SDL checks it only in debug
+/// mode; without it, the backends write each into an array of that many
+/// (`SDL_gpu_d3d12.c:2588-2594`, `:2908-2914`).
+fn expectStageCounts(samplers: u32, storage_textures: u32, storage_buffers: u32, uniform_buffers: u32) void {
+    aegis.assert.invariant(samplers <= command.texture_samplers_per_stage, "zplatform.gpu: a shader stage counts more samplers than SDL's 16 slots");
+    aegis.assert.invariant(storage_textures <= command.storage_textures_per_stage, "zplatform.gpu: a shader stage counts more storage textures than SDL's 8 slots");
+    aegis.assert.invariant(storage_buffers <= command.storage_buffers_per_stage, "zplatform.gpu: a shader stage counts more storage buffers than SDL's 8 slots");
+    aegis.assert.invariant(uniform_buffers <= command.uniform_buffers_per_stage, "zplatform.gpu: a shader stage counts more uniform buffers than SDL's 4 slots");
+}

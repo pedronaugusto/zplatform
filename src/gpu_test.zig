@@ -19,6 +19,7 @@ const c = @import("c.zig");
 const err = @import("error.zig");
 const gpu = @import("gpu.zig");
 const device_options = @import("gpu/options.zig");
+const pipelines = @import("gpu/pipeline.zig");
 const init = @import("init.zig");
 const pixels = @import("pixels.zig");
 const properties = @import("properties.zig");
@@ -363,6 +364,32 @@ test "the lists a create info points at are refused past SDL's Uint32 counts, be
     const targets: gpu.GraphicsPipelineTargetInfo = try .init(&color, .d24_unorm);
     try expect(targets.has_depth_stencil_target);
     try expectEqual(gpu.TextureFormat.d24_unorm, targets.depth_stencil_format);
+}
+
+test "the lists a pipeline points at are refused past the slots SDL has for them" {
+    try headless.setUp();
+    const buffers: [gpu.vertex_buffer_slots + 1]gpu.VertexBufferDescription = @splat(.{ .slot = 0, .pitch = 8 });
+    const attributes: [gpu.vertex_attribute_slots + 1]gpu.VertexAttribute = @splat(.{ .location = 0, .buffer_slot = 0, .format = .float2, .offset = 0 });
+    try expectError(error.TooLong, gpu.VertexInputState.init(&buffers, &.{}));
+    try expectError(error.TooLong, gpu.VertexInputState.init(&.{}, &attributes));
+    const full: gpu.VertexInputState = try .init(buffers[0..gpu.vertex_buffer_slots], attributes[0..gpu.vertex_attribute_slots]);
+    try expectEqual(16, full.num_vertex_buffers);
+    try expectEqual(16, full.num_vertex_attributes);
+    const colors: [gpu.color_target_slots + 1]gpu.ColorTargetDescription = @splat(.{ .format = rgba8 });
+    try expectError(error.TooLong, gpu.GraphicsPipelineTargetInfo.init(&colors, null));
+    const targets: gpu.GraphicsPipelineTargetInfo = try .init(colors[0..gpu.color_target_slots], null);
+    try expectEqual(8, targets.num_color_targets);
+}
+
+test "an attribute's buffer slot indexes the pipeline's buffers when they are listed by slot" {
+    try headless.setUp();
+    const buffers = [_]gpu.VertexBufferDescription{ .{ .slot = 0, .pitch = 8 }, .{ .slot = 3, .pitch = 8 } };
+    const first: gpu.VertexAttribute = .{ .location = 0, .buffer_slot = 0, .format = .float2, .offset = 0 };
+    const sparse: gpu.VertexAttribute = .{ .location = 1, .buffer_slot = 3, .format = .float2, .offset = 0 };
+    try expect(pipelines.slotsIndexBuffers(&buffers, &.{first}));
+    try expect(!pipelines.slotsIndexBuffers(&buffers, &.{ first, sparse }));
+    try expect(!pipelines.slotsIndexBuffers(&.{}, &.{first}));
+    try expect(pipelines.slotsIndexBuffers(&.{}, &.{}));
 }
 
 test "the options name SDL's properties" {

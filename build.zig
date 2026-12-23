@@ -147,8 +147,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     addDeathTest(b, p, package, test_step, "lock", target, optimize);
 
     // The GPU API's death tests (src/testing/gpu_death.zig): a bind past
-    // its stage's slots and a uniform push past SDL's uniform buffer must
-    // stop the child in all three modes, as invariants; a command buffer
+    // its stage's slots, a uniform push past SDL's uniform buffer and a
+    // shader or pipeline that counts past SDL's limits must stop the child
+    // in all three modes, as invariants; a command buffer
     // used off its thread and a main-thread call off the main thread must
     // stop it where the thread checks are compiled in. Built in all three
     // modes, each over zplatform built in that mode.

@@ -14,6 +14,7 @@ const aegis = @import("aegis");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const properties = @import("../properties.zig");
+const command = @import("command.zig");
 const resource = @import("resource.zig");
 const texture = @import("texture.zig");
 
@@ -267,8 +268,10 @@ pub const ColorComponents = packed struct(c.gpu.SDL_GPUColorComponentFlags) {
 /// A shader to create, as SDL's `SDL_GPUShaderCreateInfo`, field for
 /// field. `code` and `code_size` are the code's bytes (MSL as source text,
 /// the rest as binaries), which SDL reads during the create call only.
-/// The counts must match the shader's own resources; how each backend
-/// numbers them is in `SDL_CreateGPUShader`'s documentation (`SDL_gpu.h`).
+/// The counts must match the shader's own resources, and none may be past
+/// the stage's slots (`gpu.uniform_buffers_per_stage` and the rest); how each
+/// backend numbers them is in `SDL_CreateGPUShader`'s documentation
+/// (`SDL_gpu.h`).
 ///
 /// `props` takes `SDL_PROP_GPU_SHADER_CREATE_NAME_STRING`.
 pub const ShaderCreateInfo = extern struct {
@@ -300,7 +303,7 @@ pub const ShaderCreateInfo = extern struct {
 /// One vertex buffer of a pipeline's input, as SDL's
 /// `SDL_GPUVertexBufferDescription`.
 pub const VertexBufferDescription = extern struct {
-    /// The binding slot it is bound to.
+    /// The binding slot it is bound to, below `gpu.vertex_buffer_slots`.
     slot: u32,
     /// The bytes from one element to the next.
     pitch: u32,
@@ -318,7 +321,9 @@ pub const VertexBufferDescription = extern struct {
 pub const VertexAttribute = extern struct {
     /// The shader's input location.
     location: u32,
-    /// The slot of the vertex buffer it is read from.
+    /// The slot of the vertex buffer it is read from. Direct3D 12 takes it
+    /// as an index into the pipeline's list of buffers too, so list them by
+    /// slot, from 0.
     buffer_slot: u32,
     /// Its size and type.
     format: VertexElementFormat,
@@ -346,9 +351,11 @@ pub const VertexInputState = extern struct {
     pub const Raw = c.gpu.SDL_GPUVertexInputState;
 
     /// The layout of `buffers` and `attributes`, which it points at: both
-    /// must outlive the create call. Fails with `error.TooLong` for a
-    /// list longer than SDL's `Uint32` counts (SDL takes 16 of each).
+    /// must outlive the create call. Fails with `error.TooLong` for more
+    /// buffers than `gpu.vertex_buffer_slots`, or more attributes than
+    /// `gpu.vertex_attribute_slots`.
     pub fn init(buffers: []const VertexBufferDescription, attributes: []const VertexAttribute) err.TooLong!VertexInputState {
+        if (buffers.len > command.vertex_buffer_slots or attributes.len > command.vertex_attribute_slots) return error.TooLong;
         return .{
             .vertex_buffer_descriptions = buffers.ptr,
             .num_vertex_buffers = aegis.int.cast(u32, buffers.len) catch return error.TooLong,
@@ -357,6 +364,16 @@ pub const VertexInputState = extern struct {
         };
     }
 };
+
+/// Whether the buffer slot of each of `attributes` is an index into
+/// `buffers`, where Direct3D 12 looks for the buffer's input rate
+/// (`SDL_gpu_d3d12.c:3169`).
+pub fn slotsIndexBuffers(buffers: []const VertexBufferDescription, attributes: []const VertexAttribute) bool {
+    for (attributes) |attribute| {
+        if (attribute.buffer_slot >= buffers.len) return false;
+    }
+    return true;
+}
 
 /// One face's stencil test, as SDL's `SDL_GPUStencilOpState`.
 pub const StencilOpState = extern struct {
@@ -519,9 +536,10 @@ pub const GraphicsPipelineTargetInfo = extern struct {
 
     /// The targets `colors`, which it points at and which must outlive the
     /// create call, and a depth-stencil target of `depth_stencil` or none
-    /// for null. Fails with `error.TooLong` for a list longer than SDL's
-    /// `Uint32` counts (SDL takes 8).
+    /// for null. Fails with `error.TooLong` for more colors than
+    /// `gpu.color_target_slots`.
     pub fn init(colors: []const ColorTargetDescription, depth_stencil: ?TextureFormat) err.TooLong!GraphicsPipelineTargetInfo {
+        if (colors.len > command.color_target_slots) return error.TooLong;
         return .{
             .color_target_descriptions = colors.ptr,
             .num_color_targets = aegis.int.cast(u32, colors.len) catch return error.TooLong,

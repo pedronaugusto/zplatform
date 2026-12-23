@@ -396,9 +396,21 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   with more vertex buffers, attributes or color targets than SDL's limits)
   calls `SDL_assert_release` (for example `src/gpu/SDL_gpu.c:540-590`,
   `:1037-1120`), which prompts or aborts. With debug mode off those limits
-  are not checked at all. `SDL_CalculateGPUTextureFormatSize` and
+  are not checked at all, and the backends write past their arrays: a
+  pipeline's color targets on Vulkan (`src/gpu/vulkan/SDL_gpu_vulkan.c:6262`),
+  its color targets and the pitch of each vertex buffer by its slot on D3D12
+  (`src/gpu/d3d12/SDL_gpu_d3d12.c:3265`, `:3303`), and a shader's uniform
+  buffers there (`:2594`, `:2678`, `:2914`). zplatform asserts the counts and
+  the slots when a shader or pipeline is created, in every build.
+  `SDL_CalculateGPUTextureFormatSize` and
   `SDL_GPUTextureFormatTexelBlockSize` assert on an unknown format whatever
   the mode (`:913`).
+- **D3D12 finds a vertex buffer's rate by its slot, not in its place.** For
+  each attribute it reads the description at index `buffer_slot` of the
+  pipeline's list (`src/gpu/d3d12/SDL_gpu_d3d12.c:3169`): past the list's end
+  when the slots leave gaps, and another buffer's when the list is out of
+  order. `Device.createGraphicsPipeline` fails on D3D12 for a slot past the
+  list. List the buffers by slot, from 0.
 - **`SDL_SetGPUAllowedFramesInFlight` clamps.** A value outside 1 to 3
   asserts in debug mode and is otherwise clamped and accepted
   (`src/gpu/SDL_gpu.c:3315-3330`), returning true.

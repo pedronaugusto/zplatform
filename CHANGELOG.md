@@ -21,6 +21,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `render.updateLen` for `p010`, and the length `Texture.updateNv` asks of the
   UV plane, count the UV rows at the pitch rounded up to a whole pair, as some
   renderers read them.
+- `gpu.VertexInputState.init` fails with `error.TooLong` past 16 buffers or 16
+  attributes, and `gpu.GraphicsPipelineTargetInfo.init` past 8 color targets.
+- `gpu.Device.createShader`, `createComputePipeline` and
+  `createGraphicsPipeline` stop the program, in every build, for a count or a
+  vertex buffer slot past SDL's limits. On Direct3D 12 `createGraphicsPipeline`
+  fails for an attribute whose `buffer_slot` is no index into the list of
+  vertex buffers.
 
 ### Fixed
 

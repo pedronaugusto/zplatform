@@ -209,16 +209,18 @@ ended: stopped with the check's message, or exited cleanly.
   the pattern. The same seam, in `gamepad-reload-closed`, shows the
   remedy (close, reload, reopen) reads no freed memory.
 - The GPU slot and uniform contracts (`gpu_death.zig`) are invariants too:
-  each bind past its stage's slots, with a first slot past the limit and
-  with one near `UINT32_MAX` that would wrap SDL's sum, and each uniform
-  push one byte past 32,768, must stop the child in all three modes,
-  before SDL is reached (the handles are fakes where no device is needed),
-  and a bind and a push at the bound must run through on a real device. A
-  command buffer recorded off its acquiring thread, and a Metal view
-  created off the main thread, are the thread cases: they stop in Debug
-  and ReleaseSafe; in ReleaseFast the command buffer's case, on a real
-  device, runs through. On macOS the program uses the cocoa video driver
-  as a background app, which SDL's Metal backend needs.
+  each bind past its stage's slots, with a first slot past the limit and with
+  one near `UINT32_MAX` that would wrap SDL's sum, and each uniform push one
+  byte past 32,768, must stop the child in all three modes, before SDL is
+  reached (the handles are fakes where no device is needed), and a bind and a
+  push at the bound must run through on a real device. A shader or pipeline to
+  create that counts one resource, vertex buffer, attribute or color target
+  past SDL's limit, or names a vertex buffer slot past the last, stops the
+  child the same way. A command buffer recorded off its acquiring thread, and
+  a Metal view created off the main thread, are the thread cases: they stop in
+  Debug and ReleaseSafe; in ReleaseFast the command buffer's case, on a real
+  device, runs through. On macOS the program uses the cocoa video driver as a
+  background app, which SDL's Metal backend needs.
 
 ## Compile-fail checks
 
