@@ -1792,6 +1792,11 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   before (`src/SDL_hashtable.c:218-245`). A cleanup that waits for a thread
   using the group never ends, and one that sets a property there can have the
   table move under SDL. `Properties.setOwnedPointer`'s doc says so.
+- **Resetting a hint that was never set fails without a message.**
+  `SDL_ResetHint` returns false when it holds nothing for the name
+  (`src/SDL_hints.c:174-197`), as it does for an empty name, and sets an error
+  for the second only. `hints.reset` succeeds for the first: the hint is unset
+  already.
 
 ## Headers the toolchains lack
 

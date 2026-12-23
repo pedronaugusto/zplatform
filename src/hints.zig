@@ -60,9 +60,13 @@ pub fn set(name: [:0]const u8, value: ?[:0]const u8, options: SetOptions) Error!
 }
 
 /// Resets hint `name` to its environment variable's value, or to unset.
-/// Watches see the change. Fails when `name` is empty.
+/// Watches see the change. A hint that was never set is so already. Fails
+/// only when `name` is empty.
 pub fn reset(name: [:0]const u8) Error!void {
-    return err.ok(c.hints.SDL_ResetHint(name));
+    if (c.hints.SDL_ResetHint(name)) return;
+    // SDL answers false, with no message, for a hint it holds nothing for
+    // (UPSTREAM.md). It sets one for an empty name, whose first byte is its end.
+    if (name[0] == 0) return error.SdlFailed;
 }
 
 /// Resets every hint to its environment variable's value, or to unset.

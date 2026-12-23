@@ -56,14 +56,15 @@ test "a hint reads as a boolean by SDL's rule, with the default when unset" {
     }
 }
 
-test "reset returns a hint to unset, and fails for a hint SDL never held" {
+test "reset returns a hint to unset, and leaves one that was never set as it is" {
     try headless.setUp();
     const name = "ZPLATFORM_TEST_HINTS_RESET";
     try hints.set(name, "set", .{ .priority = .override });
     try hints.reset(name);
     try expectEqual(none, hints.get(name));
     try hints.set(name, "normal again", .{});
-    try expectError(error.SdlFailed, hints.reset("ZPLATFORM_TEST_HINTS_NEVER_HELD"));
+    try hints.reset("ZPLATFORM_TEST_HINTS_NEVER_HELD");
+    try expectEqual(none, hints.get("ZPLATFORM_TEST_HINTS_NEVER_HELD"));
 }
 
 test "an empty name is refused with SDL's message" {
@@ -71,7 +72,9 @@ test "an empty name is refused with SDL's message" {
     try expectError(error.SdlFailed, hints.set("", "x", .{}));
     try expect(std.mem.find(u8, err.lastError(), "name") != null);
     try expectError(error.SdlFailed, hints.set("", "x", .{ .priority = .override }));
+    err.clearError();
     try expectError(error.SdlFailed, hints.reset(""));
+    try expect(std.mem.find(u8, err.lastError(), "name") != null);
 }
 
 test "resetAll unsets every hint" {
