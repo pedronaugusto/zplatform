@@ -29,6 +29,22 @@ test "a plane ends at its last row's own bytes, not at a whole pitch" {
     try expectEqual(@as(u64, 8), bounds.planeLen(4, 8, 0));
 }
 
+test "an update starts where a chroma pair does" {
+    try headless.setUp();
+    for ([_]pixels.Format{ .nv12, .nv21, .p010 }) |format| {
+        try expect(bounds.startsPair(format, 2, 4));
+        try expect(!bounds.startsPair(format, 1, 4));
+        try expect(!bounds.startsPair(format, 2, 3));
+    }
+    for ([_]pixels.Format{ .yuy2, .uyvy, .yvyu }) |format| {
+        try expect(bounds.startsPair(format, 2, 3));
+        try expect(!bounds.startsPair(format, 3, 2));
+    }
+    for ([_]pixels.Format{ .yv12, .iyuv, .argb8888 }) |format| {
+        try expect(bounds.startsPair(format, 3, 3));
+    }
+}
+
 test "an update of a packed format reads its rows" {
     try headless.setUp();
     try expectEqual(@as(u64, 16 + 8), bounds.updateLen(.argb8888, 2, 2, 16));

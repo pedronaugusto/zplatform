@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   width. A row of a locked packed YUV texture ends at its last pixel.
 - `Texture.lock` fails for an area with no pixels, and `Texture.lockToSurface`
   for one that misses the texture.
+- `Texture.update` and `updateNv` fail for an area that starts at an odd `x` or
+  `y` of an `nv12`, `nv21` or `p010` texture, and `update` at an odd `x` of a
+  `yuy2`, `uyvy` or `yvyu` one, between the pixels of a chroma pair.
 
 ## [0.1.0] - 2026-12-23
 

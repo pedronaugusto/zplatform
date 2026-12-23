@@ -1106,10 +1106,15 @@ pub const Texture = opaque {
     /// more, or the program stops, in every build (SDL would read past
     /// them). A sub-image of a larger one is the slice from its first
     /// pixel, with the larger one's pitch. Fails for a pitch of 0.
+    ///
+    /// A YUV format that stores its chroma in pairs updates from where a
+    /// pair starts, or fails: an even `x` and `y` of the cut area for
+    /// `nv12`, `nv21` and `p010`, an even `x` for `yuy2`, `uyvy` and `yvyu`.
     pub fn update(self: *Texture, area: ?Rect, bytes: []const u8, pitch: c_int) Error!void {
         thread_class.main();
         const raw = self.toRaw();
         if (clipped(raw, area)) |region| {
+            try self.expectPairStart(region);
             aegis.assert.invariant(pitch >= 0, "zplatform.render: Texture.update takes a pitch of 0 or more");
             expectHolds(bytes.len, bounds.updateLen(self.getFormat(), dim(region.w), dim(region.h), dim(pitch)));
         }
@@ -1154,12 +1159,14 @@ pub const Texture = opaque {
     /// Each plane must hold its rows at its pitch, for the cut area's `w`
     /// and `h`: `w` samples by `h` rows for Y, `(w + 1) / 2` pairs by
     /// `(h + 1) / 2` rows for UV, a sample a byte (two for `p010`), or the
-    /// program stops, in every build. Fails for another format and a pitch
-    /// of 0.
+    /// program stops, in every build. Fails for another format, a pitch of
+    /// 0, and a cut area whose `x` or `y` is odd: a UV pair covers 2 by 2
+    /// pixels, and SDL writes whole ones.
     pub fn updateNv(self: *Texture, area: ?Rect, y: Plane, uv: Plane) Error!void {
         thread_class.main();
         const raw = self.toRaw();
         const region = clipped(raw, area) orelse return;
+        try self.expectPairStart(region);
         const w = dim(region.w);
         const h = dim(region.h);
         // P010 stores 16 bits a sample; the others 8.
@@ -1167,6 +1174,15 @@ pub const Texture = opaque {
         expectPlane(y, h, sample * w);
         expectPlane(uv, (h + 1) / 2, sample * 2 * ((w + 1) / 2));
         return err.ok(c.render.SDL_UpdateNVTexture(raw, if (area) |*a| a else null, y.bytes.ptr, y.pitch, uv.bytes.ptr, uv.pitch));
+    }
+
+    /// Fails for a `region` of the texture that starts between two pixels of
+    /// one chroma pair, from where SDL writes past the end of a row.
+    fn expectPairStart(self: *Texture, region: Rect) Error!void {
+        const texture_format = self.getFormat();
+        if (bounds.startsPair(texture_format, dim(region.x), dim(region.y))) return;
+        err.setError("an update of a {t} texture cannot start between the pixels of a chroma pair, at {d}, {d}", .{ texture_format, region.x, region.y });
+        return error.SdlFailed;
     }
 
     /// The pixels of a locked texture, from `Texture.lock`, until

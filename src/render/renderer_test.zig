@@ -612,6 +612,38 @@ test "YUV planes update a planar texture and an NV texture, and another format r
     try expectMessage("NV12");
 }
 
+test "an update between the pixels of a chroma pair is refused" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const bytes: [32]u8 = @splat(128);
+    const nv12 = try f.renderer.createTexture(.{ .format = .nv12, .width = 4, .height = 4 });
+    defer nv12.destroy();
+    const y: Texture.Plane = .{ .bytes = &bytes, .pitch = 4 };
+    const uv: Texture.Plane = .{ .bytes = &bytes, .pitch = 4 };
+    try expectError(error.SdlFailed, nv12.updateNv(.{ .x = 0, .y = 1, .w = 4, .h = 3 }, y, uv));
+    try expectMessage("chroma pair");
+    try expectError(error.SdlFailed, nv12.updateNv(.{ .x = 1, .y = 0, .w = 3, .h = 4 }, y, uv));
+    try expectError(error.SdlFailed, nv12.update(.{ .x = 3, .y = 3, .w = 1, .h = 1 }, &bytes, 4));
+    try expectMessage("chroma pair");
+    // An odd size, from an even start, is a pair cut by the area.
+    try nv12.updateNv(.{ .x = 2, .y = 2, .w = 1, .h = 1 }, y, uv);
+    try nv12.update(.{ .x = 2, .y = 2, .w = 1, .h = 1 }, &bytes, 4);
+    // The start is the cut area's.
+    try nv12.updateNv(.{ .x = -1, .y = -1, .w = 3, .h = 3 }, y, uv);
+
+    const yuy2 = try f.renderer.createTexture(.{ .format = .yuy2, .width = 4, .height = 4 });
+    defer yuy2.destroy();
+    try expectError(error.SdlFailed, yuy2.update(.{ .x = 3, .y = 3, .w = 1, .h = 1 }, &bytes, 8));
+    try expectMessage("chroma pair");
+    try yuy2.update(.{ .x = 2, .y = 3, .w = 2, .h = 1 }, &bytes, 8);
+
+    // A plane for each of U and V: an update starts anywhere.
+    const iyuv = try f.renderer.createTexture(.{ .format = .iyuv, .width = 4, .height = 4 });
+    defer iyuv.destroy();
+    try iyuv.update(.{ .x = 3, .y = 3, .w = 1, .h = 1 }, &bytes, 4);
+}
+
 test "a lock hands out the area's pixels, and unlock uploads them" {
     try headless.setUp();
     const f = try Fixture.start();

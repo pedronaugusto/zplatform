@@ -53,6 +53,19 @@ fn isPackedYuv(format: PixelFormat) bool {
     };
 }
 
+/// Whether an update of `format` can start at `x`, `y`: where a chroma
+/// sample does, for a format that stores the two in pairs. SDL writes whole
+/// pairs from there, and from between two they reach past the end of the
+/// row (`SDL_yuv_sw.c:208`, `:299`, and `:175` for the packed formats).
+/// `yv12` and `iyuv`, with a plane for each, can start anywhere.
+pub fn startsPair(format: PixelFormat, x: u64, y: u64) bool {
+    return switch (format) {
+        .nv12, .nv21, .p010 => x % 2 == 0 and y % 2 == 0,
+        .yuy2, .uyvy, .yvyu => x % 2 == 0,
+        else => true,
+    };
+}
+
 /// The bytes `SDL_UpdateTexture` reads from its `pixels` for a rectangle
 /// of `width` by `height` pixels of `format`, `pitch` bytes per row, on
 /// any renderer: the largest of what each of SDL's readers takes.

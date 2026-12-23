@@ -142,6 +142,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   as the software renderer does. `Texture.lock` and `lockToSurface` take a
   planar texture only whole, and fail where the buffer is short;
   `Texture.update` works everywhere.
+- **A YUV update from an odd pixel writes past the texture.** SDL copies
+  whole chroma pairs, `(w + 1) / 2` by `(h + 1) / 2` rows for NV12 and NV21,
+  from the odd `x` or `y` itself or the row after it, not from where the
+  pair there starts, so the last row or pair lies past the plane's end
+  (`src/render/SDL_yuv_sw.c:208`, `:299`). A packed format's rows run over the
+  same way from an odd `x` (`:175`). `Texture.update` and `updateNv` fail for an area that starts between
+  the pixels of a pair, on every renderer.
 - **`SDL_LockTextureToSurface` locks an area that misses the texture.** It
   cuts the area and does not look at the answer
   (`src/render/SDL_render.c:2681`), so it locks a size below 0, which
