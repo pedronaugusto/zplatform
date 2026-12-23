@@ -322,6 +322,13 @@ pub fn handOver(comptime T: type, items: []const T, terminator: T) ?[*]T {
     return list;
 }
 
+/// A copy of `string` for the caller to free, from SDL's allocator, or null
+/// when the memory cannot be had: for a string of SDL's that another call may
+/// free.
+pub fn copied(string: [*:0]const u8) ?OwnedString {
+    return .adopt(std.mem.span(c.stdinc.SDL_strdup(string) orelse return null));
+}
+
 /// A string SDL keeps, as a slice, or null for SDL's NULL. It copies
 /// nothing; the caller's doc comment says how long SDL keeps the string.
 pub fn borrowed(string: ?[*:0]const u8) ?[:0]const u8 {

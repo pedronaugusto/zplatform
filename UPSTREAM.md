@@ -760,6 +760,17 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   loads the next, so an event watch that asks a second open gamepad of the
   same GUID for its name reads the freed one too; `gamepad.addMapping`'s doc
   says not to.
+- **A joystick's and a gamepad's name by ID is one string for every
+  thread.** `SDL_GetJoystickNameForID` and `SDL_GetGamepadNameForID` return
+  the string in a table of names by ID (`SDL_UpdateJoystickNameForID`,
+  `src/joystick/SDL_joystick.c:1001`; `SDL_UpdateGamepadNameForID`,
+  `src/joystick/SDL_gamepad.c:377`), where the other device strings are
+  copies for the calling thread (`SDL_GetPersistentString`). A call that finds
+  another name, as after `SDL_SetGamepadMapping`, frees the string an
+  earlier call returned, on any thread, and so does the end of the joystick
+  or gamepad subsystem. `joystick.Id.getName` and `gamepad.getNameForId`
+  copy it under SDL's joystick lock and give the caller the copy; a test of
+  each holds it.
 - **The haptic mouse is a device index where an ID is wanted, and on macOS
   always there.** `SDL_OpenHapticFromMouse` (`src/haptic/SDL_haptic.c:289-300`)
   passes the backend's device index to `SDL_OpenHaptic`, which takes an

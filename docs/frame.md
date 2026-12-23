@@ -117,7 +117,8 @@ What does allocate, outside the per-frame path:
   symbol name: SDL keeps a per-thread copy of every such string
   (`SDL_GetPersistentString`, `src/SDL_utils.c:482`), freed when the thread
   ends or SDL quits. The same string read again on that thread allocates
-  nothing.
+  nothing. `joystick.Id.getName` and `gamepad.getNameForId` allocate on every
+  call, a copy the caller frees.
 - The lists (`joystick.getJoysticks`, `gamepad.getGamepads`,
   `gamepad.getMappings`, `Gamepad.getBindings`) and the mapping strings
   (`getMapping`, `getMappingForId`, `getMappingForGuid`): each is one SDL

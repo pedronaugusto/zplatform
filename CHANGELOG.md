@@ -75,6 +75,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   for an empty rectangle, and `blitTiled` nothing from a surface without width
   or height. `Surface.createFrom` gives a surface of no pixels none, as
   `create` does.
+- `joystick.Id.getName` and `gamepad.getNameForId` return an `OwnedString`,
+  which the caller frees with `deinit`. SDL keeps one string for all threads
+  and frees it when the name changes.
+
 ### Fixed
 
 - `Gamepad.getName` of a gamepad unplugged under its handle returns its

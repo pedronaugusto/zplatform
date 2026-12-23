@@ -96,7 +96,9 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try expect(std.mem.findScalar(JoystickId, list.items, id) != null);
 
     try expect(id.isVirtual());
-    try expectEqualStrings("zplatform stick", try id.getName());
+    const name = try id.getName();
+    defer name.deinit();
+    try expectEqualStrings("zplatform stick", name.items);
     try expectError(error.SdlFailed, id.getPath());
     try expectEqual(@as(?usize, null), id.getPlayerIndex());
     try expectEqual(vendor, id.getVendor());
@@ -125,6 +127,18 @@ test "a virtual joystick reads back through its ID before it is opened" {
     try virtual.detach();
     try expect(!id.isVirtual());
     try expectError(error.SdlFailed, virtual.detach());
+}
+
+test "a joystick's name read through its ID outlives the joystick subsystem" {
+    try headless.setUp();
+    try start();
+    const name = name: {
+        defer finish();
+        const virtual = try joystick.attachVirtual(stick, null);
+        break :name try virtual.id.getName();
+    };
+    defer name.deinit();
+    try expectEqualStrings("zplatform stick", name.items);
 }
 
 test "an open virtual joystick answers every query, and opens are counted" {

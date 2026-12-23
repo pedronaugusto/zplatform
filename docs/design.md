@@ -1292,11 +1292,16 @@ targets and a review of the ledger for 1.0 follow it.
   query for its open gamepads (a disconnected one is open but not
   listed): a gamepad opened through the raw layer is not counted, and one
   left open when gamepads stop counts until it is closed.
-- **Names, paths and serials are SDL's per-thread copies.** SDL hands every
-  device string out through `SDL_GetPersistentString`: a copy per thread,
+- **Names, paths and serials are SDL's per-thread copies.** SDL hands the
+  device strings out through `SDL_GetPersistentString`: a copy per thread,
   kept until that thread ends or SDL quits. The wrappers return them as
   `[:0]const u8` and say so; the first read of a string on a thread
-  allocates (docs/frame.md).
+  allocates (docs/frame.md). The names `joystick.Id.getName` and
+  `gamepad.getNameForId` read are the exception: SDL keeps one for all
+  threads and frees it when it changes, so they are the caller's copies,
+  made under the joystick lock (UPSTREAM.md). A keyboard's and a mouse's
+  are SDL's own too, but on the main thread alone, and last until the device
+  is removed.
 - **An ID lives with what it names.** `sensor.Id` is in `sensor.zig` and
   `joystick.Id` in `joystick.zig`, since the ID's methods are the per-ID
   queries of its subsystem. `events` uses them and has no second name for

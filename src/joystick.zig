@@ -60,10 +60,7 @@ const SensorType = @import("sensor.zig").Type;
 /// when SDL reports it added until it is removed, and is never reused
 /// while the program runs. 0 is no joystick.
 ///
-/// Its queries read what SDL knows of the device before it is opened. A
-/// string they return is SDL's copy for the calling thread, kept until the
-/// thread ends or SDL quits; the first read of each string on a thread
-/// allocates it.
+/// Its queries read what SDL knows of the device before it is opened.
 pub const Id = enum(c.joystick.SDL_JoystickID) {
     _,
 
@@ -85,17 +82,23 @@ pub const Id = enum(c.joystick.SDL_JoystickID) {
         return .fromRawOptional(c.joystick.SDL_GetJoystickFromID(@backingInt(self)));
     }
 
-    /// The joystick's name. Fails for an ID SDL does not know, or a
-    /// joystick with no name. See the type's doc for how long it lives.
-    /// Any thread may call it.
-    pub fn getName(self: Id) Error![:0]const u8 {
-        return std.mem.span(try err.nonNull(c.joystick.SDL_GetJoystickNameForID(@backingInt(self))));
+    /// The joystick's name. The caller owns the string: free it with
+    /// `deinit`. Fails for an ID SDL has not known, a joystick with no name,
+    /// and without memory for the string. Any thread may call it.
+    pub fn getName(self: Id) Error!ownership.OwnedString {
+        // SDL's own string is one for every thread, freed when the name
+        // changes or joysticks stop, so it is copied under SDL's lock.
+        const held = lock();
+        defer held.unlock();
+        const name = try err.nonNull(c.joystick.SDL_GetJoystickNameForID(@backingInt(self)));
+        return ownership.copied(name) orelse error.SdlFailed;
     }
 
     /// The joystick's path in the platform's terms (a device node, a HID
     /// path). Fails for an ID SDL does not know, or a joystick with no
-    /// path, as a virtual one has none. See the type's doc for how long it
-    /// lives. Any thread may call it.
+    /// path, as a virtual one has none. The string is SDL's copy for the
+    /// calling thread, kept until the thread ends or SDL quits; its first
+    /// read on a thread allocates it. Any thread may call it.
     pub fn getPath(self: Id) Error![:0]const u8 {
         return std.mem.span(try err.nonNull(c.joystick.SDL_GetJoystickPathForID(@backingInt(self))));
     }

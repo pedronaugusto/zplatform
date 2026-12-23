@@ -96,7 +96,9 @@ test "a virtual gamepad gets a mapping, and its ID answers before it is opened" 
     const list = try gamepad.getGamepads();
     defer list.deinit();
     try expect(std.mem.findScalar(JoystickId, list.items, id) != null);
-    try expectEqualStrings("zplatform pad", try gamepad.getNameForId(id));
+    const name = try gamepad.getNameForId(id);
+    defer name.deinit();
+    try expectEqualStrings("zplatform pad", name.items);
     try expectError(error.SdlFailed, gamepad.getPathForId(id));
     try expectEqual(vendor, gamepad.getVendorForId(id));
     try expectEqual(product, gamepad.getProductForId(id));
@@ -117,6 +119,22 @@ test "a virtual gamepad gets a mapping, and its ID answers before it is opened" 
     const plain = try joystick.attachVirtual(.{ .type = .wheel, .naxes = 1 }, null);
     try expect(!gamepad.isGamepad(plain.id));
     try expectError(error.SdlFailed, gamepad.open(plain.id));
+}
+
+test "a gamepad's name read through its ID stays as it was when a mapping names it anew" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const virtual = try joystick.attachVirtual(pad, null);
+    const before = try gamepad.getNameForId(virtual.id);
+    defer before.deinit();
+    var text: [256]u8 = undefined;
+    try gamepad.setMapping(virtual.id, try mappingFor(&text, virtual.id.getGuid(), "zplatform renamed", "a:b0,b:b1"));
+    // SDL frees the name it kept for the gamepad as it reads the new one.
+    const after = try gamepad.getNameForId(virtual.id);
+    defer after.deinit();
+    try expectEqualStrings("zplatform renamed", after.items);
+    try expectEqualStrings("zplatform pad", before.items);
 }
 
 test "an open virtual gamepad answers every query" {

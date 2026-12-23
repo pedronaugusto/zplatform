@@ -726,17 +726,21 @@ pub fn getFromPlayerIndex(index: usize) ?*Gamepad {
     return .fromRawOptional(c.gamepad.SDL_GetGamepadFromPlayerIndex(ownership.toIndex(index)));
 }
 
-/// Gamepad `id`'s name, from its mapping or else its joystick. Fails for
-/// an ID that is no gamepad. The string is SDL's copy for the calling
-/// thread, kept until the thread ends or SDL quits. Any thread may call
-/// it.
-pub fn getNameForId(id: JoystickId) Error![:0]const u8 {
-    return std.mem.span(try err.nonNull(c.gamepad.SDL_GetGamepadNameForID(@backingInt(id))));
+/// Gamepad `id`'s name, from its mapping or else its joystick. The caller
+/// owns the string: free it with `deinit`. Fails for an ID that is no
+/// gamepad, and without memory for the string. Any thread may call it.
+pub fn getNameForId(id: JoystickId) Error!ownership.OwnedString {
+    // SDL's own string is one for every thread, freed when the gamepad's
+    // mapping names it anew or gamepads stop, so it is copied under SDL's lock.
+    const held = joystick.lock();
+    defer held.unlock();
+    const name = try err.nonNull(c.gamepad.SDL_GetGamepadNameForID(@backingInt(id)));
+    return ownership.copied(name) orelse error.SdlFailed;
 }
 
 /// Gamepad `id`'s path in the platform's terms. Fails for an ID that is no
 /// gamepad, and a gamepad with no path, as a virtual one has none. The
-/// string lives as `getNameForId`'s does. Any thread may call it.
+/// string lives as `joystick.Id.getPath`'s does. Any thread may call it.
 pub fn getPathForId(id: JoystickId) Error![:0]const u8 {
     return std.mem.span(try err.nonNull(c.gamepad.SDL_GetGamepadPathForID(@backingInt(id))));
 }

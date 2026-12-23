@@ -55,9 +55,8 @@ pub const Id = enum(c.keyboard.SDL_KeyboardID) {
     /// The keyboard's name, or "" when it has none. Fails for an ID that
     /// names no keyboard. Call it on the main thread.
     ///
-    /// The string is SDL's copy for the calling thread, allocated once per
-    /// distinct name. It stays valid until the thread exits or SDL quits on
-    /// it.
+    /// The string is SDL's. It stays valid until the keyboard is removed, or
+    /// video quits.
     pub fn getName(self: Id) Error![:0]const u8 {
         thread_class.main();
         return std.mem.span(try err.nonNull(c.keyboard.SDL_GetKeyboardNameForID(@backingInt(self))));
