@@ -260,8 +260,12 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   returns true (`src/video/SDL_surface.c:1844`), and a fill fails. One over the
   caller's pixels keeps its pointer, and the flips, the fills and
   `SDL_PremultiplySurfaceAlpha` change the pixels, but blits go on drawing the
-  encoding made before. `SDL_LockSurface` undoes it, which those methods of
-  `Surface` do first.
+  encoding made before. A scaled blit that is clipped moves the pixel pointer
+  for its time (`src/video/SDL_surface.c:1114`): it draws from the surface's
+  first pixel, since scaling undoes the encoding and sets the pointer anew, and
+  then puts back the null pointer, after which the surface has no pixels.
+  `SDL_LockSurface` undoes the encoding, which those methods of `Surface` and
+  the scaled blits do first.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface

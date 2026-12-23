@@ -596,6 +596,37 @@ test "a change to an RLE surface is what the next blit draws" {
     }
 }
 
+test "a scaled blit past the edge leaves an RLE surface its pixels" {
+    try headless.setUp();
+    const dst = try Surface.create(6, 6, .xrgb8888);
+    defer dst.destroy();
+    for ([_]bool{ false, true }) |nine_grid| {
+        const src = try Surface.create(4, 4, .xrgb8888);
+        defer src.destroy();
+        try src.fillRect(null, src.mapRgb(255, 0, 0));
+        try src.setColorKey(0);
+        try src.setRle(true);
+        try src.blit(null, dst, null);
+        try expect(src.mustLock());
+
+        try dst.fillRect(null, 0);
+        const past: Rect = .{ .x = -2, .y = -2, .w = 10, .h = 10 };
+        if (nine_grid)
+            try src.blit9Grid(null, dst, past, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .mode = .nearest })
+        else
+            try src.blitScaled(null, dst, past, .nearest);
+        try expectEqual(red, try dst.readPixel(0, 0));
+        try expectEqual(red, try dst.readPixel(5, 5));
+        try expect(src.hasRle());
+        try expect(!src.mustLock());
+        try expectEqual(red, try src.readPixel(3, 3));
+
+        try dst.fillRect(null, 0);
+        try src.blit(null, dst, null);
+        try expectEqual(red, try dst.readPixel(3, 3));
+    }
+}
+
 test "a flip moves every row of a surface that is rows alone, or no pixel" {
     try headless.setUp();
     // The surface's data, at the start of a buffer that must stay as it is.

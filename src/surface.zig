@@ -417,8 +417,9 @@ pub const Surface = opaque {
 
     /// Turns RLE encoding on or off. An encoded surface blits faster when it
     /// has a color key or alpha, and must be locked to reach its pixels
-    /// (`mustLock`). SDL encodes it at the next blit from it, and `flip`,
-    /// `premultiplyAlpha`, `clear` and the fills undo the encoding first.
+    /// (`mustLock`). SDL encodes it at the next blit from it that does not
+    /// scale. A scaled blit, `flip`, `premultiplyAlpha`, `clear` and the fills
+    /// undo the encoding first.
     pub fn setRle(self: *Surface, enabled: bool) Error!void {
         return err.ok(c.surface.SDL_SetSurfaceRLE(self.toRaw(), enabled));
     }
@@ -667,6 +668,10 @@ pub const Surface = opaque {
     pub fn blitScaled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, mode: ScaleMode) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
+        const from = src_rect orelse self.whole();
+        const to = dst_rect orelse dst.whole();
+        // SDL scales from the pixels, which an encoded surface has put away (UPSTREAM.md).
+        if (from.w != to.w or from.h != to.h) try self.decode();
         const copy = try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
@@ -748,6 +753,14 @@ pub const Surface = opaque {
         const copy = try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
+        // A corner that is not scaled would encode the surface, and a part that is
+        // scaled then find no pixels, as in blitScaled.
+        const encodes = src.hasRle();
+        if (encodes) {
+            try src.decode();
+            try src.setRle(false);
+        }
+        defer if (encodes) src.setRle(true) catch aegis.assert.never("SDL takes back the encoding it had");
         return err.ok(c.surface.SDL_BlitSurface9Grid(src.toRaw(), src_ptr, grid.left, grid.right, grid.top, grid.bottom, grid.scale, @backingInt(grid.mode), dst.toRaw(), dst_ptr));
     }
 
