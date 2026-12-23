@@ -449,13 +449,13 @@ pub const Filter = struct {
 /// `pub fn filter(self, event: *events.Event) bool`.
 /// It runs on the thread that pushes the event, with SDL's watch-list lock
 /// held (and the queue's lock too during `setFilter` and `remove`), before
-/// the watches see the event. It may change the event, and must not remove a
-/// watch (`Watch.remove`). `context` must stay valid until the filter is
-/// removed. Any thread may call it.
+/// the watches see the event. It may change the event. `context` must stay
+/// valid until the filter is removed. Any thread may call it.
 ///
 /// SDL drops the filter when events stop, at `quit` or the last
-/// `quitSubSystem` of what uses them. Set it again after a restart. The old
-/// one is still removed, before or after the stop.
+/// `quitSubSystem` of what uses them. The filter is still removed, before the
+/// stop or after it. To have it again after a restart, remove it first and
+/// then set it, so that filters are removed in the reverse order.
 pub fn setFilter(context: anytype) Filter {
     const previous = currentFilter();
     const adapter = callback.view(SetFilterAdapter(@TypeOf(context)), context);
@@ -471,24 +471,17 @@ pub const Watch = struct {
     token: callback.Token(c.events.SDL_EventFilter),
 
     /// Stops the watch. Once it returns SDL makes no further call to the
-    /// context. Any thread may call it, and a watch may, for itself or
-    /// another.
+    /// context. Any thread may call it, and so may a watch or the filter, for
+    /// any watch.
     ///
-    /// Not from inside the event filter (`setFilter`), which stops the
-    /// program in every build: SDL has counted the watches by then, and would
-    /// call the one removed for the event the filter passes.
-    ///
-    /// A watch that pushes an event makes SDL lose count too. From then until
-    /// the first of the pushes under way returns, a removal inside a watch
-    /// may be followed by one more call to the context removed, and another
-    /// watch may miss the event or see it twice. Keep the context valid until
-    /// that push has returned.
+    /// An event pushed from inside a watch or the filter makes SDL lose count
+    /// of its watches (UPSTREAM.md). From then until the outermost push
+    /// returns, a removal inside either may be followed by one more call to
+    /// the context removed, and another watch may miss the event or see it
+    /// twice. Keep the context valid until that push has returned.
     pub fn remove(self: Watch) void {
-        aegis.assert.invariant(
-            filtering == 0,
-            "zplatform.events: a watch was removed inside the event filter; remove it before the event is pushed, or after",
-        );
         c.events.SDL_RemoveEventWatch(self.token.function, self.token.userdata);
+        if (filtering != 0) keepCount();
         self.token.release();
     }
 };
@@ -553,6 +546,23 @@ fn FilterAdapter(comptime Context: type) type {
 /// How many calls of a filter from `setFilter` the calling thread is inside:
 /// more than one when a filter pushes.
 threadlocal var filtering: usize = 0;
+
+/// Puts a watch that does nothing in the place of one the filter removed. SDL
+/// counted its watches before it called the filter, and then calls that many
+/// places of its list, whatever is left in them (UPSTREAM.md). The filter runs
+/// with the list's lock held, so no other thread comes between.
+fn keepCount() void {
+    const kept = c.events.SDL_AddEventWatch(&placeholder, null);
+    // SDL has just had room for as many. Without the place it would call the
+    // removed context.
+    aegis.assert.invariant(kept, "zplatform.events: SDL found no memory for its list of watches");
+}
+
+/// The watch `keepCount` adds. It takes itself out at the first event it sees.
+fn placeholder(_: ?*anyopaque, _: ?*c.events.SDL_Event) callconv(.c) bool {
+    c.events.SDL_RemoveEventWatch(&placeholder, null);
+    return true;
+}
 
 /// `FilterAdapter` for the filter SDL stores, which counts the calls under
 /// way for `Watch.remove`.

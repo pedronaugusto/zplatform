@@ -104,8 +104,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Properties.getString`, and `get` with a `_STRING` name, give the default for
   a property that holds a number or a float. `getNumber` and `getFloat` read
   those.
-- `events.Watch.remove` inside the event filter stops the program, in every
-  build. SDL would still call the watch for the event the filter passes.
 
 ### Fixed
 
@@ -125,6 +123,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   empty name.
 - `events.Filter.remove` may come after events have stopped, as with a `defer`
   written before `init`'s.
+- `events.Watch.remove` inside the event filter ends the watch at once: it is
+  not called for the event the filter passes, and the others see that event
+  once. The doc says how long a context must live when a watch or the filter
+  pushes an event.
 
 ## [0.1.0] - 2026-12-23
 

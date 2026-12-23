@@ -500,6 +500,69 @@ test "a watch sees each event pushed after the filter passed it, until it is rem
     try expectEqual(baseline, callback.live());
 }
 
+/// Removes the watch `target` the first time it runs, as a filter or a watch.
+const WatchEnder = struct {
+    target: ?events.Watch = null,
+
+    pub fn filter(self: *WatchEnder, _: *Event) bool {
+        self.end();
+        return true;
+    }
+
+    pub fn watch(self: *WatchEnder, _: *const Event) void {
+        self.end();
+    }
+
+    fn end(self: *WatchEnder) void {
+        const target = self.target orelse return;
+        self.target = null;
+        target.remove();
+    }
+};
+
+test "a watch removed inside the filter is not called again, and another sees each event once" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const baseline = callback.live();
+    for ([_]bool{ true, false }) |first_ends| {
+        var ended: Counter = .{};
+        var kept: Counter = .{};
+        const first = try events.addWatch(if (first_ends) &ended else &kept);
+        const last = try events.addWatch(if (first_ends) &kept else &ended);
+        var ender: WatchEnder = .{};
+        const filter = events.setFilter(&ender);
+        ender.target = if (first_ends) first else last;
+        for (1..4) |pushes| {
+            var pushed = eventOf(.quit);
+            try events.push(&pushed);
+            try expectEqual(@as(usize, 0), ended.count);
+            try expectEqual(pushes, kept.count);
+        }
+        filter.remove();
+        (if (first_ends) last else first).remove();
+        try expectEqual(baseline, callback.live());
+    }
+}
+
+test "a watch removed inside another watch is not called again" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const baseline = callback.live();
+    var ender: WatchEnder = .{};
+    var ended: Counter = .{};
+    const ending = try events.addWatch(&ender);
+    ender.target = try events.addWatch(&ended);
+    for (0..2) |_| {
+        var pushed = eventOf(.quit);
+        try events.push(&pushed);
+    }
+    try expectEqual(@as(usize, 0), ended.count);
+    ending.remove();
+    try expectEqual(baseline, callback.live());
+}
+
 const OddCodes = struct {
     pub fn filter(_: OddCodes, event: *Event) bool {
         return @rem(event.user.code, 2) == 0;

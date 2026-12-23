@@ -1811,8 +1811,10 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   taken out of the array at once (`:129-136`), and the loop still runs to the
   old count, over what the last slot held (`:70-74`). An event pushed inside a
   watch clears the mark when its own round ends (`:75`), so a later removal in
-  the outer round does the same. `events.Watch.remove` stops the program inside
-  a filter, and its doc says how long a context must live when a watch pushes.
+  the outer round does the same. Inside the filter `events.Watch.remove` puts a
+  watch that does nothing in the free place, which takes itself out when it is
+  called. Its doc says how long a context must live when a watch or the filter
+  pushes.
 
 ## Headers the toolchains lack
 
