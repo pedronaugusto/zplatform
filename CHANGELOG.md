@@ -32,6 +32,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   vertex buffer slot past SDL's limits. On Direct3D 12 `createGraphicsPipeline`
   fails for an attribute whose `buffer_slot` is no index into the list of
   vertex buffers.
+- No blit draws into a YUV or MJPG surface: `Surface.blitScaled` and
+  `blitUncheckedScaled` fail as the others do, also from one of the same
+  format. `stretch` draws into one, and fails for a `dst_rect` that is not in
+  it, that is a part of a planar surface, or that takes one of the two pixels
+  of a packed one that share their color.
+- `Surface.flip(.vertical)` fails for a planar YUV surface and for MJPG.
+- `joystick.Id.getName` and `gamepad.getNameForId` return an `OwnedString`,
+  which the caller frees with `deinit`. SDL keeps one string for all threads
+  and frees it when the name changes.
+- `Properties.getString`, and `get` with a `_STRING` name, give the default for
+  a property that holds a number or a float. `getNumber` and `getFloat` read
+  those.
 
 ### Fixed
 
@@ -42,15 +54,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   both chroma planes in their rows on Direct3D 9.
 - The documentation of `Renderer.destroy` and `Window.destroy` says that a
   renderer is still to be destroyed after its window.
-- No blit draws into a YUV or MJPG surface: `Surface.blitScaled` and
-  `blitUncheckedScaled` fail as the others do, also from one of the same
-  format. `stretch` draws into one, and fails for a `dst_rect` that is not in
-  it, that is a part of a planar surface, or that takes one of the two pixels
-  of a packed one that share their color.
-- `Surface.flip(.vertical)` fails for a planar YUV surface and for MJPG.
-
-### Fixed
-
 - `clipboard.setData` puts the provider's text on the clipboard of macOS when
   text is all it offers. The provider is asked for it before `setData`
   returns, and the text stays there after the program has ended.
@@ -75,12 +78,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   for an empty rectangle, and `blitTiled` nothing from a surface without width
   or height. `Surface.createFrom` gives a surface of no pixels none, as
   `create` does.
-- `joystick.Id.getName` and `gamepad.getNameForId` return an `OwnedString`,
-  which the caller frees with `deinit`. SDL keeps one string for all threads
-  and frees it when the name changes.
-
-### Fixed
-
 - On Windows, `IoStream.read` with a buffer under 1,024 bytes returns all of
   a pipe's bytes, a process's output among them, where the last ones could be
   dropped before `error.NotReady` or the end. `iostream.loadFileIo` and
@@ -101,12 +98,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Gamepad.getName` of a gamepad unplugged under its handle returns its
   joystick's name. It no longer reads the name of a mapping that `addMapping`,
   `setMapping` or a mapping file has replaced since.
-- `Properties.getString`, and `get` with a `_STRING` name, give the default for
-  a property that holds a number or a float. `getNumber` and `getFloat` read
-  those.
-
-### Fixed
-
 - A group of properties and a copy of it share no memory, whatever was read
   from either: each ends on its own, and so does the caller's `props` after a
   creation function has read it.
