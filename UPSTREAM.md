@@ -1784,6 +1784,14 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   for a number or float, so it leaves no text behind. A read through the raw
   layer keeps one, and so does SDL's own read of a property it takes for a
   string.
+- **A property's cleanup runs inside the change that ends it.** The header says
+  that the callback "may fire without any locks held"
+  (`include/SDL3/SDL_properties.h:209`). Replacing or clearing a property calls
+  it with the group's lock held (`src/SDL_properties.c:339-351`), from inside
+  the removal from the group's table, which goes on with the pointers it read
+  before (`src/SDL_hashtable.c:218-245`). A cleanup that waits for a thread
+  using the group never ends, and one that sets a property there can have the
+  table move under SDL. `Properties.setOwnedPointer`'s doc says so.
 
 ## Headers the toolchains lack
 

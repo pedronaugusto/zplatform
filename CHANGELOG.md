@@ -112,6 +112,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   creation function has read it.
 - `assert.report` keeps one record for each place it is called from, also where
   two places have the same condition.
+- `Properties.setOwnedPointer`'s doc says when the cleanup runs with the
+  group's lock held, and what it must not do then.
 
 ## [0.1.0] - 2026-12-23
 

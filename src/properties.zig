@@ -200,10 +200,15 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
     ///
     /// `context` points to a value whose type has
     /// `pub fn cleanup(self, value: ?*anyopaque) void`. SDL calls it exactly
-    /// once, on whichever thread ends the property, with no lock held. When
-    /// this call fails SDL calls it at once, before returning. `context`
-    /// must stay valid until then. SDL offers no way to remove the cleanup
-    /// short of ending the property, so there is no token.
+    /// once, on whichever thread ends the property. When this call fails SDL
+    /// calls it at once, before returning. `context` must stay valid until
+    /// then. SDL offers no way to remove the cleanup short of ending the
+    /// property, so there is no token.
+    ///
+    /// A property that is replaced or cleared is cleaned up with the group's
+    /// lock held, and SDL is then in the middle of changing the group. So
+    /// `cleanup` calls no method of this group, not even one that reads, and
+    /// does not wait for a thread that may.
     pub fn setOwnedPointer(self: Properties, name: [:0]const u8, value: ?*anyopaque, context: anytype) Error!void {
         const pair = callback.stored(c.properties.SDL_CleanupPropertyCallback, "cleanup", context);
         return err.ok(c.properties.SDL_SetPointerPropertyWithCleanup(@backingInt(self), name, value, pair.function, pair.userdata));
