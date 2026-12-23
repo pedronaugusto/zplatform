@@ -98,6 +98,23 @@ test "each type sets and reads back under any name, and the type is reported" {
     try expectEqual(@as(?*anyopaque, null), props.getPointer("missing", null));
 }
 
+test "a string property reads as a boolean by SDL's rule, with the default when empty" {
+    try headless.setUp();
+    const props = try Properties.create();
+    defer props.destroy();
+    try props.setString("s", "");
+    try expect(props.getBoolean("s", true));
+    try expect(!props.getBoolean("s", false));
+    for ([_][:0]const u8{ "0", "01", "0.5", "false", "FALSE" }) |value| {
+        try props.setString("s", value);
+        try expect(!props.getBoolean("s", true));
+    }
+    for ([_][:0]const u8{ "1", "true", "falsehood" }) |value| {
+        try props.setString("s", value);
+        try expect(props.getBoolean("s", false));
+    }
+}
+
 test "clear and null remove a property" {
     try headless.setUp();
     const props = try Properties.create();

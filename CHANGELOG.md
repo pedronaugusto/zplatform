@@ -116,6 +116,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   group's lock held, and what it must not do then.
 - `Properties.getNumber`'s doc says that a float is rounded to the nearest
   whole number.
+- The docs of `hints.getBoolean` and `Properties.getBoolean` give SDL's whole
+  rule for text: false when it starts with "0" or is "false", the default when
+  it is empty, true otherwise.
 
 ## [0.1.0] - 2026-12-23
 

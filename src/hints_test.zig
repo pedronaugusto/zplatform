@@ -43,11 +43,14 @@ test "a hint reads as a boolean by SDL's rule, with the default when unset" {
     try hints.set(name, null, .{});
     try expect(hints.getBoolean(name, true));
     try expect(!hints.getBoolean(name, false));
-    for ([_][:0]const u8{ "0", "false", "FALSE" }) |value| {
+    try hints.set(name, "", .{});
+    try expect(hints.getBoolean(name, true));
+    try expect(!hints.getBoolean(name, false));
+    for ([_][:0]const u8{ "0", "01", "0.5", "false", "FALSE" }) |value| {
         try hints.set(name, value, .{});
         try expect(!hints.getBoolean(name, true));
     }
-    for ([_][:0]const u8{ "1", "true", "yes" }) |value| {
+    for ([_][:0]const u8{ "1", "true", "yes", "falsehood" }) |value| {
         try hints.set(name, value, .{});
         try expect(hints.getBoolean(name, false));
     }

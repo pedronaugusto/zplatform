@@ -80,9 +80,9 @@ pub fn get(name: [:0]const u8) ?[:0]const u8 {
     return ownership.borrowed(c.hints.SDL_GetHint(name));
 }
 
-/// The value of hint `name` read as a boolean, by SDL's rule: "0" and
-/// "false" (any case) are false, anything else is true. `default` when the
-/// hint is unset or empty.
+/// The value of hint `name` read as a boolean, by SDL's rule: false when it
+/// starts with "0" ("0.5" and "01" too) or is "false" (any case), `default`
+/// when the hint is unset or empty, and true otherwise.
 pub fn getBoolean(name: [:0]const u8, default: bool) bool {
     return c.hints.SDL_GetHintBoolean(name, default);
 }

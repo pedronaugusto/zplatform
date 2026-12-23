@@ -285,8 +285,9 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
     }
 
     /// Property `name` as a boolean, or `default` when it is unset or a
-    /// pointer. A string is read by SDL's rule ("0" and "false" are false),
-    /// a number or float is true when it is not zero.
+    /// pointer. A string is read by SDL's rule: false when it starts with
+    /// "0" or is "false" (any case), `default` when it is empty, and true
+    /// otherwise. A number or float is true when it is not zero.
     pub fn getBoolean(self: Properties, name: [:0]const u8, default: bool) bool {
         return c.properties.SDL_GetBooleanProperty(@backingInt(self), name, default);
     }
