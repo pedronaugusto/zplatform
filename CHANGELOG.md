@@ -85,6 +85,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   a pipe's bytes, a process's output among them, where the last ones could be
   dropped before `error.NotReady` or the end. `iostream.loadFileIo` and
   `Process.read` after such a read return all that is left.
+- `joystick.attachVirtual` refuses more than 255 axes, buttons, trackballs or
+  hats with `error.TooLong`: SDL's update of such a joystick would not end.
 - The doc of a stream's `getProperties` says that
   `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` keeps only a `Stream` when
   audio quits, never a `DeviceStream`.

@@ -518,6 +518,28 @@ test "attaching refuses more touchpads than SDL counts" {
     try expectEqual(live, callback.live());
 }
 
+test "a virtual joystick has at most 255 inputs of a kind, and updates with that many" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    inline for (.{ "naxes", "nbuttons", "nballs", "nhats" }) |field| {
+        var desc = stick;
+        @field(desc, field) = 256;
+        try expectError(error.TooLong, joystick.attachVirtual(desc, null));
+    }
+    var desc = stick;
+    desc.naxes = 255;
+    desc.nbuttons = 255;
+    desc.nballs = 255;
+    desc.nhats = 255;
+    const virtual = try joystick.attachVirtual(desc, null);
+    const js = try virtual.id.open();
+    defer js.close();
+    try js.setVirtualButton(254, true);
+    joystick.update();
+    try expect(js.getButton(254));
+}
+
 test "the joystick lock nests on its thread, and the calls inside it run" {
     try headless.setUp();
     try start();

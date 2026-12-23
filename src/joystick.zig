@@ -743,7 +743,8 @@ pub const VirtualSensorDesc = extern struct {
 };
 
 /// What a virtual joystick has, for `attachVirtual`. SDL copies all of it,
-/// the name and the lists included.
+/// the name and the lists included. It has at most 255 each of axes,
+/// buttons, trackballs and hats, the most SDL's events can number.
 pub const VirtualDesc = struct {
     /// Its kind. A `gamepad` gets a gamepad mapping from SDL, built from
     /// `button_mask` and `axis_mask`.
@@ -831,21 +832,23 @@ fn DescCallback(comptime name: []const u8) type {
 /// device's answer: false fails the caller's call. `context` must stay
 /// valid until SDL drops the joystick, which `cleanup` marks.
 ///
-/// Fails with `error.TooLong` for more touchpads or sensors than a `u16`
-/// counts, and when SDL cannot allocate the joystick: after copying
-/// `desc`, SDL calls `cleanup` then; on its first allocation, it does not
-/// (SDL_virtualjoystick.c:151), and the registration's count in safe
-/// builds stays (`callback.live`). Any thread may call it.
+/// Fails with `error.TooLong` for more than 255 axes, buttons, trackballs or
+/// hats, on which SDL's update would never end (UPSTREAM.md), and for more
+/// touchpads or sensors than a `u16` counts. Fails too when SDL cannot
+/// allocate the joystick: after copying `desc`, SDL calls `cleanup` then; on
+/// its first allocation, it does not (SDL_virtualjoystick.c:151), and the
+/// registration's count in safe builds stays (`callback.live`). Any thread
+/// may call it.
 pub fn attachVirtual(desc: VirtualDesc, context: anytype) (Error || err.TooLong)!Virtual {
     var raw = std.mem.zeroes(c.joystick.SDL_VirtualJoystickDesc);
     raw.version = @sizeOf(c.joystick.SDL_VirtualJoystickDesc);
     raw.type = aegis.int.cast(u16, @backingInt(desc.type)) catch return error.TooLong;
     raw.vendor_id = if (desc.vendor_id) |id| @backingInt(id) else 0;
     raw.product_id = if (desc.product_id) |id| @backingInt(id) else 0;
-    raw.naxes = desc.naxes;
-    raw.nbuttons = desc.nbuttons;
-    raw.nballs = desc.nballs;
-    raw.nhats = desc.nhats;
+    raw.naxes = aegis.int.cast(u8, desc.naxes) catch return error.TooLong;
+    raw.nbuttons = aegis.int.cast(u8, desc.nbuttons) catch return error.TooLong;
+    raw.nballs = aegis.int.cast(u8, desc.nballs) catch return error.TooLong;
+    raw.nhats = aegis.int.cast(u8, desc.nhats) catch return error.TooLong;
     raw.ntouchpads = aegis.int.cast(u16, desc.touchpads.len) catch return error.TooLong;
     raw.nsensors = aegis.int.cast(u16, desc.sensors.len) catch return error.TooLong;
     raw.button_mask = desc.button_mask;

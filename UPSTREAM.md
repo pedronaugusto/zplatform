@@ -697,6 +697,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/joystick/SDL_joystick.c:1759`, `:1782`, `:1808`, `:1831`, `:1861`)
   check only `index < count`, on a signed `int`. zplatform's wrappers
   take a `usize`, so a negative index cannot be written.
+- **A virtual joystick with 256 inputs of a kind never finishes its update.**
+  `VIRTUAL_JoystickUpdate` counts axes, buttons, trackballs and hats with a
+  `Uint8` up to a `Uint16` count
+  (`src/joystick/virtual/SDL_virtualjoystick.c:728-748`), so a count over 255
+  loops for ever once one was set, with the joystick lock held.
+  `joystick.attachVirtual` refuses one with `error.TooLong`; a test pins the
+  refusal, and an update at 255.
 - **A virtual joystick's trackballs never reach the joystick.**
   `VIRTUAL_JoystickOpen` (`src/joystick/virtual/SDL_virtualjoystick.c:578-580`)
   copies the description's axis, button and hat counts to the opened
