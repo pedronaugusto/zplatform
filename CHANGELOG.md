@@ -87,6 +87,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `Process.read` after such a read return all that is left.
 - On Windows, `IoStream.readInt` past the last bytes of a file is
   `error.EndOfStream`, not `error.SdlFailed`.
+- `hid.Device.sendFeatureReport`, `getFeatureReport` and `getInputReport` stop
+  the program for an empty buffer, which has no room for the report ID.
 - `joystick.attachVirtual` refuses more than 255 axes, buttons, trackballs or
   hats with `error.TooLong`: SDL's update of such a joystick would not end.
 - The doc of a stream's `getProperties` says that

@@ -1299,6 +1299,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reads its entry with nothing between the two, which ThreadSanitizer reports.
   Each entry is one pointer, and either value of it works. One call to SDL
   before the first thread starts avoids it.
+- **HIDAPI's reports are read before their length.** On macOS and through
+  libusb, `hid_get_feature_report` and `hid_get_input_report` read the
+  report ID at `data[0]`, and for an ID of 0 take 1 from the length, without
+  asking whether there is one byte (`src/hidapi/mac/hid.c:1199`,
+  `src/hidapi/libusb/hid.c:1970`); libusb's `hid_send_feature_report` does
+  the same (`:1939`). For an empty buffer the length wraps. `hid.Device`
+  asserts at least the ID in all three, in every build; death tests hold it.
 - **HIDAPI's libusb thread shares plain variables with the others.** On Linux
   `SDL_hid_exit` stops it by setting `shutdown_event_thread`, an `int` the
   thread's loop reads with no lock (`src/hidapi/libusb/hid.c:648`, `:669`,

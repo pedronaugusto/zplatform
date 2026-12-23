@@ -65,6 +65,7 @@ const outside_lock = "Texture.lock was given an area outside the texture";
 const short_attribute = "a vertex attribute holds fewer values than the vertices drawn";
 const empty_events = "zplatform.events: drain was given a buffer that holds no event";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
+const empty_report = "a feature or input report must hold at least its report ID";
 const partial_sample = "the values are no whole number of samples";
 const no_hid_reference = "call hid.init first";
 const freed_name = "SDL read the open gamepad's name from a block it freed";
@@ -124,6 +125,10 @@ const cases = [_]Case{
     .{ .name = "events-drain-buffer-of-one", .message = null },
     .{ .name = "hid-string-empty", .message = empty_string_buffer },
     .{ .name = "hid-string-terminator-only", .message = null },
+    .{ .name = "hid-feature-report-sent-empty", .message = empty_report },
+    .{ .name = "hid-feature-report-empty", .message = empty_report },
+    .{ .name = "hid-input-report-empty", .message = empty_report },
+    .{ .name = "hid-reports-id-only", .message = null },
     .{ .name = "haptic-custom-partial-sample", .message = partial_sample },
     .{ .name = "haptic-custom-no-channels", .message = partial_sample },
     .{ .name = "haptic-custom-whole-samples", .message = null },
@@ -433,6 +438,25 @@ const Cases = struct {
 
     pub fn @"hid-string-terminator-only"() !void {
         try hidString(1);
+    }
+
+    pub fn @"hid-feature-report-sent-empty"() !void {
+        try refused(hidDevice().sendFeatureReport(&.{}));
+    }
+
+    pub fn @"hid-feature-report-empty"() !void {
+        try refused(hidDevice().getFeatureReport(&.{}));
+    }
+
+    pub fn @"hid-input-report-empty"() !void {
+        try refused(hidDevice().getInputReport(&.{}));
+    }
+
+    pub fn @"hid-reports-id-only"() !void {
+        var report: [1]u8 = .{0};
+        try refused(hidDevice().sendFeatureReport(&report));
+        try refused(hidDevice().getFeatureReport(&report));
+        try refused(hidDevice().getInputReport(&report));
     }
 
     pub fn @"haptic-custom-partial-sample"() !void {
@@ -985,12 +1009,21 @@ fn planar(comptime T: type, comptime len: usize) !void {
 /// units. The device was never opened, so SDL refuses it once the wrapper
 /// lets the call through.
 fn hidString(comptime len: usize) !void {
-    // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
-    const device: zplatform.hid.Device = .fromRaw(@ptrFromInt(@alignOf(usize)));
     var buffer: [len]zplatform.hid.WideChar = undefined;
-    _ = device.getManufacturerString(&buffer) catch |failure| switch (failure) {
+    try refused(hidDevice().getManufacturerString(&buffer));
+}
+
+/// A device SDL does not know, so it refuses each call that reaches it.
+fn hidDevice() zplatform.hid.Device {
+    // safe: a pointer SDL looks up in its table of live objects and never reads through; no device lives there.
+    return .fromRaw(@ptrFromInt(@alignOf(usize)));
+}
+
+/// Passes when `result` is SDL's refusal.
+fn refused(result: anytype) !void {
+    if (result) |_| return error.NotRefused else |failure| switch (failure) {
         error.SdlFailed => {},
-    };
+    }
 }
 
 /// Sets a custom effect's data to `len` values of `channels` channels.

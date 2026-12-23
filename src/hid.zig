@@ -389,17 +389,22 @@ pub const Device = struct {
     }
 
     /// Sends the feature report `data`, its report ID first. Returns the
-    /// bytes sent.
+    /// bytes sent. An empty `data` stops the program, in every build, since
+    /// the backends read the ID without looking.
     pub fn sendFeatureReport(self: Device, data: []const u8) Error!usize {
         self.owner.check();
+        requireReportId(data);
         return count(c.hidapi.SDL_hid_send_feature_report(self.handle, data.ptr, data.len));
     }
 
     /// Reads the feature report whose ID the caller put in `buffer[0]` (0
     /// for a device with a single report) into `buffer`, report ID first,
-    /// and returns the part read, report ID included.
+    /// and returns the part read, report ID included. An empty `buffer` stops
+    /// the program, in every build, since the backends read the ID and count
+    /// the room after it without looking.
     pub fn getFeatureReport(self: Device, buffer: []u8) Error![]u8 {
         self.owner.check();
+        requireReportId(buffer);
         return buffer[0..try count(c.hidapi.SDL_hid_get_feature_report(self.handle, buffer.ptr, buffer.len))];
     }
 
@@ -407,6 +412,7 @@ pub const Device = struct {
     /// `getFeatureReport` does, over the control endpoint.
     pub fn getInputReport(self: Device, buffer: []u8) Error![]u8 {
         self.owner.check();
+        requireReportId(buffer);
         return buffer[0..try count(c.hidapi.SDL_hid_get_input_report(self.handle, buffer.ptr, buffer.len))];
     }
 
@@ -483,6 +489,10 @@ fn count(result: c_int) Error!usize {
 /// the backends write.
 fn requireRoom(buffer: []WideChar) void {
     aegis.assert.invariant(buffer.len > 0, "zplatform.hid: a string buffer must hold at least its terminator");
+}
+
+fn requireReportId(report: []const u8) void {
+    aegis.assert.invariant(report.len > 0, "zplatform.hid: a feature or input report must hold at least its report ID");
 }
 
 /// The string a backend wrote into `buffer`, up to its terminator, or a
