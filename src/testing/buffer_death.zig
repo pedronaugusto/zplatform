@@ -1,6 +1,7 @@
 //! The death tests of the contracts on what SDL is given: a buffer,
 //! rectangle or vertex attribute that does not hold what SDL would read or
-//! write, an event buffer that holds no event, a HIDAPI reference the program
+//! write, an event buffer that holds no event, a watch removed inside the event
+//! filter, a HIDAPI reference the program
 //! does not hold, a count from an app's stream
 //! that its buffer cannot hold, an async file or an iconv converter used
 //! after its close, a tray, menu or entry used after its end, a window
@@ -64,6 +65,7 @@ const short_rows = "a pixel buffer is shorter than the rows SDL reads from it (r
 const outside_lock = "Texture.lock was given an area outside the texture";
 const short_attribute = "a vertex attribute holds fewer values than the vertices drawn";
 const empty_events = "zplatform.events: drain was given a buffer that holds no event";
+const watch_in_filter = "zplatform.events: a watch was removed inside the event filter";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
 const empty_report = "a feature or input report must hold at least its report ID";
 const partial_sample = "the values are no whole number of samples";
@@ -123,6 +125,9 @@ const cases = [_]Case{
     .{ .name = "geometry-raw-exact", .message = null },
     .{ .name = "events-drain-empty-buffer", .message = empty_events },
     .{ .name = "events-drain-buffer-of-one", .message = null },
+    .{ .name = "events-watch-removed-in-filter", .message = watch_in_filter },
+    .{ .name = "events-watch-removed-after-filter", .message = null },
+    .{ .name = "events-watch-removed-in-watch", .message = null },
     .{ .name = "hid-string-empty", .message = empty_string_buffer },
     .{ .name = "hid-string-terminator-only", .message = null },
     .{ .name = "hid-feature-report-sent-empty", .message = empty_report },
@@ -580,6 +585,72 @@ const Cases = struct {
             if (event.getType() == own.first) ours += 1;
         }
         if (ours != 3) return error.WrongCount;
+    }
+
+    /// Removes `target` from inside the filter or the watch it is set as, and
+    /// counts the calls it had as a watch.
+    const WatchRemover = struct {
+        target: ?zplatform.events.Watch = null,
+        calls: usize = 0,
+
+        pub fn filter(self: *WatchRemover, _: *zplatform.events.Event) bool {
+            self.end();
+            return true;
+        }
+
+        pub fn watch(self: *WatchRemover, _: *const zplatform.events.Event) void {
+            self.calls += 1;
+            self.end();
+        }
+
+        fn end(self: *WatchRemover) void {
+            const target = self.target orelse return;
+            self.target = null;
+            target.remove();
+        }
+    };
+
+    fn pushQuit() !void {
+        var pushed: zplatform.events.Event = .zero;
+        pushed.common.type = zplatform.events.EventType.quit.toRaw();
+        try zplatform.events.push(&pushed);
+    }
+
+    pub fn @"events-watch-removed-in-filter"() !void {
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
+        var watched: WatchRemover = .{};
+        var remover: WatchRemover = .{ .target = try zplatform.events.addWatch(&watched) };
+        const filter = zplatform.events.setFilter(&remover);
+        defer filter.remove();
+        try pushQuit();
+    }
+
+    pub fn @"events-watch-removed-after-filter"() !void {
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
+        var watched: WatchRemover = .{};
+        const watch = try zplatform.events.addWatch(&watched);
+        var passing: WatchRemover = .{};
+        const filter = zplatform.events.setFilter(&passing);
+        defer filter.remove();
+        try pushQuit();
+        watch.remove();
+        try pushQuit();
+        if (watched.calls != 1) return error.WrongCount;
+    }
+
+    pub fn @"events-watch-removed-in-watch"() !void {
+        try zplatform.init(.{ .events = true });
+        defer zplatform.quit();
+        var remover: WatchRemover = .{};
+        const first = try zplatform.events.addWatch(&remover);
+        defer first.remove();
+        var watched: WatchRemover = .{};
+        remover.target = try zplatform.events.addWatch(&watched);
+        try pushQuit();
+        try pushQuit();
+        if (remover.calls != 2 or watched.calls != 0) return error.WrongCount;
     }
 
     pub fn @"asyncio-close-twice"() !void {

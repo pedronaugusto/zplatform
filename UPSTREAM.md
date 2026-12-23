@@ -1804,6 +1804,15 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   header does not say so. `events.Filter.remove` takes an empty slot for a
   filter SDL has dropped, and the docs of `setFilter` and `addWatch` say to
   set them again.
+- **An event watch can be called after its removal.**
+  `SDL_DispatchEventWatchList` counts the watches, then calls the filter, and
+  only then marks itself as dispatching
+  (`src/events/SDL_eventwatch.c:62-69`). A watch removed inside the filter is
+  taken out of the array at once (`:129-136`), and the loop still runs to the
+  old count, over what the last slot held (`:70-74`). An event pushed inside a
+  watch clears the mark when its own round ends (`:75`), so a later removal in
+  the outer round does the same. `events.Watch.remove` stops the program inside
+  a filter, and its doc says how long a context must live when a watch pushes.
 
 ## Headers the toolchains lack
 

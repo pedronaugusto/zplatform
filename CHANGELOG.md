@@ -104,6 +104,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Properties.getString`, and `get` with a `_STRING` name, give the default for
   a property that holds a number or a float. `getNumber` and `getFloat` read
   those.
+- `events.Watch.remove` inside the event filter stops the program, in every
+  build. SDL would still call the watch for the event the filter passes.
 
 ### Fixed
 

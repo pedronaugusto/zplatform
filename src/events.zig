@@ -449,15 +449,16 @@ pub const Filter = struct {
 /// `pub fn filter(self, event: *events.Event) bool`.
 /// It runs on the thread that pushes the event, with SDL's watch-list lock
 /// held (and the queue's lock too during `setFilter` and `remove`), before
-/// the watches see the event. It may change the event. `context` must stay
-/// valid until the filter is removed. Any thread may call it.
+/// the watches see the event. It may change the event, and must not remove a
+/// watch (`Watch.remove`). `context` must stay valid until the filter is
+/// removed. Any thread may call it.
 ///
 /// SDL drops the filter when events stop, at `quit` or the last
 /// `quitSubSystem` of what uses them. Set it again after a restart. The old
 /// one is still removed, before or after the stop.
 pub fn setFilter(context: anytype) Filter {
     const previous = currentFilter();
-    const adapter = callback.view(FilterAdapter(@TypeOf(context)), context);
+    const adapter = callback.view(SetFilterAdapter(@TypeOf(context)), context);
     const pending = callback.stored(c.events.SDL_EventFilter, "filter", adapter);
     c.events.SDL_SetEventFilter(pending.function, pending.userdata);
     return .{ .token = pending.commit(), .previous = previous };
@@ -470,10 +471,23 @@ pub const Watch = struct {
     token: callback.Token(c.events.SDL_EventFilter),
 
     /// Stops the watch. Once it returns SDL makes no further call to the
-    /// context, unless the call is made from inside a watch: SDL then marks
-    /// it removed and skips it from the next event on. Any thread may call
-    /// it.
+    /// context. Any thread may call it, and a watch may, for itself or
+    /// another.
+    ///
+    /// Not from inside the event filter (`setFilter`), which stops the
+    /// program in every build: SDL has counted the watches by then, and would
+    /// call the one removed for the event the filter passes.
+    ///
+    /// A watch that pushes an event makes SDL lose count too. From then until
+    /// the first of the pushes under way returns, a removal inside a watch
+    /// may be followed by one more call to the context removed, and another
+    /// watch may miss the event or see it twice. Keep the context valid until
+    /// that push has returned.
     pub fn remove(self: Watch) void {
+        aegis.assert.invariant(
+            filtering == 0,
+            "zplatform.events: a watch was removed inside the event filter; remove it before the event is pushed, or after",
+        );
         c.events.SDL_RemoveEventWatch(self.token.function, self.token.userdata);
         self.token.release();
     }
@@ -522,8 +536,8 @@ pub fn filter(context: anytype) void {
     c.events.SDL_FilterEvents(pair.function(), pair.userdata());
 }
 
-/// SDL's view of a filter's context: SDL's event pointer, never null,
-/// handed on as an `*Event`.
+/// SDL's view of the context of one `filter` call: SDL's event pointer, never
+/// null, handed on as an `*Event`.
 fn FilterAdapter(comptime Context: type) type {
     return opaque {
         const Self = @This();
@@ -532,6 +546,27 @@ fn FilterAdapter(comptime Context: type) type {
         pub fn filter(self: *Self, raw: ?*c.events.SDL_Event) bool {
             const context = callback.contextOf(Context, self);
             return context.filter(mirror.cast(*Event, raw orelse return true));
+        }
+    };
+}
+
+/// How many calls of a filter from `setFilter` the calling thread is inside:
+/// more than one when a filter pushes.
+threadlocal var filtering: usize = 0;
+
+/// `FilterAdapter` for the filter SDL stores, which counts the calls under
+/// way for `Watch.remove`.
+fn SetFilterAdapter(comptime Context: type) type {
+    return opaque {
+        const Self = @This();
+
+        /// SDL's filter callback.
+        pub fn filter(self: *Self, raw: ?*c.events.SDL_Event) bool {
+            const context = callback.contextOf(Context, self);
+            const pushed = mirror.cast(*Event, raw orelse return true);
+            filtering += 1;
+            defer filtering -= 1;
+            return context.filter(pushed);
         }
     };
 }
