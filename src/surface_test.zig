@@ -627,6 +627,31 @@ test "a scaled blit past the edge leaves an RLE surface its pixels" {
     }
 }
 
+test "an RLE surface is saved as PNG with its pixels" {
+    try headless.setUp();
+    // RGBA32 is the format SDL writes from the surface itself.
+    const src = try Surface.create(4, 4, .rgba32);
+    defer src.destroy();
+    const dst = try Surface.create(4, 4, .rgba32);
+    defer dst.destroy();
+    try src.fillRect(null, src.mapRgb(255, 0, 0));
+    try src.setBlendMode(.none);
+    try src.setColorKey(0);
+    try src.setRle(true);
+    try src.blit(null, dst, null);
+    try expect(src.mustLock());
+
+    const memory = try IoStream.fromDynamicMem();
+    defer memory.close() catch {};
+    try src.savePngIo(memory.stream);
+    _ = try memory.stream.seek(0, .set);
+    const png = try Surface.loadPngIo(memory.stream);
+    defer png.destroy();
+    try expectEqual(red, try png.readPixel(0, 0));
+    try expectEqual(red, try png.readPixel(3, 3));
+    try expect(src.hasRle());
+}
+
 test "a flip moves every row of a surface that is rows alone, or no pixel" {
     try headless.setUp();
     // The surface's data, at the start of a buffer that must stay as it is.

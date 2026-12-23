@@ -66,6 +66,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `getPixels` is null for one, also where the pixels are the caller's.
 - `Surface.blitScaled` and `blit9Grid` draw from an RLE-encoded surface where
   the clip rectangle cuts them, and leave it its pixels.
+- `Surface.savePng` and `savePngIo` save an RLE-encoded surface.
 - `Surface.blitTiled` draws a scaled tile of which less than one source pixel
   is left at the right or the bottom.
 - Every blit from a YUV or MJPG surface draws its picture, by the surface's

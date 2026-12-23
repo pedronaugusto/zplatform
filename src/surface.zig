@@ -408,6 +408,8 @@ pub const Surface = opaque {
     /// takes any part of the image written for success (UPSTREAM.md), and a
     /// memory stream that grows takes all of it or nothing.
     fn encodePng(self: *Surface) Error!iostream.DynamicMem {
+        // SDL reads the pixels, which an encoded surface has put away (UPSTREAM.md).
+        try self.decode();
         const png = try IoStream.fromDynamicMem();
         // glint-ignore: Z026 -- closing memory cannot fail, and leaves SDL's message as it is
         errdefer png.close() catch {};
@@ -418,8 +420,8 @@ pub const Surface = opaque {
     /// Turns RLE encoding on or off. An encoded surface blits faster when it
     /// has a color key or alpha, and must be locked to reach its pixels
     /// (`mustLock`). SDL encodes it at the next blit from it that does not
-    /// scale. A scaled blit, `flip`, `premultiplyAlpha`, `clear` and the fills
-    /// undo the encoding first.
+    /// scale. A scaled blit, `flip`, `premultiplyAlpha`, `clear`, the fills and
+    /// saving as PNG undo the encoding first.
     pub fn setRle(self: *Surface, enabled: bool) Error!void {
         return err.ok(c.surface.SDL_SetSurfaceRLE(self.toRaw(), enabled));
     }

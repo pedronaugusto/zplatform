@@ -264,8 +264,10 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   for its time (`src/video/SDL_surface.c:1114`): it draws from the surface's
   first pixel, since scaling undoes the encoding and sets the pointer anew, and
   then puts back the null pointer, after which the surface has no pixels.
-  `SDL_LockSurface` undoes the encoding, which those methods of `Surface` and
-  the scaled blits do first.
+  `SDL_SavePNG_IO` reads the pixels of an RGBA32 or INDEX8 surface through the
+  null pointer (`src/video/SDL_stb.c:486`).
+  `SDL_LockSurface` undoes the encoding, which those methods of `Surface`, the
+  scaled blits and the PNG savers do first.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface
