@@ -21,8 +21,9 @@
 //! returns an empty slice only at the end, `error.NotReady` for a
 //! non-blocking stream with nothing to give, and `error.SdlFailed` for a
 //! failure. A transfer that moved some bytes returns them, and the next one
-//! starts after them and gives the reason. Nothing is skipped, but for the
-//! read-ahead SDL loses with a failed read on Windows (`IoStream.read`).
+//! starts after them and gives the reason. Nothing is skipped, but for what
+//! SDL had read ahead of a Windows file whose next read fails
+//! (`IoStream.read`).
 //!
 //! **Closing.** `IoStream.close` ends the stream whether it succeeds or
 //! not. A file SDL wrote through a buffer reaches the system only then, so
@@ -50,6 +51,7 @@ const format = @import("format.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
+const windows_pipe = @import("windows_pipe.zig");
 
 const Error = err.Error;
 const Owned = ownership.Owned;
@@ -328,12 +330,15 @@ pub const IoStream = opaque {
     /// only writes, and one that gave nothing and no reason, which only a
     /// stream made in C can do.
     ///
-    /// On Windows, a read that fails after taking bytes from SDL's
-    /// read-ahead loses those bytes (UPSTREAM.md).
+    /// SDL reads a Windows file up to 1,024 bytes ahead. A disk that fails
+    /// the read after that loses them, and this fails. A pipe there loses
+    /// nothing. SDL's own readers of a stream (`Surface.loadIo` and the like,
+    /// and `readInt`) have no such care: give them a Windows pipe that no
+    /// `read` has begun, or load it with `loadFileIo` (UPSTREAM.md).
     pub fn read(self: *IoStream, buffer: []u8) IoError![]u8 {
         if (buffer.len == 0) return buffer;
         const part = buffer[0..@min(buffer.len, max_transfer)];
-        const got = c.iostream.SDL_ReadIO(self.toRaw(), part.ptr, part.len);
+        const got = windows_pipe.read(self.toRaw(), part);
         if (got == 0 and self.getStatus() != .eof) return self.failure();
         return part[0..got];
     }
@@ -792,6 +797,12 @@ pub fn loadFile(path: [:0]const u8) (IoError || err.TooLong)!Owned([:0]u8) {
 /// read: SDL would return a part of it as the whole. Read it with
 /// `IoStream.read`, which has no such limit.
 pub fn loadFileIo(stream: *IoStream) (IoError || err.TooLong)!Owned([:0]u8) {
+    if (windows_pipe.is(stream.toRaw())) {
+        const data = windows_pipe.load(stream.toRaw()) orelse return error.SdlFailed;
+        if (stream.getStatus() == .eof) return data;
+        data.deinit();
+        return stream.failure();
+    }
     const size = c.iostream.SDL_GetIOSize(stream.toRaw());
     if (cutByWindows(stream, size)) return error.TooLong;
     // SDL reads nothing of an empty stream, so the status it judges is an

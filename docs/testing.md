@@ -350,7 +350,7 @@ reads and writes need hardware.
 
 I/O streams run headless over memory, files and streams the tests implement.
 Not reached: the Windows limits (transfers of 4 GiB, the refusal of a file SDL
-would cut short, the lost read-ahead), a file opened to read whose close
+would cut short, a disk that fails after a read ahead), a file opened to read whose close
 fails, which `loadFile` ignores, a write after a read in an update stream
 without the seek C wants, Android's assets, a disk that fills up as a file
 closes (a stream whose `close` fails stands in for it), a stream still open at

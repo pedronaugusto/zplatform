@@ -81,6 +81,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Fixed
 
+- On Windows, `IoStream.read` with a buffer under 1,024 bytes returns all of
+  a pipe's bytes, a process's output among them, where the last ones could be
+  dropped before `error.NotReady` or the end. `iostream.loadFileIo` and
+  `Process.read` after such a read return all that is left.
 - `Gamepad.getName` of a gamepad unplugged under its handle returns its
   joystick's name. It no longer reads the name of a mapping that `addMapping`,
   `setMapping` or a mapping file has replaced since.

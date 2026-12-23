@@ -18,6 +18,7 @@ const process = @import("process.zig");
 const process_options = @import("process/options.zig");
 const properties = @import("properties.zig");
 const thread_class = @import("thread/class.zig");
+const timer = @import("timer.zig");
 
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
@@ -78,6 +79,68 @@ test "a process's output is read, and its code comes with it" {
     try expectExit(.{ .code = 7 }, (try child.poll()).?);
     try expectError(error.SdlFailed, child.kill(true));
     try expectMessage("running");
+}
+
+/// Longer than the small buffers it is read through, and shorter than the
+/// 1,024 bytes SDL reads ahead on Windows.
+const hundred = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789";
+
+test "a process's output comes whole through a small buffer, to its end" {
+    try headless.setUp();
+    const child = try process.create(piped(shell("printf " ++ hundred, "echo " ++ hundred)));
+    defer child.destroy();
+    try expectExit(.{ .code = 0 }, try child.wait());
+    const output = try child.getOutput();
+    var text: [256]u8 = undefined;
+    var len: usize = 0;
+    while (true) {
+        const part = try output.read(text[len..][0..64]);
+        if (part.len == 0) break;
+        len += part.len;
+    }
+    try expectEqualStrings(hundred, trimmed(text[0..len]));
+}
+
+test "a process's output comes whole through a small buffer while the process runs" {
+    try headless.setUp();
+    const child = try process.create(piped(shell("printf " ++ hundred ++ "; read line; exit 5", "echo " ++ hundred ++ "& set /p line=& exit 5")));
+    defer child.destroy();
+    const output = try child.getOutput();
+    var text: [256]u8 = undefined;
+    var len: usize = 0;
+    var waits: u32 = 0;
+    while (len < hundred.len) {
+        const part = output.read(text[len..][0..64]) catch |failure| switch (failure) {
+            error.NotReady => {
+                waits += 1;
+                // Ten seconds and more: the rest is not coming.
+                if (waits > 10_000) return error.OutputLost;
+                timer.delay(.fromMilliseconds(1));
+                continue;
+            },
+            else => |reason| return reason,
+        };
+        try expect(part.len > 0);
+        len += part.len;
+    }
+    try expectEqualStrings(hundred, trimmed(text[0..len]));
+    try endInput(child);
+    try expectExit(.{ .code = 5 }, try child.wait());
+}
+
+test "a process's output is loaded from where an earlier read stopped" {
+    try headless.setUp();
+    inline for (.{ true, false }) |through_process| {
+        const child = try process.create(piped(shell("printf " ++ hundred, "echo " ++ hundred)));
+        defer child.destroy();
+        try expectExit(.{ .code = 0 }, try child.wait());
+        const stream = try child.getOutput();
+        var start: [10]u8 = undefined;
+        try expectEqualStrings(hundred[0..10], try stream.read(&start));
+        const rest = if (through_process) (try child.read()).data else try iostream.loadFileIo(stream);
+        defer rest.deinit();
+        try expectEqualStrings(hundred[10..], trimmed(rest.items));
+    }
 }
 
 test "a process without pipes has no streams, and is waited for" {

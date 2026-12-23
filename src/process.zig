@@ -61,6 +61,7 @@ const properties = @import("properties.zig");
 const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
+const windows_pipe = @import("windows_pipe.zig");
 
 const Error = err.Error;
 const IoStream = iostream.IoStream;
@@ -204,8 +205,8 @@ pub const Process = struct {
         return IoStream.fromRaw(ownership.objectPointer(IoStream.Raw, stream));
     }
 
-    /// Reads the process's standard output to its end, then waits for the
-    /// process to end. Blocks until both, so close a piped input first when
+    /// Reads the process's standard output to its end, from where
+    /// `getOutput`'s stream is, then waits for the process to end. Blocks until both, so close a piped input first when
     /// the child reads it, and read a piped error output on another thread
     /// when it may be long. A process the child leaves running with the same
     /// output keeps this waiting too.
@@ -219,6 +220,16 @@ pub const Process = struct {
     /// `wait` may be tried again.
     pub fn read(self: Process) Error!Output {
         self.owner.check();
+        // SDL_ReadProcess loses what an earlier read of a Windows pipe left
+        // with SDL. A process with no such pipe is SDL's to refuse.
+        const props = try self.getProperties();
+        if (props.get(.SDL_PROP_PROCESS_STDOUT_POINTER, null)) |pointer| {
+            const stream = ownership.objectPointer(IoStream.Raw, pointer);
+            if (windows_pipe.is(stream)) {
+                const data = windows_pipe.load(stream) orelse return error.SdlFailed;
+                return .{ .data = data, .exit = self.exitAfterRead() };
+            }
+        }
         var size: usize = 0;
         const block = try err.nonNull(c.process.SDL_ReadProcess(self.handle, &size, null));
         // SDL allocates one byte more than it read, and puts a 0 there.
@@ -228,8 +239,8 @@ pub const Process = struct {
     }
 
     /// How the process ended, for `read`, which must not lose what it read.
-    /// SDL has waited once, but tells a failed wait only by its -1, which is
-    /// also a signal's, so this asks again for what SDL kept.
+    /// `SDL_ReadProcess` has waited once, but tells a failed wait only by its
+    /// -1, which is also a signal's, so this asks again for what SDL kept.
     fn exitAfterRead(self: Process) Exit {
         while (true) {
             return self.wait() catch {

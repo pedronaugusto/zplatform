@@ -913,8 +913,17 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   cannot know it beforehand, and its doc says to read such a file in parts.
 - **A failed read on Windows loses SDL's read-ahead.** `windows_file_read`
   copies what it had buffered, and returns 0 when the read after it fails
-  (`src/io/SDL_iostream.c:238`, `:262`, both marked FIXME). The bytes are
-  gone; `IoStream.read` reports the failure.
+  (`src/io/SDL_iostream.c:238`, `:262`, both marked FIXME). A process's pipe
+  fails so whenever it is empty, and once the process has ended, which reads
+  as the end of the stream. `src/windows_pipe.zig` asks Windows first what is
+  in the pipe, and reads an empty one a byte at a time, which SDL answers
+  either from its buffer or from the pipe, never both. `IoStream.read`,
+  `iostream.loadFileIo` and `Process.read` read through it, the last two in
+  place of `SDL_LoadFile_IO` and `SDL_ReadProcess`. Tests in
+  `process_test.zig` hold it on Windows. What SDL itself reads from a pipe
+  after a small `read` (`SDL_LoadBMP_IO`, `SDL_ReadU32LE`) can still lose the
+  bytes, and so can a disk file whose read fails, which `IoStream.read`
+  reports; its doc says both.
 - **Taking a dynamic stream's memory leaves the stream using it.** Clearing
   `SDL_PROP_IOSTREAM_DYNAMIC_MEMORY_POINTER`, as SDL's header says to,
   makes only the close skip the free: a later write still goes to, and
