@@ -84,6 +84,10 @@ test "each type sets and reads back under any name, and the type is reported" {
     // Read as another type, SDL converts.
     try expectEqualStrings("true", props.getString("b", null).?);
     try expectEqual(@as(i64, 2), props.getNumber("f", 0));
+    for ([_]struct { f32, i64 }{ .{ 2.75, 3 }, .{ -2.75, -3 }, .{ 2.5, 3 }, .{ -2.5, -3 } }) |case| {
+        try props.setFloat("rounded", case[0]);
+        try expectEqual(case[1], props.getNumber("rounded", 0));
+    }
     for ([_][:0]const u8{ "p", "n", "f", "missing" }) |name| {
         try expectEqualStrings("fallback", props.getString(name, "fallback").?);
         try expectEqual(@as(?[:0]const u8, null), props.getString(name, null));

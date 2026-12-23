@@ -114,6 +114,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   two places have the same condition.
 - `Properties.setOwnedPointer`'s doc says when the cleanup runs with the
   group's lock held, and what it must not do then.
+- `Properties.getNumber`'s doc says that a float is rounded to the nearest
+  whole number.
 
 ## [0.1.0] - 2026-12-23
 

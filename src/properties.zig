@@ -272,8 +272,8 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
     }
 
     /// Property `name` as a signed 64-bit integer, or `default` when it is
-    /// unset or a pointer. A string is parsed, a float truncated, a boolean
-    /// is 0 or 1.
+    /// unset or a pointer. A string is parsed, a float rounded to the nearest
+    /// whole number (a half away from 0), a boolean is 0 or 1.
     pub fn getNumber(self: Properties, name: [:0]const u8, default: i64) i64 {
         return c.properties.SDL_GetNumberProperty(@backingInt(self), name, default);
     }
