@@ -75,6 +75,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   for an empty rectangle, and `blitTiled` nothing from a surface without width
   or height. `Surface.createFrom` gives a surface of no pixels none, as
   `create` does.
+### Fixed
+
+- `Gamepad.getName` of a gamepad unplugged under its handle returns its
+  joystick's name. It no longer reads the name of a mapping that `addMapping`,
+  `setMapping` or a mapping file has replaced since.
 
 ## [0.1.0] - 2026-12-23
 

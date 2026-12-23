@@ -30,6 +30,9 @@
 //! that pattern (UPSTREAM.md). `gamepad-reload-closed`, over the same
 //! seam, runs the remedy (close, reload, reopen) through, reading no freed
 //! memory. The refusal itself is an error, tested in `gamepad_test.zig`.
+//! Two more are of a mapping replaced after an open gamepad was unplugged:
+//! `gamepad-unplugged-raw-reads-freed` pins that SDL's own name reads freed
+//! memory then, and `gamepad-unplugged-name` that `Gamepad.getName` does not.
 //!
 //! Run with no argument, the program spawns itself once per case and passes
 //! only when each child ended as its case requires. Run with a case name, it
@@ -130,6 +133,8 @@ const cases = [_]Case{
     .{ .name = "hid-enumerate-after-init", .message = null },
     .{ .name = "gamepad-reload-closed", .message = null },
     .{ .name = "gamepad-reload-raw-reads-freed", .message = freed_name },
+    .{ .name = "gamepad-unplugged-name", .message = null },
+    .{ .name = "gamepad-unplugged-raw-reads-freed", .message = freed_name },
     .{ .name = "audio-mix-short-destination", .message = short_mix },
     .{ .name = "audio-mix-exact", .message = null },
     .{ .name = "audio-planar-short-channel", .message = short_channel },
@@ -399,13 +404,27 @@ const Cases = struct {
         // The gamepad's bindings are its own copy: its reads stay sound.
         _ = pad.getAxis(.leftx);
         _ = pad.getButton(.south);
-        // SDL_GetGamepadName compares and copies `gamepad->name`, which
-        // pointed into the freed mapping (SDL_gamepad.c:2003, :3993).
-        const name = std.mem.span(zplatform.c.gamepad.SDL_GetGamepadName(pad.toRaw()) orelse return error.NoName);
-        if (name.len > 0 and std.mem.allEqual(u8, name, freed_byte)) {
-            std.debug.print("{s}: {d} bytes of the seam's 0x{x} pattern\n", .{ freed_name, name.len, freed_byte });
-            std.process.exit(1);
-        }
+        try stopAtFreedName(pad);
+    }
+
+    /// A mapping replaced after its gamepad was unplugged: the handle still
+    /// has a name, its joystick's, from memory SDL holds.
+    pub fn @"gamepad-unplugged-name"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        defer pad.close();
+        try remapUnplugged(pad);
+        if (!std.mem.eql(u8, pad_name, pad.getName().?)) return error.WrongName;
+    }
+
+    /// The same through the raw layer: SDL renames only the gamepads in its
+    /// list of joysticks, and frees the name this one still points to.
+    pub fn @"gamepad-unplugged-raw-reads-freed"() !void {
+        try zplatform.memory.set(poisoning);
+        const pad = try openMappedGamepad();
+        defer pad.close();
+        try remapUnplugged(pad);
+        try stopAtFreedName(pad);
     }
 
     pub fn @"hid-string-empty"() !void {
@@ -989,11 +1008,35 @@ const pad_name = "zplatform death pad";
 fn openMappedGamepad() !*zplatform.gamepad.Gamepad {
     try zplatform.init(.{ .gamepad = true });
     const virtual = try zplatform.joystick.attachVirtual(.{ .type = .gamepad, .naxes = 6, .nbuttons = 15, .name = pad_name }, null);
-    var text: [128]u8 = undefined;
-    const guid = std.fmt.bytesToHex(virtual.id.getGuid().data, .lower);
-    const mapping = try std.mem.printSentinel(&text, "{s},zplatform mapped pad,a:b0,b:b1,leftx:a0,lefty:a1", .{&guid}, 0);
-    _ = try zplatform.gamepad.addMapping(mapping);
+    try map(virtual.id.getGuid(), "zplatform mapped pad");
     return zplatform.gamepad.open(virtual.id);
+}
+
+/// Gives `guid` a mapping named `name`, in place of the one it has.
+fn map(guid: zplatform.guid.Guid, name: []const u8) !void {
+    var text: [128]u8 = undefined;
+    const mapping = try std.mem.printSentinel(&text, "{s},{s},a:b0,b:b1,leftx:a0,lefty:a1", .{ &std.fmt.bytesToHex(guid.data, .lower), name }, 0);
+    _ = try zplatform.gamepad.addMapping(mapping);
+}
+
+/// Detaches `pad`'s virtual joystick, and then gives its GUID a mapping of
+/// another name.
+fn remapUnplugged(pad: *zplatform.gamepad.Gamepad) !void {
+    const virtual: zplatform.joystick.Virtual = .{ .id = try pad.getId() };
+    const guid = virtual.id.getGuid();
+    try virtual.detach();
+    try map(guid, "zplatform later pad");
+}
+
+/// Stops the program, naming why, when SDL reads `pad`'s name from a block
+/// it freed: SDL_GetGamepadName compares and copies `gamepad->name`, which
+/// points into the mapping (SDL_gamepad.c:2003, :3993).
+fn stopAtFreedName(pad: *zplatform.gamepad.Gamepad) !void {
+    const name = std.mem.span(zplatform.c.gamepad.SDL_GetGamepadName(pad.toRaw()) orelse return error.NoName);
+    if (name.len > 0 and std.mem.allEqual(u8, name, freed_byte)) {
+        std.debug.print("{s}: {d} bytes of the seam's 0x{x} pattern\n", .{ freed_name, name.len, freed_byte });
+        std.process.exit(1);
+    }
 }
 
 /// The byte the poisoning seam writes over a block SDL frees.

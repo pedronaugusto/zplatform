@@ -390,10 +390,18 @@ pub const Gamepad = opaque {
     }
 
     /// The gamepad's name, from its mapping or else its joystick, or null
-    /// when it has none. See the type's doc for how long it lives. Any
-    /// thread may call it.
+    /// when it has none. Of a gamepad unplugged since, it is the joystick's:
+    /// SDL gives a new mapping only to those connected, and frees the name an
+    /// unplugged one had from the old (UPSTREAM.md). See the type's doc for
+    /// how long it lives. Any thread may call it.
     pub fn getName(self: *Gamepad) ?[:0]const u8 {
-        return ownership.borrowed(c.gamepad.SDL_GetGamepadName(self.toRaw()));
+        // Held so that no unplugging and no new mapping comes between the
+        // question and the name.
+        const held = joystick.lock();
+        defer held.unlock();
+        if (c.gamepad.SDL_GamepadConnected(self.toRaw())) return ownership.borrowed(c.gamepad.SDL_GetGamepadName(self.toRaw()));
+        const device = c.gamepad.SDL_GetGamepadJoystick(self.toRaw()) orelse return null;
+        return ownership.borrowed(c.joystick.SDL_GetJoystickName(device));
     }
 
     /// The gamepad's path in the platform's terms, or null when it has
@@ -787,6 +795,12 @@ pub fn getMappingForId(id: JoystickId) ?ownership.OwnedString {
 /// connected on it becomes a gamepad (`SDL_EVENT_GAMEPAD_ADDED`). SDL
 /// copies it. Fails for a mapping SDL cannot parse. Any thread may call
 /// it.
+///
+/// Gamepads of one GUID take the mapping one after the other, each sending
+/// its event as it does. An event watch called for one of them must not ask
+/// another for its name, which may still be the old mapping's (UPSTREAM.md).
+/// The same holds for `addMappingsFromIo`, `addMappingsFromFile` and
+/// `setMapping`.
 pub fn addMapping(mapping: [:0]const u8) Error!bool {
     return try err.nonNegative(c.gamepad.SDL_AddGamepadMapping(mapping)) == 1;
 }

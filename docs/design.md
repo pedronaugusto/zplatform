@@ -337,7 +337,9 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
     each call SDL then fails because the device is gone (rumble, trigger
     rumble, LED, effect, sensor enabling, the virtual setters) returns
     `error.Disconnected` (`joystick.DeviceError`). Queries SDL answers
-    from what it kept (power, connection state, name) still answer.
+    from what it kept (power, connection state, name) still answer; a
+    gamepad's name is then its joystick's, since the mapping's may be freed
+    (UPSTREAM.md).
   - a haptic device is unplugged: SDL reports nothing of its own. No
     event exists for it (each backend's removal path carries "!!! TODO:
     Send a haptic remove event?"), and the open `haptic.Haptic` stays

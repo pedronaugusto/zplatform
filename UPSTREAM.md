@@ -745,6 +745,21 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   raw behaviour over a memory seam that poisons what SDL frees
   (`src/testing/buffer_death.zig`, `gamepad-reload-raw-reads-freed`), so
   that an upstream fix shows.
+- **Replacing a mapping frees the name an unplugged gamepad reads.**
+  `SDL_PrivateAddMappingForGUID` replaces a mapping in place and frees its
+  old name (`src/joystick/SDL_gamepad.c`, "Update existing mapping"), which
+  an open gamepad's `name` points to. `PopMappingChangeTracking` then loads
+  the new mapping into the open gamepads it finds by the list of
+  `SDL_GetJoysticks`, which an unplugged one has left, so
+  `SDL_GetGamepadName` on that handle reads freed memory.
+  `Gamepad.getName` asks first, under SDL's joystick lock, whether the
+  gamepad is connected, and otherwise returns its joystick's name, which is
+  the joystick's own copy. Two death tests pin both
+  (`gamepad-unplugged-raw-reads-freed` and `gamepad-unplugged-name`). The
+  same function sends `SDL_EVENT_GAMEPAD_REMAPPED` for each gamepad before it
+  loads the next, so an event watch that asks a second open gamepad of the
+  same GUID for its name reads the freed one too; `gamepad.addMapping`'s doc
+  says not to.
 - **The haptic mouse is a device index where an ID is wanted, and on macOS
   always there.** `SDL_OpenHapticFromMouse` (`src/haptic/SDL_haptic.c:289-300`)
   passes the backend's device index to `SDL_OpenHaptic`, which takes an

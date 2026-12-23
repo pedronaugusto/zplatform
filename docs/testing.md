@@ -207,7 +207,10 @@ ended: stopped with the check's message, or exited cleanly.
   (ending in one 0) and never reuses it, reloads through the raw layer
   with a gamepad open, and stops when the gamepad's name reads back as
   the pattern. The same seam, in `gamepad-reload-closed`, shows the
-  remedy (close, reload, reopen) reads no freed memory.
+  remedy (close, reload, reopen) reads no freed memory. It also shows that
+  `Gamepad.getName` reads none after the gamepad was unplugged and its mapping
+  replaced (`gamepad-unplugged-name`), where SDL's own does
+  (`gamepad-unplugged-raw-reads-freed`).
 - The GPU slot and uniform contracts (`gpu_death.zig`) are invariants too:
   each bind past its stage's slots, with a first slot past the limit and with
   one near `UINT32_MAX` that would wrap SDL's sum, and each uniform push one
