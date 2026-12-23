@@ -498,7 +498,8 @@ How long the callback lives decides its shape in Zig:
     handler): the token also holds the pair it replaced, and `remove` puts
     that back. Tokens nest, and removing one that is not the latest stops
     the program in every build, since SDL would otherwise keep calling a
-    dead context.
+    dead context. SDL empties the event filter's slot itself when events
+    stop; `remove` then finds it empty and puts nothing back.
   - **One slot SDL replaces, with no getter** (a window's hit test, its
     animation callback on iOS, the EGL attribute callbacks): SDL cannot
     say what it held, so the token cannot put it back. `remove` clears the

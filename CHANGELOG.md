@@ -121,6 +121,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   it is empty, true otherwise.
 - `hints.reset` succeeds for a hint that was never set, and fails only for an
   empty name.
+- `events.Filter.remove` may come after events have stopped, as with a `defer`
+  written before `init`'s.
 
 ## [0.1.0] - 2026-12-23
 

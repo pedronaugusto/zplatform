@@ -421,8 +421,16 @@ pub const Filter = struct {
     /// every build. Once it returns SDL makes no further call to the
     /// context: SDL swaps the filter under the lock its calls hold. Any
     /// thread may call it.
+    ///
+    /// When events have stopped since, SDL dropped the filter then, with the
+    /// one it replaced: nothing is put back, and `remove` only ends the
+    /// registration.
     pub fn remove(self: Filter) void {
         const current = currentFilter();
+        if (current.function == null) {
+            self.token.release();
+            return;
+        }
         aegis.assert.invariant(
             current.function == self.token.function and current.userdata == self.token.userdata,
             "zplatform.events: a filter was removed while a later one was still set; remove them in reverse order",
@@ -443,6 +451,10 @@ pub const Filter = struct {
 /// held (and the queue's lock too during `setFilter` and `remove`), before
 /// the watches see the event. It may change the event. `context` must stay
 /// valid until the filter is removed. Any thread may call it.
+///
+/// SDL drops the filter when events stop, at `quit` or the last
+/// `quitSubSystem` of what uses them. Set it again after a restart. The old
+/// one is still removed, before or after the stop.
 pub fn setFilter(context: anytype) Filter {
     const previous = currentFilter();
     const adapter = callback.view(FilterAdapter(@TypeOf(context)), context);
@@ -480,6 +492,9 @@ pub const Watch = struct {
 /// held: often not the main thread. `context` must stay valid until the
 /// watch is removed. Fails only when SDL cannot grow its list. Any thread
 /// may call it.
+///
+/// SDL drops the watch when events stop, as it does a filter (`setFilter`):
+/// add it again after a restart, and remove the old one all the same.
 pub fn addWatch(context: anytype) Error!Watch {
     const adapter = callback.view(WatchAdapter(@TypeOf(context)), context);
     const pending = callback.stored(c.events.SDL_EventFilter, "watch", adapter);

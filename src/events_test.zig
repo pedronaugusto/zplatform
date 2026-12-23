@@ -450,6 +450,34 @@ const Counter = struct {
     }
 };
 
+test "filters and a watch set before events stop are gone after it, and are still removed" {
+    try headless.setUp();
+    const baseline = callback.live();
+    var counter: Counter = .{};
+    var outer: Dropper = .{ .dropped = .key_up };
+    var inner: Dropper = .{ .dropped = .key_up };
+    try start();
+    const watch = events.addWatch(&counter) catch |failure| {
+        finish();
+        return failure;
+    };
+    const outer_filter = events.setFilter(&outer);
+    const inner_filter = events.setFilter(&inner);
+    finish();
+    inner_filter.remove();
+
+    try start();
+    defer finish();
+    const seen = outer.seen + inner.seen + counter.count;
+    var pushed = eventOf(.key_up);
+    try events.push(&pushed);
+    try expect(events.has(.only(.key_up)));
+    try expectEqual(seen, outer.seen + inner.seen + counter.count);
+    outer_filter.remove();
+    watch.remove();
+    try expectEqual(baseline, callback.live());
+}
+
 test "a watch sees each event pushed after the filter passed it, until it is removed" {
     try headless.setUp();
     try start();

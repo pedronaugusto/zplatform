@@ -1797,6 +1797,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/SDL_hints.c:174-197`), as it does for an empty name, and sets an error
   for the second only. `hints.reset` succeeds for the first: the hint is unset
   already.
+- **Stopping events drops the filter and the watches.** The last
+  `SDL_QuitSubSystem` that ends events, or `SDL_Quit`, zeroes the event filter
+  and frees the list of watches (`src/events/SDL_events.c:990`,
+  `src/events/SDL_eventwatch.c:37-49`), and a restart brings neither back. The
+  header does not say so. `events.Filter.remove` takes an empty slot for a
+  filter SDL has dropped, and the docs of `setFilter` and `addWatch` say to
+  set them again.
 
 ## Headers the toolchains lack
 
