@@ -15,7 +15,8 @@
 //!
 //! Ownership follows SDL's verbs: `destroy` ends a renderer and every
 //! texture it made; `Texture.destroy` ends one texture; destroying a window
-//! destroys its renderer. `readPixels` returns a new surface the caller
+//! ends its renderer's textures, and leaves the renderer to be destroyed
+//! still. `readPixels` returns a new surface the caller
 //! destroys. A locked texture's pixels last until `Lock.unlock`.
 //!
 //! Threads: SDL allows the renderer's calls only on the main thread, and
@@ -154,7 +155,7 @@ pub fn getDriver(index: usize) ?[:0]const u8 {
 ///     const renderer = try render.createRenderer(window, .{ .vsync = @fromBackingInt(1) });
 ///
 /// A window has one renderer, and no surface beside it: a second fails.
-/// Destroy it with `Renderer.destroy`, or let the window's end destroy it.
+/// Destroy it with `Renderer.destroy`, before the window or after it.
 /// SDL reads `options` during the call only. Fails for a driver that does
 /// not exist or cannot draw to the window; a driver may recreate the window
 /// for its graphics API.

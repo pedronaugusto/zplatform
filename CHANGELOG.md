@@ -34,6 +34,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `GpuRenderState.setFragmentUniforms` fails with `error.TooLong` for more than
   `gpu.uniform_buffer_size` bytes, and for a slot a fragment shader does not
   have.
+- The documentation of `Renderer.destroy` and `Window.destroy` says that a
+  renderer is still to be destroyed after its window.
 
 ## [0.1.0] - 2026-12-23
 

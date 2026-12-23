@@ -366,6 +366,26 @@ fn windowCount() !usize {
     return list.items.len;
 }
 
+test "a renderer whose window ended is freed by its own destroy" {
+    try headless.requireSeam();
+    try init.init(.{ .video = true });
+    defer init.quitSubSystem(stop);
+    // Two rounds: SDL keeps what it makes once, its queue's entries among
+    // it, in the first.
+    for (0..2) |round| {
+        events.flush(.all);
+        const before = headless.counts().live;
+        const window = try windows.create("zplatform render test", 16, 16, .{});
+        const renderer = try render.createRenderer(window, .{ .name = render.software_renderer });
+        window.destroy();
+        try expectError(error.SdlFailed, renderer.clear());
+        const held = headless.counts().live;
+        renderer.destroy();
+        try expect(headless.counts().live < held);
+        if (round == 1) try expectEqual(before, headless.counts().live);
+    }
+}
+
 test "a window and its renderer in one call, or neither" {
     try headless.setUp();
     try init.init(.{ .video = true });

@@ -314,8 +314,9 @@ pub const Window = opaque {
     }
 
     /// Destroys the window, its children and popups, its surface and its
-    /// renderer. The pointer is invalid afterwards, and so is every
-    /// pointer to one of its children.
+    /// renderer's textures. The pointer is invalid afterwards, and so is
+    /// every pointer to one of its children. The renderer draws no more, and
+    /// is still to be destroyed (`render.Renderer.destroy`).
     ///
     /// In every build this stops the program for a window that is the parent
     /// of a file dialog, or has the parent among its children, while SDL may

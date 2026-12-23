@@ -5,7 +5,8 @@
 //! A `*Renderer` and a `*Texture` are the pointers SDL hands out. Creation
 //! is in `render` (`createRenderer` and the rest) and on the renderer
 //! (`createTexture` and the rest); `destroy` ends each. A renderer's
-//! textures end with it, and a window's renderer ends with the window.
+//! textures end with it, and with the window it draws to; the renderer
+//! itself ends only in `destroy`, before the window's end or after it.
 //!
 //! Every method belongs on the main thread and checks that in safe builds,
 //! as SDL tags them, except the queries SDL allows anywhere (each says so)
@@ -262,8 +263,12 @@ pub const Renderer = opaque {
     }
 
     /// Destroys the renderer and every texture it made. The pointers are
-    /// invalid afterwards. A window's renderer is destroyed with the window
-    /// too, so destroy it first or not at all.
+    /// invalid afterwards.
+    ///
+    /// The end of its window destroys the textures and all the renderer
+    /// drew with, but does not free the renderer: every other call on it
+    /// fails from then on, and this one still has to come, before SDL's
+    /// video quits, which frees the renderers left.
     pub fn destroy(self: *Renderer) void {
         thread_class.main();
         c.render.SDL_DestroyRenderer(self.toRaw());

@@ -165,6 +165,12 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   of. A width of 0 is no better: the conversion loops copy pixels before they
   count (`src/video/SDL_blit.h:608`). `Texture.lock` and `lockToSurface` fail
   for an area with no pixels in the texture.
+- **A window's end does not free its renderer.** `SDL_DestroyWindow` destroys
+  the renderer's textures and backend and marks it destroyed
+  (`src/video/SDL_video.c:4535`), and only `SDL_DestroyRenderer`, or the end of
+  the video subsystem, frees it (`src/render/SDL_render.c:5708`). A program that
+  makes and ends windows without the second call keeps every renderer.
+  `Renderer.destroy` and `Window.destroy` say so.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1
