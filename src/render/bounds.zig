@@ -53,6 +53,17 @@ fn isPackedYuv(format: PixelFormat) bool {
     };
 }
 
+/// The bytes SDL reads from the interleaved UV plane, `pitch` bytes per
+/// row, of an `nv12`, `nv21` or `p010` image of `width` by `height` pixels,
+/// on any renderer: its rows, at the pitch rounded up to a whole pair, 2
+/// bytes or 4 for `p010`, as some renderers step it
+/// (`SDL_render_gpu.c:523-527`, `SDL_render_d3d11.c:1718-1724`).
+pub fn uvPlaneLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
+    const pair: u64 = if (format == .p010) 4 else 2;
+    const rounded = (pitch + pair - 1) / pair * pair;
+    return planeLen((height + 1) / 2, pair * ((width + 1) / 2), rounded);
+}
+
 /// Whether an update of `format` can start at `x`, `y`: where a chroma
 /// sample does, for a format that stores the two in pairs. SDL writes whole
 /// pairs from there, and from between two they reach past the end of the
@@ -78,7 +89,8 @@ pub fn startsPair(format: PixelFormat, x: u64, y: u64) bool {
 ///   `w * h + 2 * ((w + 1) / 2) * ((h + 1) / 2)` bytes at once, whatever
 ///   the pitch (`SDL_yuv_sw.c:123`); and its reader of a part of one reads
 ///   each chroma plane's rows from where the pitch puts them
-///   (`SDL_yuv_sw.c:141-161`, `:206-214`).
+///   (`SDL_yuv_sw.c:141-161`, `:206-214`), an interleaved one's as
+///   `uvPlaneLen` counts them.
 ///
 /// `pitch` is not negative.
 pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
@@ -99,8 +111,9 @@ pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
         },
         .nv12, .nv21 => {
             len = @max(len, width * height + 2 * chroma_rows * chroma_w);
-            len = @max(len, height * pitch + planeLen(chroma_rows, 2 * chroma_w, 2 * half_pitch));
+            len = @max(len, height * pitch + uvPlaneLen(format, width, height, pitch));
         },
+        .p010 => len = @max(len, height * pitch + uvPlaneLen(format, width, height, pitch)),
         else => {},
     }
     return len;

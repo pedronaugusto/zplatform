@@ -145,10 +145,19 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **A YUV update from an odd pixel writes past the texture.** SDL copies
   whole chroma pairs, `(w + 1) / 2` by `(h + 1) / 2` rows for NV12 and NV21,
   from the odd `x` or `y` itself or the row after it, not from where the
-  pair there starts, so the last row or pair lies past the plane's end
+  pair there starts, so the last row or pair can lie past the plane's end
   (`src/render/SDL_yuv_sw.c:208`, `:299`). A packed format's rows run over the
-  same way from an odd `x` (`:175`). `Texture.update` and `updateNv` fail for an area that starts between
-  the pixels of a pair, on every renderer.
+  same way from an odd `x` (`:175`). `Texture.update` and `updateNv` fail for
+  an area that starts between the pixels of a pair, on every renderer.
+- **Some renderers read UV rows further apart than the pitch given.** GPU,
+  Vulkan and Direct3D 11 and 12 round the pitch of an NV12, NV21 or P010
+  image up to a whole UV pair, 2 bytes or 4, for its UV plane
+  (`src/render/gpu/SDL_render_gpu.c:523-527`,
+  `src/render/vulkan/SDL_render_vulkan.c:3011`,
+  `src/render/direct3d12/SDL_render_d3d12.c:2070-2074`), and Direct3D 11
+  rounds the UV pitch of `SDL_UpdateNVTexture` too
+  (`src/render/direct3d11/SDL_render_d3d11.c:1718-1724`). `render.updateLen`
+  and `Texture.updateNv` count the bytes with the pitch rounded.
 - **`SDL_LockTextureToSurface` locks an area that misses the texture.** It
   cuts the area and does not look at the answer
   (`src/render/SDL_render.c:2681`), so it locks a size below 0, which

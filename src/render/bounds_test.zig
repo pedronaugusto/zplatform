@@ -67,6 +67,16 @@ test "an update of planar YUV reads the whole image, as the software reader copi
     try expectEqual(@as(u64, 16 + 8), bounds.updateLen(.nv12, 4, 4, 4));
 }
 
+test "a UV plane is read at its pitch rounded up to a whole pair" {
+    try headless.setUp();
+    try expectEqual(@as(u64, 2 * 8 + 8), bounds.uvPlaneLen(.p010, 4, 6, 8));
+    try expectEqual(@as(u64, 2 * 12 + 8), bounds.uvPlaneLen(.p010, 4, 6, 10));
+    try expectEqual(@as(u64, 2 * 6 + 4), bounds.uvPlaneLen(.nv12, 4, 6, 5));
+    // An update of the image in one block: 6 rows of Y at 10, then 3 of UV at 12.
+    try expectEqual(@as(u64, 60 + 2 * 12 + 8), bounds.updateLen(.p010, 4, 6, 10));
+    try expectEqual(@as(u64, 48 + 24), bounds.updateLen(.p010, 4, 6, 8));
+}
+
 test "a lock hands out the rows, or the whole planar image" {
     try headless.setUp();
     try expectEqual(@as(u64, 16 + 8), bounds.lockLen(.argb8888, 2, 2, 16));

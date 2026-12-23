@@ -18,6 +18,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Texture.update` and `updateNv` fail for an area that starts at an odd `x` or
   `y` of an `nv12`, `nv21` or `p010` texture, and `update` at an odd `x` of a
   `yuy2`, `uyvy` or `yvyu` one, between the pixels of a chroma pair.
+- `render.updateLen` for `p010`, and the length `Texture.updateNv` asks of the
+  UV plane, count the UV rows at the pitch rounded up to a whole pair, as some
+  renderers read them.
 
 ## [0.1.0] - 2026-12-23
 

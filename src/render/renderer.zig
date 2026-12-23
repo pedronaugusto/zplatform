@@ -1159,9 +1159,12 @@ pub const Texture = opaque {
     /// Each plane must hold its rows at its pitch, for the cut area's `w`
     /// and `h`: `w` samples by `h` rows for Y, `(w + 1) / 2` pairs by
     /// `(h + 1) / 2` rows for UV, a sample a byte (two for `p010`), or the
-    /// program stops, in every build. Fails for another format, a pitch of
-    /// 0, and a cut area whose `x` or `y` is odd: a UV pair covers 2 by 2
-    /// pixels, and SDL writes whole ones.
+    /// program stops, in every build. The UV rows count at their pitch
+    /// rounded up to a whole pair, as some renderers read them.
+    ///
+    /// Fails for another format, a pitch of 0, and a cut area whose `x` or
+    /// `y` is odd: a UV pair covers 2 by 2 pixels, and SDL writes whole
+    /// ones.
     pub fn updateNv(self: *Texture, area: ?Rect, y: Plane, uv: Plane) Error!void {
         thread_class.main();
         const raw = self.toRaw();
@@ -1172,7 +1175,8 @@ pub const Texture = opaque {
         // P010 stores 16 bits a sample; the others 8.
         const sample: u64 = if (self.getFormat() == .p010) 2 else 1;
         expectPlane(y, h, sample * w);
-        expectPlane(uv, (h + 1) / 2, sample * 2 * ((w + 1) / 2));
+        aegis.assert.invariant(uv.pitch >= 0, plane_pitch_contract);
+        expectHolds(uv.bytes.len, bounds.uvPlaneLen(self.getFormat(), w, h, dim(uv.pitch)));
         return err.ok(c.render.SDL_UpdateNVTexture(raw, if (area) |*a| a else null, y.bytes.ptr, y.pitch, uv.bytes.ptr, uv.pitch));
     }
 
@@ -1317,10 +1321,12 @@ fn expectHolds(len: usize, need: u64) void {
     aegis.assert.invariant(len >= need, "zplatform.render: a pixel buffer is shorter than the rows SDL reads from it (render.updateLen)");
 }
 
+const plane_pitch_contract = "zplatform.render: a YUV plane takes a pitch of 0 or more";
+
 /// Stops the program, in every build, unless `plane` holds `rows` rows of
 /// `row` bytes at its pitch.
 fn expectPlane(plane: Texture.Plane, rows: u64, row: u64) void {
-    aegis.assert.invariant(plane.pitch >= 0, "zplatform.render: a YUV plane takes a pitch of 0 or more");
+    aegis.assert.invariant(plane.pitch >= 0, plane_pitch_contract);
     expectHolds(plane.bytes.len, bounds.planeLen(rows, row, dim(plane.pitch)));
 }
 
