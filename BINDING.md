@@ -413,9 +413,11 @@ out-parameter, a `void *` result), the wrapper registers an opaque adapter
 type of its own in place of the caller's context: `callback.view(Adapter,
 context)` is the same pointer under the adapter's name, the adapter's
 methods take SDL's arguments, and `callback.contextOf` turns the pointer
-back to call the caller's method in Zig's shape. The clipboard provider is
-one: the caller's `data(self, mime_type) ?[]const u8` is called by an
-adapter that fills SDL's size.
+back to call the caller's method in Zig's shape. An event filter is one:
+the caller's method takes a `*Event` where SDL passes its own. Where SDL
+uses a context after its cleanup, as the clipboard does, the wrapper gives
+it a name of its own and looks the context up
+(`src/clipboard/offer.zig`).
 
 **Formatting.** SDL's printf-style functions (`SDL_SetError`, the log
 functions) are called with Zig's formatting, not C's: `format.bounded`

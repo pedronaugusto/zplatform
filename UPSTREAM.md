@@ -198,6 +198,29 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   same blit. `Surface.blitUnchecked`, `blitUncheckedScaled` and `blitTiled`
   return before SDL is called, and `createFrom` gives SDL no pixels for a
   surface without width or height.
+- **On macOS, text offered alone is the userdata.** `Cocoa_SetClipboardData`
+  (`src/video/cocoa/SDL_cocoaclipboard.m:235`) takes an offer of the one type
+  `text/plain;charset=utf-8` for one that `SDL_SetClipboardText` made, whose
+  userdata is the text, and reads any other caller's userdata as a C string.
+  `clipboard.setData` asks the provider for such text at once and gives SDL
+  a copy as the userdata.
+- **On macOS, the pasteboard outlasts an offer's cleanup.** The data provider
+  SDL gives it (`src/video/cocoa/SDL_cocoaclipboard.m:246`) keeps the callback
+  and the userdata, and video quit calls the cleanup
+  (`src/video/SDL_video.c:4722`) and leaves the provider in place: AppKit may
+  ask for the data later, at the latest when the program ends.
+  `clipboard.setData` gives SDL a number as the userdata, which names no
+  offer once its cleanup has run.
+- **On macOS, a `text/uri-list` is read as a C string.**
+  `SetURLsFromTextURIs` duplicates what the callback returned up to a zero and
+  ignores the size (`src/video/cocoa/SDL_cocoaclipboard.m:103`).
+  `clipboard.setData` gives that type with a zero behind it.
+- **An offer made in a clipboard cleanup is dropped.** `SDL_CancelClipboardData`
+  (`src/video/SDL_clipboard.c:41`) calls the cleanup before it clears the
+  fields: a call that sets the clipboard inside it runs the same cleanup again,
+  and what it set is then cleared with no cleanup of its own.
+  `clipboard.setData` fails there, and a second cleanup of one offer does
+  nothing.
 - **A message box closed on Linux names no button.** Windows' box answers with
   the button marked `SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT` when its window
   is closed. Zenity's prints nothing, which matches no label

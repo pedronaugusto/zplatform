@@ -13,9 +13,12 @@
 //! `thread_class.main` stops a call from any other in safe builds. SDL
 //! calls a provider's methods on the main thread too.
 
+const std = @import("std");
+const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
+const offer = @import("clipboard/offer.zig");
 const err = @import("error.zig");
 const ownership = @import("ownership.zig");
 const thread_class = @import("thread/class.zig");
@@ -76,6 +79,11 @@ pub fn hasPrimarySelectionText() bool {
 /// reads the clipboard in one of the types, SDL calls `context.data` and
 /// copies what it returns.
 ///
+/// On macOS, text offered alone (one type, `text/plain;charset=utf-8`) is
+/// asked for before `setData` returns, once, and ends at a zero byte: like
+/// that of `setText`, it stays on the clipboard after the program has ended.
+/// Any other data is there only until the offer ends.
+///
 /// `context` points to a value whose type has
 ///
 /// - `pub fn data(self, mime_type: [:0]const u8) ?[]const u8`, the bytes
@@ -83,29 +91,50 @@ pub fn hasPrimarySelectionText() bool {
 ///   until `data` or `cleanup` is next called. Text is given without a
 ///   terminator.
 /// - `pub fn cleanup(self) void`, called once when the offer ends: when
-///   the clipboard is set or cleared again, or video quits.
+///   the clipboard is set or cleared again, or video quits. It must not
+///   itself set the clipboard: `setData` fails there.
 ///
 /// `cleanup` runs exactly once for each call of `setData`, so the context
 /// may free itself there. When SDL refuses the offer outright (video is not
 /// running, `mime_types` is empty), `setData` calls `cleanup` before it
-/// returns the error. When SDL fails after taking the offer (the platform
-/// refused it), SDL keeps it and calls `cleanup` when it ends, as for a
-/// success. `context` must stay valid until `cleanup` has run.
+/// returns the error, as when there is no memory for a text offered alone.
+/// When SDL fails after taking the offer (the platform refused it), SDL keeps
+/// it and calls `cleanup` when it ends, as for a success. `context` must stay
+/// valid until `cleanup` has run, and is not used after.
 pub fn setData(mime_types: []const [*:0]const u8, context: anytype) Error!void {
     thread_class.main();
-    const provider = callback.view(Provider(@TypeOf(context)), context);
-    const pending = callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", provider);
-    const cleanup = callback.stored(c.clipboard.SDL_ClipboardCleanupCallback, "cleanup", provider);
+    const provider: offer.Provider = .of(context);
+    if (offer.isEnding()) {
+        offer.end(provider);
+        err.setError("The clipboard takes no offer while another is cleaned up", .{});
+        return error.SdlFailed;
+    }
     // SDL takes the offer, and will call cleanup, once video runs and the list is not empty.
     const taken = mime_types.len != 0 and c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) != 0;
+    const name = if (taken and isTextAlone(mime_types))
+        offer.Name.beginText(provider, std.mem.span(mime_types[0])) orelse {
+            offer.end(provider);
+            return error.SdlFailed;
+        }
+    else
+        offer.Name.begin(provider);
+    const pending = callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", name);
+    const cleanup = callback.stored(c.clipboard.SDL_ClipboardCleanupCallback, "cleanup", name);
     if (taken) _ = pending.commit();
     const types = ownership.cStrings(mime_types);
     const result = err.ok(c.clipboard.SDL_SetClipboardData(pending.function, cleanup.function, pending.userdata, types, mime_types.len));
     if (!taken) {
         aegis.assert.invariant(result == error.SdlFailed, "zplatform.clipboard: SDL took a clipboard offer setData counted as refused");
-        provider.cleanupUncounted();
+        name.withdraw();
     }
     return result;
+}
+
+/// Whether macOS is given the text of an offer at once, not on demand: SDL
+/// then takes the userdata for the text (UPSTREAM.md).
+fn isTextAlone(mime_types: []const [*:0]const u8) bool {
+    if (builtin.target.os.tag != .macos or mime_types.len != 1) return false;
+    return std.mem.startsWith(u8, std.mem.span(mime_types[0]), "text/plain;charset=utf-8");
 }
 
 /// Clears the clipboard, ending any offer from `setData`, whose `cleanup`
@@ -141,36 +170,4 @@ pub fn getMimeTypes() Error!ownership.OwnedStrings {
     thread_class.main();
     const array = try err.nonNull(c.clipboard.SDL_GetClipboardMimeTypes(null));
     return .adopt(array, null);
-}
-
-/// SDL's view of a `setData` context: an opaque name for the caller's
-/// pointer, whose methods are the ones SDL's callback types take.
-fn Provider(comptime Context: type) type {
-    return opaque {
-        const Self = @This();
-
-        fn context(self: *Self) Context {
-            return callback.contextOf(Context, self);
-        }
-
-        /// SDL's data callback. SDL 3.4 never passes a null mime type,
-        /// which its header allows; the answer to one is no data.
-        pub fn data(self: *Self, mime_type: ?[:0]const u8, size: ?*usize) ?*const anyopaque {
-            const out = size orelse return null;
-            out.* = 0;
-            const bytes = self.context().data(mime_type orelse return null) orelse return null;
-            out.* = bytes.len;
-            return bytes.ptr;
-        }
-
-        /// SDL's cleanup callback: the end of a committed offer.
-        pub fn cleanup(self: *Self) void {
-            callback.stored(c.clipboard.SDL_ClipboardDataCallback, "data", self).release();
-            self.cleanupUncounted();
-        }
-
-        fn cleanupUncounted(self: *Self) void {
-            self.context().cleanup();
-        }
-    };
 }

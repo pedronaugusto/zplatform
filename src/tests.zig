@@ -32,6 +32,7 @@ test {
     _ = @import("vulkan_test.zig");
     _ = @import("metal_test.zig");
     _ = @import("clipboard_test.zig");
+    _ = @import("clipboard/offer_test.zig");
     _ = @import("events_test.zig");
     _ = @import("keyboard_test.zig");
     _ = @import("mouse_test.zig");

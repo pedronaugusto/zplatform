@@ -51,6 +51,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Fixed
 
+- `clipboard.setData` puts the provider's text on the clipboard of macOS when
+  text is all it offers. The provider is asked for it before `setData`
+  returns, and the text stays there after the program has ended.
+- A `clipboard.setData` context is not used once its `cleanup` has run, also
+  when macOS asks for the data after video quit. A `text/uri-list` needs no
+  zero byte behind it, and an offer made in a `cleanup` fails.
 - `message_box.show` returns the ID of the button Escape presses when the box
   is closed on Linux too.
 - `Surface.flip(.horizontal_and_vertical)` moves no pixel where it fails, and

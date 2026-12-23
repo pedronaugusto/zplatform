@@ -365,8 +365,8 @@ pub fn stored(comptime Callback: type, comptime method: []const u8, context: any
 
 /// `context`, a pointer to the caller's context, seen as a `*View`: the
 /// same pointer under an adapter type of the wrapper's, whose methods take
-/// SDL's arguments in SDL's shape and call the context's own (a clipboard
-/// provider's `data` fills SDL's size out-parameter). `contextOf` turns the
+/// SDL's arguments in SDL's shape and call the context's own (an audio
+/// stream's `get` turns SDL's `int` counts into `usize`). `contextOf` turns the
 /// view back. Constness is removed here, as SDL's userdata removes it.
 pub fn view(comptime View: type, context: anytype) *View {
     if (@typeInfo(View) != .@"opaque") @compileError("a view is an opaque adapter type, not " ++ @typeName(View));

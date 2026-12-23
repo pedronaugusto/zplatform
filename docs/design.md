@@ -223,7 +223,8 @@ src/
   tray.zig tray/  trays, menus and entries; record.zig: what tray knows of
                   each one it made (section 14)
   render.zig render/  Renderer and Texture, the GPU render state, buffer bounds
-  surface.zig pixels.zig rect.zig blend_mode.zig clipboard.zig
+  surface.zig pixels.zig rect.zig blend_mode.zig
+  clipboard.zig clipboard/  the clipboard; offer.zig: the offers SDL holds
   timer.zig time.zig
   app.zig app/    SDL's main callbacks and platform entry (section 7), the
                   app's metadata, calls run on the main thread

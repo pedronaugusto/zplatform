@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const callback = @import("callback.zig");
 const clipboard = @import("clipboard.zig");
 const err = @import("error.zig");
@@ -142,6 +143,90 @@ test "a provider is cleaned up by clearData and by video quitting" {
     init.quitSubSystem(video);
     try expectEqual(@as(usize, 1), third.cleaned);
     if (before) |count| try expectEqual(count, callback.live().?);
+}
+
+/// A provider of one text, which it writes over when it is cleaned up.
+const TextOffer = struct {
+    text: [5]u8 = "hello".*,
+    asked: usize = 0,
+    cleaned: usize = 0,
+
+    pub fn data(self: *TextOffer, _: [:0]const u8) ?[]const u8 {
+        self.asked += 1;
+        return &self.text;
+    }
+
+    pub fn cleanup(self: *TextOffer) void {
+        self.cleaned += 1;
+        self.text = @splat('x');
+    }
+};
+
+test "text offered alone is read as text, and on macOS asked for at once" {
+    try headless.setUp();
+    try startVideo();
+    defer init.quitSubSystem(video);
+    const before = liveBaseline();
+    var offer: TextOffer = .{};
+    try clipboard.setData(&.{text_mime}, &offer);
+    const at_once = builtin.target.os.tag == .macos;
+    try expectEqual(@as(usize, if (at_once) 1 else 0), offer.asked);
+    for (0..2) |_| {
+        const text = try clipboard.getText();
+        defer text.deinit();
+        try expectEqualStrings("hello", text.items);
+    }
+    if (at_once) try expectEqual(@as(usize, 1), offer.asked);
+    try expectEqual(@as(usize, 0), offer.cleaned);
+
+    var next: TextOffer = .{ .text = "other".* };
+    try clipboard.setData(&.{text_mime}, &next);
+    try expectEqual(@as(usize, 1), offer.cleaned);
+    const text = try clipboard.getText();
+    defer text.deinit();
+    try expectEqualStrings("other", text.items);
+    try clipboard.clearData();
+    try expectEqual(@as(usize, 1), next.cleaned);
+    if (before) |count| try expectEqual(count, callback.live().?);
+}
+
+/// A provider whose `cleanup` offers another, and clears the clipboard.
+const Chain = struct {
+    next: *Offer,
+    refused: bool = false,
+    cleaned: usize = 0,
+
+    pub fn data(_: *Chain, _: [:0]const u8) ?[]const u8 {
+        return null;
+    }
+
+    pub fn cleanup(self: *Chain) void {
+        self.cleaned += 1;
+        if (clipboard.setData(&.{"image/png"}, self.next)) |_| {} else |_| self.refused = true;
+        clipboard.clearData() catch {};
+    }
+};
+
+test "an offer made while another is cleaned up is refused" {
+    try headless.setUp();
+    try startVideo();
+    defer init.quitSubSystem(video);
+    const before = liveBaseline();
+    var next: Offer = .{};
+    var chain: Chain = .{ .next = &next };
+    try clipboard.setData(&.{"image/png"}, &chain);
+    try clipboard.clearData();
+    try expect(chain.refused);
+    try expectEqual(@as(usize, 1), chain.cleaned);
+    try expectEqual(@as(usize, 1), next.cleaned);
+    if (before) |count| try expectEqual(count, callback.live().?);
+
+    // The clipboard takes offers again.
+    var after: Offer = .{};
+    try clipboard.setData(&.{"image/png"}, &after);
+    try expect(clipboard.hasData("image/png"));
+    try clipboard.clearData();
+    try expectEqual(@as(usize, 1), after.cleaned);
 }
 
 test "a refused offer is cleaned up before setData returns" {
