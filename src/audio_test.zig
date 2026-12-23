@@ -768,6 +768,30 @@ test "a no-copy put reads the caller's bytes and releases them once" {
     try expectEqualSlices(i16, &static.kept, try stream.getSamples(i16, &out));
 }
 
+test "quitting audio leaves a stream told to stay, and destroys a device stream all the same" {
+    try headless.setUp();
+    const samples: [16]u8 = @splat(0);
+    var kept: Releases = .{};
+    var ended: Releases = .{};
+    const stream = stream: {
+        try init.init(flags);
+        defer init.quitSubSystem(flags);
+        const stream = try audio.createStream(mono16, mono16);
+        try (try stream.getProperties()).set(.SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN, false);
+        try stream.putDataNoCopy(&samples, &kept);
+        // Opened paused, so nothing drains it.
+        const device_stream = try audio.openDeviceStream(.default_playback, stereo);
+        try (try device_stream.getProperties()).set(.SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN, false);
+        try device_stream.putDataNoCopy(&samples, &ended);
+        break :stream stream;
+    };
+    // A stream releases what it holds when it is destroyed.
+    try expectEqual(@as(u32, 1), ended.count);
+    try expectEqual(@as(u32, 0), kept.count);
+    stream.destroy();
+    try expectEqual(@as(u32, 1), kept.count);
+}
+
 test "planar samples are interleaved, a null channel being silence" {
     try headless.setUp();
     const spec: AudioSpec = .{ .format = .s16, .channels = 2, .freq = 8000 };

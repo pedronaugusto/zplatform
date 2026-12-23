@@ -513,7 +513,8 @@ pub const Stream = StreamOf(.app);
 /// compile, with no check at run time: SDL leaves such a stream in its
 /// device's list when asked to unbind it, and the device goes on reading
 /// it after it is destroyed (UPSTREAM.md). Destroying it closes its
-/// device. Its callbacks receive it as a `*DeviceStream`.
+/// device. Quitting audio always destroys it: do not use or destroy it after.
+/// Its callbacks receive it as a `*DeviceStream`.
 pub const DeviceStream = StreamOf(.device);
 
 /// Which of the two stream types `StreamOf` makes: one the app binds, or
@@ -553,14 +554,18 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// (each `putDataNoCopy`'s `release` runs). A `DeviceStream` closes
         /// its device too. Remove the stream's
         /// callbacks first. No thread may use the stream once this is called.
+        /// Quitting audio destroys every stream left, which must not be used
+        /// or destroyed again, but for a `Stream` told to stay
+        /// (`getProperties`).
         pub fn destroy(self: *Self) void {
             c.audio.SDL_DestroyAudioStream(self.toRaw());
         }
 
         /// The stream's properties. SDL reads one:
         /// `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` (true by default), which
-        /// set to false keeps the stream alive past `SDL_Quit` for the app to
-        /// destroy. The group is made on the first call (which allocates) and
+        /// set to false keeps a `Stream` alive when audio quits, unbound from
+        /// its device, for the app to destroy. On a `DeviceStream` it does
+        /// nothing: audio destroys that one whatever it says. The group is made on the first call (which allocates) and
         /// destroyed with the stream. Fails when SDL cannot make it.
         pub fn getProperties(self: *Self) Error!Properties {
             return @fromBackingInt(try err.nonZero(c.audio.SDL_GetAudioStreamProperties(self.toRaw())));

@@ -794,6 +794,12 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/joystick/hidapi/SDL_hidapijoystick.c:579`, `:1748`). zplatform's
   `hid` asserts its own `init` comes first and that `exit` has one to
   release.
+- **A device stream ends with audio, whatever its property says.**
+  `SDL_QuitAudio` destroys a stream from `SDL_OpenAudioDeviceStream` even with
+  `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` set to false
+  (`src/audio/SDL_audio.c:1131`, `simplified`), as its header says, so the
+  handle is gone then. `getProperties`'s doc says it for each type of stream,
+  and a test pins both.
 - **Unbinding a device stream half unbinds it.** `SDL_UnbindAudioStreams`
   means to ignore a stream from `SDL_OpenAudioDeviceStream`
   (`src/audio/SDL_audio.c:2190-2191`, "Just ignore them"), but its last
