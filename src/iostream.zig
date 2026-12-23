@@ -332,9 +332,11 @@ pub const IoStream = opaque {
     ///
     /// SDL reads a Windows file up to 1,024 bytes ahead. A disk that fails
     /// the read after that loses them, and this fails. A pipe there loses
-    /// nothing. SDL's own readers of a stream (`Surface.loadIo` and the like,
-    /// and `readInt`) have no such care: give them a Windows pipe that no
-    /// `read` has begun, or load it with `loadFileIo` (UPSTREAM.md).
+    /// nothing, and an empty one that blocks (SDL's of a process do not) may
+    /// give a byte at a time. SDL's own readers of a stream (`Surface.loadIo`
+    /// and the like) have no such care: give them a Windows pipe that neither
+    /// `read` nor `readInt` has begun, or load it with `loadFileIo`
+    /// (UPSTREAM.md).
     pub fn read(self: *IoStream, buffer: []u8) IoError![]u8 {
         if (buffer.len == 0) return buffer;
         const part = buffer[0..@min(buffer.len, max_transfer)];

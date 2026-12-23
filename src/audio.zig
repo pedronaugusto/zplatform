@@ -565,8 +565,9 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// `SDL_PROP_AUDIOSTREAM_AUTO_CLEANUP_BOOLEAN` (true by default), which
         /// set to false keeps a `Stream` alive when audio quits, unbound from
         /// its device, for the app to destroy. On a `DeviceStream` it does
-        /// nothing: audio destroys that one whatever it says. The group is made on the first call (which allocates) and
-        /// destroyed with the stream. Fails when SDL cannot make it.
+        /// nothing: audio destroys that one whatever it says. The group is
+        /// made on the first call (which allocates) and destroyed with the
+        /// stream. Fails when SDL cannot make it.
         pub fn getProperties(self: *Self) Error!Properties {
             return @fromBackingInt(try err.nonZero(c.audio.SDL_GetAudioStreamProperties(self.toRaw())));
         }

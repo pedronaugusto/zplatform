@@ -937,7 +937,8 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   fails so whenever it is empty, and once the process has ended, which reads
   as the end of the stream. `src/windows_pipe.zig` asks Windows first what is
   in the pipe, and reads an empty one a byte at a time, which SDL answers
-  either from its buffer or from the pipe, never both. `IoStream.read`,
+  either from its buffer or from the pipe, never both. Of a pipe opened to
+  block it reads one byte then, since the next might wait. `IoStream.read`,
   `iostream.loadFileIo` and `Process.read` read through it, the last two in
   place of `SDL_LoadFile_IO` and `SDL_ReadProcess`. Tests in
   `process_test.zig` hold it on Windows. What SDL itself reads from a pipe

@@ -19,19 +19,26 @@ const Raw = c.iostream.SDL_IOStream;
 
 /// `SDL_ReadIO` into `buffer`, which is not empty, and the count it returns.
 /// A Windows pipe with nothing in it gives what SDL keeps of it first; the
-/// read after that says why there is no more.
+/// read after that says why there is no more. A pipe opened to block gives
+/// that one byte a call, since the one after it might wait.
 pub fn read(stream: *Raw, buffer: []u8) usize {
-    if (buffer.len == 1 or (available(stream) orelse 1) > 0)
-        return c.iostream.SDL_ReadIO(stream, buffer.ptr, buffer.len);
-    for (buffer, 0..) |*byte, count| {
+    if (buffer.len == 1) return whole(stream, buffer);
+    const pipe = query(stream) orelse return whole(stream, buffer);
+    if (pipe.available > 0) return whole(stream, buffer);
+    const part = if (pipe.waits) buffer[0..1] else buffer;
+    for (part, 0..) |*byte, count| {
         if (c.iostream.SDL_ReadIO(stream, byte, 1) == 0) return count;
     }
-    return buffer.len;
+    return part.len;
+}
+
+fn whole(stream: *Raw, buffer: []u8) usize {
+    return c.iostream.SDL_ReadIO(stream, buffer.ptr, buffer.len);
 }
 
 /// Whether `stream` reads a Windows pipe. False on every other system.
 pub fn is(stream: *Raw) bool {
-    return available(stream) != null;
+    return query(stream) != null;
 }
 
 /// What `SDL_LoadFile_IO` returns for the pipe `stream`, the bytes to its end
@@ -51,9 +58,18 @@ pub fn load(stream: *Raw) ?ownership.Owned([:0]u8) {
     return .adopt(bytes.toOwnedSliceSentinel(memory.allocator, 0) catch return null);
 }
 
-/// The bytes waiting in the Windows pipe `stream` reads, not counting those
-/// SDL keeps, or null when it reads no such pipe.
-fn available(stream: *Raw) ?usize {
+/// What Windows says of a pipe.
+const Pipe = struct {
+    /// The bytes in it, not counting those SDL keeps.
+    available: usize,
+    /// Whether a read of the handle now would wait for bytes: it is empty,
+    /// its other end is open, and it was opened to block. SDL makes a
+    /// process's pipes not to; one opened by its path does.
+    waits: bool,
+};
+
+/// The Windows pipe `stream` reads, or null when it reads no such pipe.
+fn query(stream: *Raw) ?Pipe {
     if (builtin.target.os.tag != .windows) return null;
     const windows = std.os.windows;
     const id = c.iostream.SDL_GetIOProperties(stream);
@@ -67,14 +83,29 @@ fn available(stream: *Raw) ?usize {
     var status: windows.IO_STATUS_BLOCK = undefined;
     var pipe: windows.FILE.PIPE.LOCAL_INFORMATION = undefined;
     return switch (windows.ntdll.NtQueryInformationFile(handle, &status, &pipe, @sizeOf(@TypeOf(pipe)), .PipeLocal)) {
-        .SUCCESS => pipe.ReadDataAvailable,
+        .SUCCESS => .{
+            .available = pipe.ReadDataAvailable,
+            .waits = pipe.ReadDataAvailable == 0 and pipe.NamedPipeState == .CONNECTED and blocks(handle),
+        },
         // The server end hung up, and took what was in the pipe with it.
-        .PIPE_DISCONNECTED => 0,
+        .PIPE_DISCONNECTED => .{ .available = 0, .waits = false },
         // A file or a console.
         else => {
             // glint-ignore: Z026 -- without memory for the note, the next read asks Windows again
             group.setBoolean(other, true) catch {};
             return null;
         },
+    };
+}
+
+/// Whether a read of the pipe `handle` waits for bytes. True when Windows
+/// does not say, which costs only the size of a part.
+fn blocks(handle: std.os.windows.HANDLE) bool {
+    const windows = std.os.windows;
+    var status: windows.IO_STATUS_BLOCK = undefined;
+    var mode: windows.FILE.PIPE.INFORMATION = undefined;
+    return switch (windows.ntdll.NtQueryInformationFile(handle, &status, &mode, @sizeOf(@TypeOf(mode)), .Pipe)) {
+        .SUCCESS => mode.CompletionMode.OPERATION == .QUEUE,
+        else => true,
     };
 }

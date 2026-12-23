@@ -345,9 +345,9 @@ pub const Device = struct {
     /// The device's properties: on the libusb backend, its libusb handle
     /// (`SDL_PROP_HIDAPI_LIBUSB_DEVICE_HANDLE_POINTER`), and once
     /// `getDeviceInfo` was called "zplatform.hid.device_info", which is that
-    /// call's to set. The group is made
-    /// on the first call (which allocates) and destroyed when the device
-    /// closes. Fails for a device that is not open.
+    /// call's to set. The group is made on the first call (which allocates)
+    /// and destroyed when the device closes. Fails for a device that is not
+    /// open.
     pub fn getProperties(self: Device) Error!Properties {
         self.owner.check();
         return @fromBackingInt(try err.nonZero(c.hidapi.SDL_hid_get_properties(self.handle)));

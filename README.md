@@ -478,7 +478,8 @@ These allocate on every call, in SDL:
   command buffers, uniform buffers and fences grow to the largest frame),
   on Vulkan a thread's first command buffer, and on Direct3D 12 most
   texture uploads and downloads whose rows are not a multiple of 256 bytes;
-- `hid.Device.getDeviceInfo`: SDL copies the device's strings again;
+- `hid.Device.getDeviceInfo`, the first call for a device: SDL copies its
+  strings;
 - `sort.qsort` with two items or more: one item's memory, freed again. It
   cannot report that there is none. `std.sort` allocates nothing;
 - a log message that is shown and longer than 256 bytes.

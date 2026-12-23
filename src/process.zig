@@ -206,10 +206,11 @@ pub const Process = struct {
     }
 
     /// Reads the process's standard output to its end, from where
-    /// `getOutput`'s stream is, then waits for the process to end. Blocks until both, so close a piped input first when
-    /// the child reads it, and read a piped error output on another thread
-    /// when it may be long. A process the child leaves running with the same
-    /// output keeps this waiting too.
+    /// `getOutput`'s stream is, then waits for the process to end. Blocks
+    /// until both, so close a piped input first when the child reads it, and
+    /// read a piped error output on another thread when it may be long. A
+    /// process the child leaves running with the same output keeps this
+    /// waiting too.
     ///
     /// Fails for a process whose output is not `.app`, and when memory runs
     /// out. SDL reports a read that broke off as it reports the end, with

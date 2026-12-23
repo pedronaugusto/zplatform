@@ -128,6 +128,31 @@ test "a process's output comes whole through a small buffer while the process ru
     try expectExit(.{ .code = 5 }, try child.wait());
 }
 
+test "a process's output comes whole through a small buffer from a pipe that blocks" {
+    if (!windows) return error.SkipZigTest;
+    try headless.setUp();
+    const child = try process.create(piped(shell("", "echo " ++ hundred ++ "& set /p line=& exit 5")));
+    defer child.destroy();
+    const output = try child.getOutput();
+    const handle = (try output.getProperties()).get(.SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, null).?;
+    const nt = std.os.windows;
+    var status: nt.IO_STATUS_BLOCK = undefined;
+    var blocking: nt.FILE.PIPE.INFORMATION = .{ .ReadMode = .{ .MODE = .BYTE_STREAM }, .CompletionMode = .{} };
+    try expectEqual(nt.NTSTATUS.SUCCESS, nt.ntdll.NtSetInformationFile(handle, &status, &blocking, @sizeOf(@TypeOf(blocking)), .Pipe));
+    // The child writes no more until its input ends, so a read that waited
+    // with bytes in hand would never return.
+    var text: [256]u8 = undefined;
+    var len: usize = 0;
+    while (len < hundred.len) {
+        const part = try output.read(text[len..][0..64]);
+        try expect(part.len > 0);
+        len += part.len;
+    }
+    try expectEqualStrings(hundred, trimmed(text[0..len]));
+    try endInput(child);
+    try expectExit(.{ .code = 5 }, try child.wait());
+}
+
 test "a process's output is loaded from where an earlier read stopped" {
     try headless.setUp();
     inline for (.{ true, false }) |through_process| {
