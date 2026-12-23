@@ -70,9 +70,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   is left at the right or the bottom.
 - Every blit from a YUV or MJPG surface draws its picture, by the surface's
   color and alpha modulation and its blend mode.
-- `Surface.blitUnchecked` and `blitUncheckedScaled` draw nothing for an empty
-  rectangle, and `blitTiled` nothing from a surface without width or height.
-  `Surface.createFrom` gives a surface of no pixels none, as `create` does.
+- `Surface.blitUnchecked`, `blitUncheckedScaled` and `stretch` draw nothing
+  for an empty rectangle, and `blitTiled` nothing from a surface without width
+  or height. `Surface.createFrom` gives a surface of no pixels none, as
+  `create` does.
 
 ## [0.1.0] - 2026-12-23
 

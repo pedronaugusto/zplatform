@@ -195,6 +195,27 @@ test "an empty rectangle draws nothing, on whatever edge it lies" {
     try expectEqualSlices(u8, &before, &bytes);
 }
 
+test "a stretch from or into an empty rectangle draws nothing" {
+    try headless.setUp();
+    const src = try solid(4, 4, red);
+    defer src.destroy();
+    const none = try Surface.create(0, 0, .argb8888);
+    defer none.destroy();
+    for ([_]PixelFormat{ .argb8888, .yuy2, .nv12 }) |format| {
+        var bytes: [128]u8 = @splat(0x80);
+        const before = bytes;
+        const dst = try Surface.createFrom(4, 4, format, &bytes, 16);
+        defer dst.destroy();
+        for ([_]surface.ScaleMode{ .nearest, .linear }) |mode| {
+            try src.stretch(.{ .x = 4, .y = 4, .w = 0, .h = 0 }, dst, null, mode);
+            try src.stretch(null, dst, .{ .x = 0, .y = 0, .w = 0, .h = 4 }, mode);
+            try none.stretch(null, dst, null, mode);
+            try src.stretch(null, none, null, mode);
+        }
+        try expectEqualSlices(u8, &before, &bytes);
+    }
+}
+
 test "a surface without width or height has no pixels, tiles nothing and converts to one like it" {
     try headless.setUp();
     const dst = try solid(4, 4, red);

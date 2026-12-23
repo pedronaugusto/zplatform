@@ -195,9 +195,11 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   destination's width and height (`src/video/SDL_blit_slow.c:895`), and
   `SDL_BlitSurfaceTiled` by the source's (`src/video/SDL_surface.c:1419`).
   Converting a surface over the caller's pixels that has no width makes the
-  same blit. `Surface.blitUnchecked`, `blitUncheckedScaled` and `blitTiled`
-  return before SDL is called, and `createFrom` gives SDL no pixels for a
-  surface without width or height.
+  same blit. `SDL_StretchSurface` returns early for an empty destination alone
+  (`src/video/SDL_stretch.c:129`), and from an empty source reads the pixel at
+  its corner. `Surface.blitUnchecked`, `blitUncheckedScaled`, `blitTiled` and
+  `stretch` return before SDL is called, and `createFrom` gives SDL no pixels
+  for a surface without width or height.
 - **On macOS, text offered alone is the userdata.** `Cocoa_SetClipboardData`
   (`src/video/cocoa/SDL_cocoaclipboard.m:235`) takes an offer of the one type
   `text/plain;charset=utf-8` for one that `SDL_SetClipboardText` made, whose

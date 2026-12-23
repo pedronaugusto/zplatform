@@ -599,6 +599,11 @@ pub const Surface = opaque {
         return err.ok(c.surface.SDL_FillSurfaceRects(self.toRaw(), areas.ptr, count, color));
     }
 
+    /// The rectangle of the whole surface.
+    fn whole(self: *Surface) Rect {
+        return .{ .x = 0, .y = 0, .w = self.getWidth(), .h = self.getHeight() };
+    }
+
     /// What a blit reads in place of a YUV or MJPG surface, which SDL's
     /// blitters would read as pixels of 32 bits or none (UPSTREAM.md): a copy
     /// the caller destroys. Null for any other surface, which it reads as it is.
@@ -687,13 +692,16 @@ pub const Surface = opaque {
     /// the whole surface for null), scaled by `mode`, with no blending and
     /// no clip rectangle: a raw pixel copy between surfaces of one format.
     ///
-    /// Fails for a rectangle outside its surface, and for a `dst_rect` that is
-    /// not the whole of a planar YUV surface. In a packed one (`.yuy2`,
-    /// `.uyvy`, `.yvyu`), where two pixels share their color, it starts at an
-    /// even `x` and is an even width or ends at the right edge, or this fails.
+    /// An empty rectangle draws nothing. Fails for one outside its surface,
+    /// and for a `dst_rect` that is not the whole of a planar YUV surface. In a
+    /// packed one (`.yuy2`, `.uyvy`, `.yvyu`), where two pixels share their
+    /// color, it starts at an even `x` and is an even width or ends at the
+    /// right edge, or this fails.
     pub fn stretch(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, mode: ScaleMode) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
+        // SDL reads a pixel of a source that has none (UPSTREAM.md).
+        if (rect.empty(src_rect orelse self.whole()) or rect.empty(dst_rect orelse dst.whole())) return;
         if (dst_rect) |r| if (dst.getFormat().isFourcc() and !holdsPicture(r, dst)) {
             err.setError("Invalid destination blit rectangle", .{});
             return error.SdlFailed;
@@ -725,10 +733,8 @@ pub const Surface = opaque {
         // SDL scales a format of 4 bytes as it is, and converts one of fewer than 8 bits whole.
         const by_tile = format.bitsPerPixel() >= 8 and (format.bytesPerPixel() != 4 or format == .argb2101010);
         if (options.scale == 1 or options.mode != .linear or !by_tile) return false;
-        const src_whole: Rect = .{ .x = 0, .y = 0, .w = self.getWidth(), .h = self.getHeight() };
-        const dst_whole: Rect = .{ .x = 0, .y = 0, .w = dst.getWidth(), .h = dst.getHeight() };
-        const tile = rect.getIntersection(src_rect orelse src_whole, src_whole) orelse return false;
-        const area = rect.getIntersection(dst_rect orelse dst_whole, try dst.getClipRect()) orelse return false;
+        const tile = rect.getIntersection(src_rect orelse self.whole(), self.whole()) orelse return false;
+        const area = rect.getIntersection(dst_rect orelse dst.whole(), try dst.getClipRect()) orelse return false;
         return endsWithinPixel(area.w, tile.w, options.scale) or endsWithinPixel(area.h, tile.h, options.scale);
     }
 
