@@ -1122,8 +1122,29 @@ pub const Texture = opaque {
             try self.expectPairStart(region);
             aegis.assert.invariant(pitch >= 0, "zplatform.render: Texture.update takes a pitch of 0 or more");
             expectHolds(bytes.len, bounds.updateLen(self.getFormat(), dim(region.w), dim(region.h), dim(pitch)));
+            if (pitch > 0 and @rem(region.y, 2) != 0) switch (self.getFormat()) {
+                .yv12, .iyuv => return self.updateByPlanes(region, bytes, pitch),
+                else => {},
+            };
         }
         return err.ok(c.render.SDL_UpdateTexture(raw, if (area) |*a| a else null, bytes.ptr, pitch));
+    }
+
+    /// Updates `region` of a `yv12` or `iyuv` texture from the one block
+    /// `bytes`, which holds it, plane by plane. Given a block from an odd
+    /// row, Direct3D 9 puts the second chroma plane a row too low, its last
+    /// row past the texture (`SDL_render_d3d.c:629`); given planes it does
+    /// not.
+    fn updateByPlanes(self: *Texture, region: Rect, bytes: []const u8, pitch: c_int) Error!void {
+        const planes = bounds.chromaPlanes(dim(region.h), dim(pitch));
+        const first = bytes[blockOffset(planes.first)..].ptr;
+        const second = bytes[blockOffset(planes.second)..].ptr;
+        const chroma_pitch = aegis.int.cast(c_int, planes.pitch) catch aegis.assert.never("half a pitch is a pitch");
+        // YV12 keeps V before U.
+        const v_first = self.getFormat() == .yv12;
+        const u = if (v_first) second else first;
+        const v = if (v_first) first else second;
+        return err.ok(c.render.SDL_UpdateYUVTexture(self.toRaw(), &region, bytes.ptr, pitch, u, chroma_pitch, v, chroma_pitch));
     }
 
     /// One plane of a YUV image for `updateYuv` and `updateNv`: its bytes
@@ -1169,7 +1190,9 @@ pub const Texture = opaque {
     ///
     /// Fails for another format, a pitch of 0, and a cut area whose `x` or
     /// `y` is odd: a UV pair covers 2 by 2 pixels, and SDL writes whole
-    /// ones.
+    /// ones. The Direct3D 12 renderer reads the Y plane of an odd `w` or `h`
+    /// up to the next even one, and there this fails for a plane that ends
+    /// before; `update`, with both planes in one block, does not.
     pub fn updateNv(self: *Texture, area: ?Rect, y: Plane, uv: Plane) Error!void {
         thread_class.main();
         const raw = self.toRaw();
@@ -1182,6 +1205,13 @@ pub const Texture = opaque {
         expectPlane(y, h, sample * w);
         aegis.assert.invariant(uv.pitch >= 0, plane_pitch_contract);
         expectHolds(uv.bytes.len, bounds.uvPlaneLen(self.getFormat(), w, h, dim(uv.pitch)));
+        if (y.bytes.len < bounds.evenYPlaneLen(self.getFormat(), w, h, dim(y.pitch))) {
+            const renderer = try self.getRenderer();
+            if (std.mem.eql(u8, try renderer.getName(), "direct3d12")) {
+                err.setError("the direct3d12 renderer reads the Y plane of a {d}x{d} area up to an even width and height, past its end: add the row or the padding, or update from one block", .{ region.w, region.h });
+                return error.SdlFailed;
+            }
+        }
         return err.ok(c.render.SDL_UpdateNVTexture(raw, if (area) |*a| a else null, y.bytes.ptr, y.pitch, uv.bytes.ptr, uv.pitch));
     }
 
@@ -1319,6 +1349,11 @@ fn refuseEmptyLock() Error {
 /// A size or pitch that is not negative, for the byte counts.
 fn dim(value: c_int) u64 {
     return aegis.int.cast(u64, value) catch aegis.assert.never("a size or pitch here is not negative");
+}
+
+/// Where a plane starts in a block of pixels already found to hold it.
+fn blockOffset(offset: u64) usize {
+    return aegis.int.cast(usize, offset) catch aegis.assert.never("a plane starts inside its block");
 }
 
 /// Stops the program, in every build, unless `len` bytes hold `need`.

@@ -149,6 +149,22 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/render/SDL_yuv_sw.c:208`, `:299`). A packed format's rows run over the
   same way from an odd `x` (`:175`). `Texture.update` and `updateNv` fail for
   an area that starts between the pixels of a pair, on every renderer.
+- **Direct3D 9 puts a chroma plane a row too low.** `SDL_UpdateTexture` of a
+  YV12 or IYUV area from an odd `y` writes the second chroma plane from row
+  `(y + 1) / 2` (`src/render/direct3d/SDL_render_d3d.c:629`), the first from
+  `y / 2`, so its last row can lie past the plane's end.
+  `SDL_UpdateYUVTexture` places both right (`:733-736`), and `Texture.update`
+  calls it for such an area.
+- **Direct3D 12 reads the Y plane of an odd area up to an even one.** Its
+  renderer rounds the width and height of an NV12, NV21 or P010 update up
+  (`src/render/direct3d12/SDL_render_d3d12.c:1921-1924`) and copies that many
+  rows from the plane `SDL_UpdateNVTexture` is given. `Texture.updateNv` fails
+  there for a plane that ends before. `SDL_UpdateTexture` reads the bytes from
+  the UV plane after it.
+- **OpenGL takes a pitch below one pixel as no pitch.** It divides the pitch by
+  the pixel's bytes (`src/render/opengl/SDL_render_gl.c:804`, `:906`), and a
+  row length of 0 reads the rows one after another. `render.updateLen` and
+  `Texture.updateNv` count them so.
 - **Some renderers read UV rows further apart than the pitch given.** GPU,
   Vulkan and Direct3D 11 and 12 round the pitch of an NV12, NV21 or P010
   image up to a whole UV pair, 2 bytes or 4, for its UV plane

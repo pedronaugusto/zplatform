@@ -21,6 +21,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `render.updateLen` for `p010`, and the length `Texture.updateNv` asks of the
   UV plane, count the UV rows at the pitch rounded up to a whole pair, as some
   renderers read them.
+- `render.updateLen` counts rows with no gap between them for a pitch below a
+  pixel, as OpenGL reads them.
+- `Texture.updateNv` fails on the Direct3D 12 renderer for an area of an odd
+  width or height whose Y plane ends before the next even one.
 - `gpu.VertexInputState.init` fails with `error.TooLong` past 16 buffers or 16
   attributes, and `gpu.GraphicsPipelineTargetInfo.init` past 8 color targets.
 - `gpu.Device.createShader`, `createComputePipeline` and
@@ -34,6 +38,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `GpuRenderState.setFragmentUniforms` fails with `error.TooLong` for more than
   `gpu.uniform_buffer_size` bytes, and for a slot a fragment shader does not
   have.
+- `Texture.update` of a `yv12` or `iyuv` area that starts at an odd `y` puts
+  both chroma planes in their rows on Direct3D 9.
 - The documentation of `Renderer.destroy` and `Window.destroy` says that a
   renderer is still to be destroyed after its window.
 

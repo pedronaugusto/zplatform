@@ -77,6 +77,30 @@ test "a UV plane is read at its pitch rounded up to a whole pair" {
     try expectEqual(@as(u64, 48 + 24), bounds.updateLen(.p010, 4, 6, 8));
 }
 
+test "the Y plane of an odd area is read up to the next even size, each row cut to its pitch" {
+    try headless.setUp();
+    try expectEqual(@as(u64, 4 * 4), bounds.evenYPlaneLen(.nv12, 4, 4, 4));
+    try expectEqual(@as(u64, 4 * 4), bounds.evenYPlaneLen(.nv12, 4, 3, 4));
+    try expectEqual(@as(u64, 3 * 5 + 5), bounds.evenYPlaneLen(.nv12, 5, 3, 5));
+    try expectEqual(@as(u64, 3 * 8 + 6), bounds.evenYPlaneLen(.nv12, 5, 3, 8));
+    try expectEqual(@as(u64, 16 + 12), bounds.evenYPlaneLen(.p010, 5, 2, 16));
+}
+
+test "rows at a pitch below a pixel are read with no gap" {
+    try headless.setUp();
+    try expectEqual(@as(u64, 4 * 16), bounds.updateLen(.argb8888, 4, 4, 2));
+    try expectEqual(@as(u64, 3 * 4 + 16), bounds.updateLen(.argb8888, 4, 4, 4));
+    try expectEqual(@as(u64, 2 * 4), bounds.uvPlaneLen(.nv12, 4, 4, 1));
+}
+
+test "the chroma planes of one block follow its Y plane" {
+    try headless.setUp();
+    const planes = bounds.chromaPlanes(3, 5);
+    try expectEqual(@as(u64, 15), planes.first);
+    try expectEqual(@as(u64, 15 + 2 * 3), planes.second);
+    try expectEqual(@as(u64, 3), planes.pitch);
+}
+
 test "a lock hands out the rows, or the whole planar image" {
     try headless.setUp();
     try expectEqual(@as(u64, 16 + 8), bounds.lockLen(.argb8888, 2, 2, 16));

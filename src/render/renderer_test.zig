@@ -644,6 +644,38 @@ test "an update between the pixels of a chroma pair is refused" {
     try iyuv.update(.{ .x = 3, .y = 3, .w = 1, .h = 1 }, &bytes, 4);
 }
 
+test "an update of a planar texture from an odd row puts each plane where updateYuv does" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const gray: [24]u8 = @splat(128);
+    // 3 rows of Y at a pitch of 4, then 2 rows of each chroma plane at 2.
+    const block: [20]u8 = @as([12]u8, @splat(160)) ++ [_]u8{ 90, 100, 110, 120 } ++ [_]u8{ 200, 190, 180, 170 };
+    const y: Texture.Plane = .{ .bytes = block[0..12], .pitch = 4 };
+    const first: Texture.Plane = .{ .bytes = block[12..16], .pitch = 2 };
+    const second: Texture.Plane = .{ .bytes = block[16..20], .pitch = 2 };
+    for ([_]pixels.Format{ .iyuv, .yv12 }) |format| {
+        const whole = try f.renderer.createTexture(.{ .format = format, .width = 4, .height = 4 });
+        defer whole.destroy();
+        const planes = try f.renderer.createTexture(.{ .format = format, .width = 4, .height = 4 });
+        defer planes.destroy();
+        try whole.update(null, &gray, 4);
+        try planes.update(null, &gray, 4);
+        const area: Rect = .{ .x = 1, .y = 1, .w = 3, .h = 3 };
+        try whole.update(area, &block, 4);
+        // YV12 keeps V before U.
+        const v_first = format == .yv12;
+        try planes.updateYuv(area, y, if (v_first) second else first, if (v_first) first else second);
+        try f.renderer.renderTexture(whole, null, .{ .x = 0, .y = 0, .w = 4, .h = 4 });
+        try f.renderer.renderTexture(planes, null, .{ .x = 8, .y = 0, .w = 4, .h = 4 });
+        for (0..16) |i| {
+            const x: c_int = @intCast(i % 4); // safe: below 4.
+            const row: c_int = @intCast(i / 4); // safe: below 4.
+            try expectEqual(try f.at(x + 8, row), try f.at(x, row));
+        }
+    }
+}
+
 test "a lock hands out the area's pixels, and unlock uploads them" {
     try headless.setUp();
     const f = try Fixture.start();

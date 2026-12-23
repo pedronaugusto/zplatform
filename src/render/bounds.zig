@@ -53,6 +53,13 @@ fn isPackedYuv(format: PixelFormat) bool {
     };
 }
 
+/// `planeLen` for pixels of `pixel` bytes, on any renderer: OpenGL steps
+/// whole pixels, and takes a pitch below one as 0, which is rows with no gap
+/// (`SDL_render_gl.c:804`, `:906`).
+fn steppedLen(rows: u64, row: u64, pitch: u64, pixel: u64) u64 {
+    return planeLen(rows, row, if (pitch != 0 and pitch < pixel) row else pitch);
+}
+
 /// The bytes SDL reads from the interleaved UV plane, `pitch` bytes per
 /// row, of an `nv12`, `nv21` or `p010` image of `width` by `height` pixels,
 /// on any renderer: its rows, at the pitch rounded up to a whole pair, 2
@@ -61,14 +68,27 @@ fn isPackedYuv(format: PixelFormat) bool {
 pub fn uvPlaneLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
     const pair: u64 = if (format == .p010) 4 else 2;
     const rounded = (pitch + pair - 1) / pair * pair;
-    return planeLen((height + 1) / 2, pair * ((width + 1) / 2), rounded);
+    const rows = (height + 1) / 2;
+    const row = pair * ((width + 1) / 2);
+    return @max(planeLen(rows, row, rounded), steppedLen(rows, row, pitch, pair));
+}
+
+/// The bytes the Direct3D 12 renderer reads from the Y plane, `pitch` bytes
+/// per row, that `SDL_UpdateNVTexture` is given for an area of `width` by
+/// `height` pixels: the rows of the next even size, each cut to the pitch
+/// (`SDL_render_d3d12.c:1921-1924`, `:1981-1995`).
+pub fn evenYPlaneLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
+    const sample: u64 = if (format == .p010) 2 else 1;
+    const row = @min(sample * 2 * ((width + 1) / 2), pitch);
+    return planeLen(2 * ((height + 1) / 2), row, pitch);
 }
 
 /// Whether an update of `format` can start at `x`, `y`: where a chroma
 /// sample does, for a format that stores the two in pairs. SDL writes whole
 /// pairs from there, and from between two they reach past the end of the
 /// row (`SDL_yuv_sw.c:208`, `:299`, and `:175` for the packed formats).
-/// `yv12` and `iyuv`, with a plane for each, can start anywhere.
+/// `yv12` and `iyuv`, with a plane for each, can start anywhere
+/// (`chromaPlanes`).
 pub fn startsPair(format: PixelFormat, x: u64, y: u64) bool {
     return switch (format) {
         .nv12, .nv21, .p010 => x % 2 == 0 and y % 2 == 0,
@@ -77,11 +97,22 @@ pub fn startsPair(format: PixelFormat, x: u64, y: u64) bool {
     };
 }
 
+/// Where the two chroma planes of a `yv12` or `iyuv` image in one block
+/// start, after a Y plane of `height` rows at `pitch`, and their own pitch,
+/// as `SDL_UpdateTexture` places them (`SDL_yuv_sw.c:141`, `:152`).
+pub fn chromaPlanes(height: u64, pitch: u64) struct { first: u64, second: u64, pitch: u64 } {
+    const half_pitch = (pitch + 1) / 2;
+    const first = height * pitch;
+    return .{ .first = first, .second = first + (height + 1) / 2 * half_pitch, .pitch = half_pitch };
+}
+
 /// The bytes `SDL_UpdateTexture` reads from its `pixels` for a rectangle
 /// of `width` by `height` pixels of `format`, `pitch` bytes per row, on
 /// any renderer: the largest of what each of SDL's readers takes.
 ///
-/// - Every format: the rows, `planeLen(height, rowLen(width), pitch)`.
+/// - Every format: the rows, `planeLen(height, rowLen(width), pitch)`, and
+///   with no gap between them for a pitch below a pixel, as OpenGL reads
+///   them.
 /// - Planar YUV, which SDL reads as one block, its planes in a row after
 ///   the Y plane (`SDL_yuv_sw.c`, `SDL_SW_UpdateYUVTexture`; the GPU
 ///   renderers alike): `surface.imageLen`, which places each plane where
@@ -94,7 +125,7 @@ pub fn startsPair(format: PixelFormat, x: u64, y: u64) bool {
 ///
 /// `pitch` is not negative.
 pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
-    var len = planeLen(height, rowLen(format, width), pitch);
+    var len = steppedLen(height, rowLen(format, width), pitch, format.bytesPerPixel());
     if (!isPlanarYuv(format) or width == 0 or height == 0) return len;
     const image_w = aegis.int.cast(c_int, width) catch return std.math.maxInt(u64);
     const image_h = aegis.int.cast(c_int, height) catch return std.math.maxInt(u64);
@@ -102,12 +133,11 @@ pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
     len = @max(len, surface.imageLen(format, image_w, image_h, image_pitch));
     const chroma_rows = (height + 1) / 2;
     const chroma_w = (width + 1) / 2;
-    const half_pitch = (pitch + 1) / 2;
     switch (format) {
         .yv12, .iyuv => {
             len = @max(len, width * height + 2 * chroma_rows * chroma_w);
-            const second = height * pitch + chroma_rows * half_pitch;
-            len = @max(len, second + planeLen(chroma_rows, chroma_w, half_pitch));
+            const planes = chromaPlanes(height, pitch);
+            len = @max(len, planes.second + planeLen(chroma_rows, chroma_w, planes.pitch));
         },
         .nv12, .nv21 => {
             len = @max(len, width * height + 2 * chroma_rows * chroma_w);
