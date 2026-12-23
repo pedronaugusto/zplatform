@@ -198,6 +198,23 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   same blit. `Surface.blitUnchecked`, `blitUncheckedScaled` and `blitTiled`
   return before SDL is called, and `createFrom` gives SDL no pixels for a
   surface without width or height.
+- **A blit reads a YUV or MJPG surface as plain pixels.** The blitter for two
+  colorspaces is chosen before the formats are looked at
+  (`src/video/SDL_blit.c:223`), and takes the format's masks and bits
+  (`src/video/SDL_pixels.c:233`): 32 bits a pixel for the packed YUV formats,
+  whose rows have 16, and 0 for the planar ones and MJPG, which
+  `src/video/SDL_blit.c:76` divides by. Only a blit that scales converts the
+  surface first, and `SDL_ConvertSurface` leaves out its color and alpha
+  modulation and blend mode (`src/video/SDL_surface.c:1946-1966`). Every blit
+  of `Surface` converts it whole and gives the copy the modes.
+- **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
+  converts the stretched picture to the address of the destination
+  rectangle's corner, before the code that refuses one outside the surface
+  (`src/video/SDL_stretch.c:54-81`), and lays the chroma planes of a planar
+  format out as if the rectangle were the surface. In a packed format it
+  writes two pixels at a time, also for an odd width. `Surface.stretch`
+  refuses a rectangle that is outside, that is a part of a planar surface, or
+  that splits such a pair.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1

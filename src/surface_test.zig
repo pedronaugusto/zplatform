@@ -218,6 +218,90 @@ test "a surface without width or height has no pixels, tiles nothing and convert
     for (0..4) |x| try expectEqual(red, try dst.readPixel(@intCast(x), 3));
 }
 
+/// Whether `color` is red, give or take what a trip through YUV loses.
+fn reddish(color: Color) bool {
+    return color.r > 240 and color.g < 16 and color.b < 16 and color.a == 255;
+}
+
+test "every blit draws a YUV surface's picture, by its modes" {
+    try headless.setUp();
+    const picture = try solid(4, 2, red);
+    defer picture.destroy();
+    const whole: Rect = .{ .x = 0, .y = 0, .w = 4, .h = 2 };
+    for ([_]PixelFormat{ .yuy2, .uyvy, .yvyu, .nv12, .nv21, .iyuv, .yv12 }) |format| {
+        const yuv = try picture.convert(format, .{});
+        defer yuv.destroy();
+        const dst = try Surface.create(4, 2, .argb8888);
+        defer dst.destroy();
+        const Way = enum { blit, unchecked, scaled, unchecked_scaled, tiled, tiled_scaled, nine_grid };
+        for (std.enums.values(Way)) |way| {
+            try dst.fillRect(null, 0);
+            switch (way) {
+                .blit => try yuv.blit(null, dst, null),
+                .unchecked => try yuv.blitUnchecked(whole, dst, whole),
+                .scaled => try yuv.blitScaled(null, dst, null, .linear),
+                .unchecked_scaled => try yuv.blitUncheckedScaled(whole, dst, whole, .nearest),
+                .tiled => try yuv.blitTiled(null, dst, null, .{}),
+                .tiled_scaled => try yuv.blitTiled(null, dst, null, .{ .scale = 0.5 }),
+                .nine_grid => try yuv.blit9Grid(null, dst, null, .{ .left = 1, .right = 1, .top = 1, .bottom = 1 }),
+            }
+            try expect(reddish(try dst.readPixel(0, 0)));
+            try expect(reddish(try dst.readPixel(3, 1)));
+        }
+
+        try yuv.setColorMod(0, 255, 255);
+        try yuv.blit(null, dst, null);
+        try expect((try dst.readPixel(0, 0)).r < 16);
+        try yuv.setAlphaMod(0);
+        try yuv.setBlendMode(.blend);
+        try dst.fillRect(null, dst.mapRgb(0, 0, 255));
+        try yuv.blit(null, dst, null);
+        try expectEqual(blue, try dst.readPixel(0, 0));
+
+        // No blit draws into one, whatever it draws from.
+        try expectError(error.SdlFailed, picture.blit(null, yuv, null));
+        try expectError(error.SdlFailed, yuv.blitScaled(whole, yuv, .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .nearest));
+    }
+
+    // MJPG that is no JPEG has no picture to draw.
+    var bytes: [64]u8 = @splat(0xaa);
+    const jpeg = try Surface.createFrom(4, 2, .mjpg, &bytes, bytes.len);
+    defer jpeg.destroy();
+    try expectError(error.SdlFailed, jpeg.blit(null, picture, null));
+    try expectEqual(red, try picture.readPixel(0, 0));
+}
+
+test "a stretch into a YUV surface stays in the rectangle it is given, or fails" {
+    try headless.setUp();
+    const src = try solid(2, 2, red);
+    defer src.destroy();
+    const image = 4 * 8;
+    var bytes: [image + 64]u8 = @splat(0x80);
+    const packed_yuv = try Surface.createFrom(4, 4, .yuy2, bytes[0..image], 8);
+    defer packed_yuv.destroy();
+    const before = bytes;
+    for ([_]Rect{
+        .{ .x = 0, .y = 4, .w = 4, .h = 4 },
+        .{ .x = 2, .y = 0, .w = 4, .h = 2 },
+        .{ .x = -2, .y = 0, .w = 2, .h = 2 },
+        .{ .x = 1, .y = 0, .w = 2, .h = 2 },
+        .{ .x = 0, .y = 0, .w = 1, .h = 2 },
+    }) |bad| {
+        try expectError(error.SdlFailed, src.stretch(null, packed_yuv, bad, .nearest));
+    }
+    try expectEqualSlices(u8, &before, &bytes);
+    try src.stretch(null, packed_yuv, .{ .x = 2, .y = 1, .w = 2, .h = 2 }, .nearest);
+    try expect(reddish(try packed_yuv.readPixel(2, 1)));
+    try expect(!reddish(try packed_yuv.readPixel(0, 1)));
+    try expectEqualSlices(u8, before[image..], bytes[image..]);
+
+    const planar = try Surface.create(4, 4, .nv12);
+    defer planar.destroy();
+    try expectError(error.SdlFailed, src.stretch(null, planar, .{ .x = 0, .y = 0, .w = 2, .h = 2 }, .nearest));
+    try src.stretch(null, planar, .{ .x = 0, .y = 0, .w = 4, .h = 4 }, .nearest);
+    try expect(reddish(try planar.readPixel(3, 3)));
+}
+
 test "a color key, modulation and blend mode change what a blit draws" {
     try headless.setUp();
     const src = try solid(2, 1, red);

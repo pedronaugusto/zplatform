@@ -569,6 +569,25 @@ pub const Surface = opaque {
         return err.ok(c.surface.SDL_FillSurfaceRects(self.toRaw(), areas.ptr, count, color));
     }
 
+    /// What a blit reads in place of a YUV or MJPG surface, which SDL's
+    /// blitters would read as pixels of 32 bits or none (UPSTREAM.md): a copy
+    /// the caller destroys. Null for any other surface, which it reads as it is.
+    fn blitCopy(self: *Surface) Error!?*Surface {
+        return if (self.getFormat().isFourcc()) try self.copyToBlit() else null;
+    }
+
+    /// A copy in ARGB8888, the format SDL scales in, that blits by this
+    /// surface's modes.
+    fn copyToBlit(self: *Surface) Error!*Surface {
+        const copy = try self.convert(.argb8888, .{});
+        errdefer copy.destroy();
+        const mod = try self.getColorMod();
+        try copy.setColorMod(mod.r, mod.g, mod.b);
+        try copy.setAlphaMod(try self.getAlphaMod());
+        try copy.setBlendMode(try self.getBlendMode());
+        return copy;
+    }
+
     /// Copies `src_rect` of this surface (the whole of it for null) to `dst`
     /// at `dst_rect`'s corner (its size is ignored; null is the corner
     /// 0, 0), blending by this surface's modes, both cut to their clip
@@ -576,10 +595,18 @@ pub const Surface = opaque {
     ///
     /// The blit between two surfaces of fixed formats allocates nothing
     /// once SDL has built its blitter for the pair, on the first blit.
+    ///
+    /// A YUV or MJPG surface is first converted whole, to ARGB8888, which
+    /// allocates: `convert` it once where it is drawn more than once. That is
+    /// so for every blit. None draws into such a surface, and each fails for
+    /// one as `dst`.
     pub fn blit(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurface(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_BlitSurface(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
     }
 
     /// `blit` without its clipping, for rectangles the caller has clipped:
@@ -592,7 +619,10 @@ pub const Surface = opaque {
         aegis.assert.invariant(src_rect.w == dst_rect.w and src_rect.h == dst_rect.h, "zplatform.surface: blitUnchecked takes two rectangles of one size");
         // SDL's loops draw some pixels for a width of 0 (UPSTREAM.md).
         if (rect.empty(dst_rect)) return;
-        return err.ok(c.surface.SDL_BlitSurfaceUnchecked(self.toRaw(), &src_rect, dst.toRaw(), &dst_rect));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_BlitSurfaceUnchecked(src.toRaw(), &src_rect, dst.toRaw(), &dst_rect));
     }
 
     /// Copies `src_rect` of this surface (the whole of it for null) to fill
@@ -602,7 +632,10 @@ pub const Surface = opaque {
     pub fn blitScaled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, mode: ScaleMode) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurfaceScaled(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_BlitSurfaceScaled(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
     }
 
     /// `blitScaled` without its clipping: `src_rect` must lie in this
@@ -614,15 +647,27 @@ pub const Surface = opaque {
         expectInside(dst_rect, dst);
         // SDL divides by the destination's size (UPSTREAM.md).
         if (rect.empty(src_rect) or rect.empty(dst_rect)) return;
-        return err.ok(c.surface.SDL_BlitSurfaceUncheckedScaled(self.toRaw(), &src_rect, dst.toRaw(), &dst_rect, @backingInt(mode)));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_BlitSurfaceUncheckedScaled(src.toRaw(), &src_rect, dst.toRaw(), &dst_rect, @backingInt(mode)));
     }
 
     /// Copies `src_rect` of this surface to fill `dst_rect` of `dst` (each
     /// the whole surface for null), scaled by `mode`, with no blending and
     /// no clip rectangle: a raw pixel copy between surfaces of one format.
+    ///
+    /// Fails for a rectangle outside its surface, and for a `dst_rect` that is
+    /// not the whole of a planar YUV surface. In a packed one (`.yuy2`,
+    /// `.uyvy`, `.yvyu`), where two pixels share their color, it starts at an
+    /// even `x` and is an even width or ends at the right edge, or this fails.
     pub fn stretch(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, mode: ScaleMode) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
+        if (dst_rect) |r| if (dst.getFormat().isFourcc() and !holdsPicture(r, dst)) {
+            err.setError("Invalid destination blit rectangle", .{});
+            return error.SdlFailed;
+        };
         return err.ok(c.surface.SDL_StretchSurface(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
     }
 
@@ -635,8 +680,11 @@ pub const Surface = opaque {
         if (self.getWidth() == 0 or self.getHeight() == 0) return;
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
-        return err.ok(c.surface.SDL_BlitSurfaceTiledWithScale(self.toRaw(), src_ptr, options.scale, @backingInt(options.mode), dst.toRaw(), dst_ptr));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
+        return err.ok(c.surface.SDL_BlitSurfaceTiledWithScale(src.toRaw(), src_ptr, options.scale, @backingInt(options.mode), dst.toRaw(), dst_ptr));
     }
 
     /// Draws `src_rect` of this surface (the whole of it for null) into
@@ -646,7 +694,10 @@ pub const Surface = opaque {
     pub fn blit9Grid(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, grid: NineGrid) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        return err.ok(c.surface.SDL_BlitSurface9Grid(self.toRaw(), src_ptr, grid.left, grid.right, grid.top, grid.bottom, grid.scale, @backingInt(grid.mode), dst.toRaw(), dst_ptr));
+        const copy = try self.blitCopy();
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_BlitSurface9Grid(src.toRaw(), src_ptr, grid.left, grid.right, grid.top, grid.bottom, grid.scale, @backingInt(grid.mode), dst.toRaw(), dst_ptr));
     }
 
     /// The pixel value of an opaque color in the surface's format, through
@@ -853,10 +904,33 @@ fn rowLen(format: PixelFormat, width: c_int) i64 {
     };
 }
 
+/// Whether `r` lies in `surface`.
+fn inside(r: Rect, surface: *Surface) bool {
+    return r.x >= 0 and r.y >= 0 and r.w >= 0 and r.h >= 0 and
+        r.w <= surface.getWidth() - r.x and r.h <= surface.getHeight() - r.y;
+}
+
+/// Whether a picture of `r`'s size, converted to the YUV format of `surface`
+/// and written from `r`'s corner on, is what `r` shows. SDL checks no
+/// rectangle there (UPSTREAM.md).
+fn holdsPicture(r: Rect, surface: *Surface) bool {
+    if (!inside(r, surface)) return false;
+    if (r.w == surface.getWidth() and r.h == surface.getHeight()) return true;
+    // A packed row is written two pixels at a time.
+    const pairs = @rem(r.x, 2) == 0 and (@rem(r.w, 2) == 0 or r.x + r.w == surface.getWidth());
+    return isRows(surface.getFormat()) and pairs;
+}
+
+/// Whether an image in `format` is rows of pixels alone, one pitch after the
+/// other, and not planes or compressed data.
+fn isRows(format: PixelFormat) bool {
+    return switch (format) {
+        .yuy2, .uyvy, .yvyu => true,
+        else => !format.isFourcc(),
+    };
+}
+
 /// Stops the program, in every build, unless `r` lies in `surface`.
 fn expectInside(r: Rect, surface: *Surface) void {
-    const raw = surface.toRaw();
-    const inside = r.x >= 0 and r.y >= 0 and r.w >= 0 and r.h >= 0 and
-        r.w <= raw.w - r.x and r.h <= raw.h - r.y;
-    aegis.assert.invariant(inside, "zplatform.surface: an unchecked blit was given a rectangle outside its surface");
+    aegis.assert.invariant(inside(r, surface), "zplatform.surface: an unchecked blit was given a rectangle outside its surface");
 }

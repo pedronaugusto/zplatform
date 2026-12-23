@@ -42,8 +42,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   both chroma planes in their rows on Direct3D 9.
 - The documentation of `Renderer.destroy` and `Window.destroy` says that a
   renderer is still to be destroyed after its window.
+- No blit draws into a YUV or MJPG surface: `Surface.blitScaled` and
+  `blitUncheckedScaled` fail as the others do, also from one of the same
+  format. `stretch` draws into one, and fails for a `dst_rect` that is not in
+  it, that is a part of a planar surface, or that takes one of the two pixels
+  of a packed one that share their color.
+- `Surface.flip(.vertical)` fails for a planar YUV surface and for MJPG.
+
 ### Fixed
 
+- Every blit from a YUV or MJPG surface draws its picture, by the surface's
+  color and alpha modulation and its blend mode.
 - `Surface.blitUnchecked` and `blitUncheckedScaled` draw nothing for an empty
   rectangle, and `blitTiled` nothing from a surface without width or height.
   `Surface.createFrom` gives a surface of no pixels none, as `create` does.
