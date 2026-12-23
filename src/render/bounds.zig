@@ -44,6 +44,15 @@ pub fn isPlanarYuv(format: PixelFormat) bool {
     };
 }
 
+/// Whether SDL stores `format` as one plane, a chroma sample to each pair
+/// of pixels in a row.
+fn isPackedYuv(format: PixelFormat) bool {
+    return switch (format) {
+        .yuy2, .uyvy, .yvyu => true,
+        else => false,
+    };
+}
+
 /// The bytes `SDL_UpdateTexture` reads from its `pixels` for a rectangle
 /// of `width` by `height` pixels of `format`, `pitch` bytes per row, on
 /// any renderer: the largest of what each of SDL's readers takes.
@@ -87,12 +96,38 @@ pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
 /// The bytes `SDL_LockTexture` hands out for a rectangle of `width` by
 /// `height` pixels of `format` at `pitch`: the rows of the rectangle, and
 /// for planar YUV, which SDL locks only whole, the whole image with its
-/// chroma planes (`surface.imageLen`).
+/// chroma planes (`surface.imageLen`). A packed YUV row is 2 bytes a pixel
+/// and no more: a renderer that locks one keeps `2 * w` bytes a row, for an
+/// odd width too (`SDL_render_gl.c:589-590`).
 pub fn lockLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
-    const rows = planeLen(height, rowLen(format, width), pitch);
+    const row = if (isPackedYuv(format)) 2 * width else rowLen(format, width);
+    const rows = planeLen(height, row, pitch);
     if (!isPlanarYuv(format)) return rows;
     const image_w = aegis.int.cast(c_int, width) catch return rows;
     const image_h = aegis.int.cast(c_int, height) catch return rows;
     const image_pitch = aegis.int.cast(c_int, pitch) catch return rows;
     return @max(rows, surface.imageLen(format, image_w, image_h, image_pitch));
+}
+
+/// Whether the buffer the renderer SDL calls `renderer` hands out for a
+/// lock of a whole planar YUV texture holds the image, all its planes: what
+/// SDL reads back from it on unlock.
+///
+/// - Vulkan allocates the Y plane alone (`SDL_render_vulkan.c:3112`).
+/// - Direct3D 9, 11 and 12 allocate `w * h * 3 / 2` bytes, which is short of
+///   the chroma of an odd width or height, and 11 and 12 the same for P010,
+///   of 2 bytes a sample (`SDL_render_d3d.c:760`,
+///   `SDL_render_d3d11.c:1771`, `SDL_render_d3d12.c:2165`). Direct3D 9 has
+///   no NV12 or NV21 texture: SDL keeps the image itself.
+/// - Metal, GPU and the OpenGL ones round the chroma up to a byte where a
+///   P010 row of an odd width needs 2 more (`SDL_render_metal.m:1053`,
+///   `SDL_render_gpu.c:319`).
+/// - The software renderer locks SDL's own copy of the image, whole.
+pub fn holdsPlanarLock(renderer: []const u8, format: PixelFormat, width: u64, height: u64) bool {
+    const even_width = width % 2 == 0;
+    const even = even_width and height % 2 == 0;
+    if (std.mem.eql(u8, renderer, "vulkan")) return false;
+    if (std.mem.eql(u8, renderer, "direct3d")) return even or format == .nv12 or format == .nv21;
+    if (std.mem.eql(u8, renderer, "direct3d11") or std.mem.eql(u8, renderer, "direct3d12")) return even and format != .p010;
+    return even_width or format != .p010;
 }

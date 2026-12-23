@@ -127,6 +127,28 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   fail with `error.TooLong` for the second, and return at once for the last.
   SDL multiplies the same way for its own surfaces of 2 GiB or more, which
   `Surface.convert` does not check.
+- **A planar texture's lock can be shorter than the image.** The buffer a
+  renderer hands out for a whole YUV image does not always hold its chroma
+  planes, and `SDL_UnlockTexture` reads them from it all the same. Vulkan
+  allocates the Y plane alone (`src/render/vulkan/SDL_render_vulkan.c:3112`).
+  Direct3D 9, 11 and 12 allocate `w * h * 3 / 2` bytes, short for an odd
+  width or height, and 11 and 12 the same for P010
+  (`src/render/direct3d/SDL_render_d3d.c:760`,
+  `src/render/direct3d11/SDL_render_d3d11.c:1771`,
+  `src/render/direct3d12/SDL_render_d3d12.c:2165`). Metal and GPU leave each
+  chroma row a byte or 2 short for a P010 of an odd width
+  (`src/render/metal/SDL_render_metal.m:1053`,
+  `src/render/gpu/SDL_render_gpu.c:319`). None refuses a part of the image,
+  as the software renderer does. `Texture.lock` and `lockToSurface` take a
+  planar texture only whole, and fail where the buffer is short;
+  `Texture.update` works everywhere.
+- **`SDL_LockTextureToSurface` locks an area that misses the texture.** It
+  cuts the area and does not look at the answer
+  (`src/render/SDL_render.c:2681`), so it locks a size below 0, which
+  `SDL_UnlockTexture` then converts for a format the renderer has no texture
+  of. A width of 0 is no better: the conversion loops copy pixels before they
+  count (`src/video/SDL_blit.h:608`). `Texture.lock` and `lockToSurface` fail
+  for an area with no pixels in the texture.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1

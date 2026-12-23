@@ -673,6 +673,33 @@ test "a planar YUV texture locks whole, its chroma planes after the Y plane" {
     @memset(locked.pixels, 128);
     locked.unlock();
     try expectError(error.SdlFailed, texture.lock(.{ .x = 0, .y = 0, .w = 2, .h = 2 }));
+    try expectMessage("only whole");
+    try expectError(error.SdlFailed, texture.lockToSurface(.{ .x = 0, .y = 0, .w = 2, .h = 2 }));
+    try expectMessage("only whole");
+    // An area that reaches past the texture is cut to all of it.
+    const as_surface = try texture.lockToSurface(.{ .x = 0, .y = 0, .w = 9, .h = 9 });
+    try expectEqual(@as(c_int, 4), as_surface.surface.getHeight());
+    as_surface.unlock();
+}
+
+test "a lock of no pixels is refused, and a surface over an area that misses the texture" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    // A format the renderer has no texture of, which SDL converts on unlock.
+    const texture = try f.renderer.createTexture(.{ .format = .rgb24, .access = .streaming, .width = 64, .height = 64 });
+    defer texture.destroy();
+    try expectError(error.SdlFailed, texture.lockToSurface(.{ .x = 0, .y = 100, .w = 4, .h = 4 }));
+    try expectMessage("an area with pixels");
+    try expectError(error.SdlFailed, texture.lockToSurface(.{ .x = 8, .y = 8, .w = 0, .h = 4 }));
+    try expectError(error.SdlFailed, texture.lock(.{ .x = 8, .y = 8, .w = 0, .h = 4 }));
+    try expectMessage("an area with pixels");
+    try expectError(error.SdlFailed, texture.lock(.{ .x = 64, .y = 64, .w = 0, .h = 0 }));
+    // The texture is not left locked.
+    const locked = try texture.lock(.{ .x = 60, .y = 60, .w = 4, .h = 4 });
+    try expectEqual(@as(usize, 12), locked.pixels.len - 3 * @as(usize, @intCast(locked.pitch))); // safe: a small pitch.
+    @memset(locked.pixels, 0);
+    locked.unlock();
 }
 
 test "a window renderer converts a mouse event to render coordinates" {

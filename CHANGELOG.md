@@ -7,6 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `Texture.lock` and `lockToSurface` hand out a planar YUV image only when the
+  renderer's buffer holds all its planes, and fail otherwise: on Vulkan
+  always, on Direct3D for `p010` and odd sizes, and for a `p010` of an odd
+  width. A row of a locked packed YUV texture ends at its last pixel.
+- `Texture.lock` fails for an area with no pixels, and `Texture.lockToSurface`
+  for one that misses the texture.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

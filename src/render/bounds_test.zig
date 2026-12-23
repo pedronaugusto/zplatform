@@ -1,5 +1,6 @@
 const std = @import("std");
 const bounds = @import("bounds.zig");
+const pixels = @import("../pixels.zig");
 const surface = @import("../surface.zig");
 const headless = @import("../testing/headless.zig");
 
@@ -54,4 +55,35 @@ test "a lock hands out the rows, or the whole planar image" {
     try headless.setUp();
     try expectEqual(@as(u64, 16 + 8), bounds.lockLen(.argb8888, 2, 2, 16));
     try expectEqual(@as(u64, surface.imageLen(.yv12, 4, 4, 4)), bounds.lockLen(.yv12, 4, 4, 4));
+    // A packed YUV row of an odd width: 2 bytes a pixel, as the pitch.
+    try expectEqual(@as(u64, 2 * 6), bounds.lockLen(.uyvy, 3, 2, 6));
+}
+
+test "a planar lock is taken only from a renderer whose buffer holds the whole image" {
+    try headless.setUp();
+    const planar = [_]pixels.Format{ .yv12, .iyuv, .nv12, .nv21, .p010 };
+    const sizes = [_][2]u31{ .{ 4, 4 }, .{ 3, 4 }, .{ 4, 3 }, .{ 3, 3 }, .{ 1, 1 }, .{ 640, 480 } };
+    for (planar) |format| {
+        for (sizes) |size| {
+            const width: u64, const height: u64 = size;
+            const row: u31 = if (format == .p010) 2 * size[0] else size[0];
+            const y_plane = row * height;
+            const chroma_rows = (height + 1) / 2;
+            const need = surface.imageLen(format, size[0], size[1], row);
+            // What each allocates for the lock, from SDL's source.
+            const direct3d = width * height * 3 / 2;
+            const metal = y_plane + (@as(u64, row) + 1) * chroma_rows;
+            const gpu = y_plane + 2 * chroma_rows * ((@as(u64, row) + 1) / 2);
+            try expect(!bounds.holdsPlanarLock("vulkan", format, width, height));
+            try expectEqual(direct3d >= need, bounds.holdsPlanarLock("direct3d11", format, width, height));
+            try expectEqual(direct3d >= need, bounds.holdsPlanarLock("direct3d12", format, width, height));
+            try expectEqual(metal >= need, bounds.holdsPlanarLock("metal", format, width, height));
+            try expectEqual(gpu >= need, bounds.holdsPlanarLock("gpu", format, width, height));
+        }
+    }
+    try expect(!bounds.holdsPlanarLock("direct3d", .yv12, 3, 4));
+    try expect(!bounds.holdsPlanarLock("direct3d", .iyuv, 4, 3));
+    try expect(bounds.holdsPlanarLock("direct3d", .iyuv, 4, 4));
+    try expect(bounds.holdsPlanarLock("direct3d", .nv12, 3, 3));
+    try expect(bounds.holdsPlanarLock("software", .nv12, 3, 3));
 }

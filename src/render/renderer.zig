@@ -1192,11 +1192,19 @@ pub const Texture = opaque {
 
     /// Locks `area` of a streaming texture (all of it for null) for
     /// writing its pixels in place, until `Lock.unlock`, which uploads
-    /// them. A planar YUV texture locks only whole.
+    /// them.
     ///
     /// `area` must lie inside the texture, or the program stops, in every
     /// build: SDL does not cut it, and would hand out pixels past its
-    /// buffer. Fails for a texture without `.streaming` access.
+    /// buffer. Fails for an area with no pixels, and for a texture without
+    /// `.streaming` access.
+    ///
+    /// A planar YUV texture locks only whole, and fails to lock where the
+    /// renderer's buffer does not hold all its planes: on Vulkan always, on
+    /// Direct3D 11 and 12 for `p010` and for an odd width or height, on
+    /// Direct3D 9 for a `yv12` or `iyuv` of one, and anywhere for a `p010`
+    /// of an odd width. `update`, `updateYuv` and `updateNv` take such an
+    /// image on every renderer.
     pub fn lock(self: *Texture, area: ?Rect) Error!Lock {
         thread_class.main();
         const raw = self.toRaw();
@@ -1204,6 +1212,7 @@ pub const Texture = opaque {
         const inside = region.x >= 0 and region.y >= 0 and region.w >= 0 and region.h >= 0 and
             region.w <= raw.w - region.x and region.h <= raw.h - region.y;
         aegis.assert.invariant(inside, "zplatform.render: Texture.lock was given an area outside the texture");
+        try self.expectLockable(region);
         var start: ?*anyopaque = null;
         var pitch: c_int = 0;
         try err.ok(c.render.SDL_LockTexture(raw, if (area) |*a| a else null, &start, &pitch));
@@ -1234,12 +1243,35 @@ pub const Texture = opaque {
 
     /// Locks `area` of a streaming texture (all of it for null), cut to the
     /// texture, as `lock` does, and hands it out as a surface to draw into
-    /// with the surface API (blits, fills). Fails as `lock` does.
+    /// with the surface API (blits, fills). Fails as `lock` does, and for an
+    /// area that misses the texture.
     pub fn lockToSurface(self: *Texture, area: ?Rect) Error!SurfaceLock {
         thread_class.main();
+        const raw = self.toRaw();
+        const region = clipped(raw, area) orelse return refuseEmptyLock();
+        try self.expectLockable(region);
         var locked: ?*c.surface.SDL_Surface = null;
-        try err.ok(c.render.SDL_LockTextureToSurface(self.toRaw(), if (area) |*a| a else null, &locked));
+        try err.ok(c.render.SDL_LockTextureToSurface(raw, &region, &locked));
         return .{ .texture = self, .surface = Surface.fromRaw(locked orelse aegis.assert.never("SDL_LockTextureToSurface succeeds with a surface")) };
+    }
+
+    /// Fails for a `region` of the texture, inside it, that SDL would lock
+    /// without a buffer that holds it.
+    fn expectLockable(self: *Texture, region: Rect) Error!void {
+        if (region.w == 0 or region.h == 0) return refuseEmptyLock();
+        const texture_format = self.getFormat();
+        if (!bounds.isPlanarYuv(texture_format)) return;
+        const raw = self.toRaw();
+        if (region.w != raw.w or region.h != raw.h) {
+            err.setError("a planar YUV texture locks only whole", .{});
+            return error.SdlFailed;
+        }
+        const renderer = try self.getRenderer();
+        const name = try renderer.getName();
+        if (!bounds.holdsPlanarLock(name, texture_format, dim(raw.w), dim(raw.h))) {
+            err.setError("the {s} renderer's lock does not hold a whole {d}x{d} {t} image: update the texture instead", .{ name, raw.w, raw.h, texture_format });
+            return error.SdlFailed;
+        }
     }
 };
 
@@ -1249,6 +1281,14 @@ fn clipped(raw: *c.render.SDL_Texture, area: ?Rect) ?Rect {
     const region = if (area) |a| rect.getIntersection(a, whole) orelse return null else whole;
     if (region.w <= 0 or region.h <= 0) return null;
     return region;
+}
+
+/// Fails a lock of no pixels: on unlock SDL may convert the area to the
+/// format it draws, and those loops copy pixels for a width of 0 too
+/// (`SDL_blit.h:608`).
+fn refuseEmptyLock() Error {
+    err.setError("a texture's lock needs an area with pixels in the texture", .{});
+    return error.SdlFailed;
 }
 
 /// A size or pitch that is not negative, for the byte counts.

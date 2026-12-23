@@ -1136,7 +1136,10 @@ targets and a review of the ledger for 1.0 follow it.
   a whole planar image at once whatever the pitch
   (`SDL_yuv_sw.c:123`). `Texture.lock` asserts its area lies inside the
   texture, since `SDL_LockTexture` does not cut it and would hand out
-  pixels past its buffer; `updateYuv` and `updateNv` call nothing for an
+  pixels past its buffer, and refuses a planar texture where the
+  renderer's buffer does not hold all its planes, which depends only on the
+  renderer's name, the format and the size
+  (`bounds.holdsPlanarLock`); `updateYuv` and `updateNv` call nothing for an
   area that misses the texture, since SDL ignores its own intersection
   result there and would read with a negative width.
 - **`renderGeometryRaw` reads the caller's own layout without a cast.**
