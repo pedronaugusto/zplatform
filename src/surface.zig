@@ -178,10 +178,13 @@ pub const Surface = opaque {
     /// `bytes` must hold the image, `imageLen(format, width, height, pitch)`
     /// bytes, or the program stops, in every build (SDL would read past
     /// them). The caller owns the surface: free it with `destroy`. Fails as
-    /// `create` does, and for a pitch shorter than a row.
+    /// `create` does, and for a pitch shorter than a row. A surface without
+    /// width or height has no pixels, as one from `create`.
     pub fn createFrom(width: c_int, height: c_int, format: PixelFormat, bytes: []u8, pitch: c_int) Error!*Surface {
         expectHolds(bytes.len, format, width, height, pitch);
-        return fromRaw(try err.nonNull(c.surface.SDL_CreateSurfaceFrom(width, height, @backingInt(format), bytes.ptr, pitch)));
+        // SDL converts a surface that has a pixel pointer, whatever its size (UPSTREAM.md).
+        const start: ?*anyopaque = if (width == 0 or height == 0) null else bytes.ptr;
+        return fromRaw(try err.nonNull(c.surface.SDL_CreateSurfaceFrom(width, height, @backingInt(format), start, pitch)));
     }
 
     /// Frees the surface, or lets go of this reference to it while another
@@ -582,11 +585,13 @@ pub const Surface = opaque {
     /// `blit` without its clipping, for rectangles the caller has clipped:
     /// `src_rect` must lie in this surface and `dst_rect`, of the same size,
     /// in `dst`, or the program stops, in every build (SDL would read and
-    /// write past both surfaces).
+    /// write past both surfaces). Empty rectangles draw nothing.
     pub fn blitUnchecked(self: *Surface, src_rect: Rect, dst: *Surface, dst_rect: Rect) Error!void {
         expectInside(src_rect, self);
         expectInside(dst_rect, dst);
         aegis.assert.invariant(src_rect.w == dst_rect.w and src_rect.h == dst_rect.h, "zplatform.surface: blitUnchecked takes two rectangles of one size");
+        // SDL's loops draw some pixels for a width of 0 (UPSTREAM.md).
+        if (rect.empty(dst_rect)) return;
         return err.ok(c.surface.SDL_BlitSurfaceUnchecked(self.toRaw(), &src_rect, dst.toRaw(), &dst_rect));
     }
 
@@ -602,10 +607,13 @@ pub const Surface = opaque {
 
     /// `blitScaled` without its clipping: `src_rect` must lie in this
     /// surface and `dst_rect` in `dst`, or the program stops, in every
-    /// build. Each side is at most 65535 pixels, or SDL fails.
+    /// build. Each side is at most 65535 pixels, or SDL fails. Nothing is
+    /// drawn when either rectangle is empty.
     pub fn blitUncheckedScaled(self: *Surface, src_rect: Rect, dst: *Surface, dst_rect: Rect, mode: ScaleMode) Error!void {
         expectInside(src_rect, self);
         expectInside(dst_rect, dst);
+        // SDL divides by the destination's size (UPSTREAM.md).
+        if (rect.empty(src_rect) or rect.empty(dst_rect)) return;
         return err.ok(c.surface.SDL_BlitSurfaceUncheckedScaled(self.toRaw(), &src_rect, dst.toRaw(), &dst_rect, @backingInt(mode)));
     }
 
@@ -620,9 +628,11 @@ pub const Surface = opaque {
 
     /// Repeats `src_rect` of this surface (the whole of it for null) across
     /// `dst_rect` of `dst` (the whole of it for null), blending as `blit`
-    /// does. A tile keeps its size unless `options` scales it. Fails for a
-    /// negative scale.
+    /// does. A tile keeps its size unless `options` scales it. A surface
+    /// without width or height draws nothing. Fails for a negative scale.
     pub fn blitTiled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, options: TileOptions) Error!void {
+        // SDL divides by the size of the tile (UPSTREAM.md).
+        if (self.getWidth() == 0 or self.getHeight() == 0) return;
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
         if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr));

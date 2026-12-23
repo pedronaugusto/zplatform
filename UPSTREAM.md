@@ -187,6 +187,17 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   the video subsystem, frees it (`src/render/SDL_render.c:5708`). A program that
   makes and ends windows without the second call keeps every renderer.
   `Renderer.destroy` and `Window.destroy` say so.
+- **An unchecked blit of an empty rectangle draws.** `SDL_BlitSurface`
+  returns early for one, but `SDL_BlitSurfaceUnchecked`
+  (`src/video/SDL_surface.c:1016`) does not, and the unrolled loops of the
+  blitters draw four or eight pixels for a width of 0
+  (`src/video/SDL_blit.h:612`, `:645`). The scaled one divides by the
+  destination's width and height (`src/video/SDL_blit_slow.c:895`), and
+  `SDL_BlitSurfaceTiled` by the source's (`src/video/SDL_surface.c:1419`).
+  Converting a surface over the caller's pixels that has no width makes the
+  same blit. `Surface.blitUnchecked`, `blitUncheckedScaled` and `blitTiled`
+  return before SDL is called, and `createFrom` gives SDL no pixels for a
+  surface without width or height.
 - **SDL counts its allocations only when built to.**
   `src/stdlib/SDL_malloc.c:6369` leaves `SDL_TRACK_ALLOCATION_COUNT`
   commented out, and without it `SDL_GetNumAllocations` returns -1

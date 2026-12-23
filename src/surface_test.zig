@@ -162,6 +162,62 @@ test "a blit copies, scales, stretches, tiles and nine-grids, and refuses a lock
     try src.blit(null, dst, null);
 }
 
+test "an empty rectangle draws nothing, on whatever edge it lies" {
+    try headless.setUp();
+    // From ARGB8888 to RGB24, blending, SDL's loop takes four pixels at a time.
+    const src = try Surface.create(4, 4, .argb8888);
+    defer src.destroy();
+    try src.fillRect(null, src.mapRgb(255, 0, 0));
+    const image = 4 * 12;
+    var bytes: [image + 64]u8 = @splat(0xaa);
+    const before = bytes;
+    const dst = try Surface.createFrom(4, 4, .rgb24, bytes[0..image], 12);
+    defer dst.destroy();
+    for ([_]Rect{
+        .{ .x = 0, .y = 0, .w = 0, .h = 4 },
+        .{ .x = 4, .y = 0, .w = 0, .h = 4 },
+        .{ .x = 0, .y = 4, .w = 4, .h = 0 },
+        .{ .x = 4, .y = 4, .w = 0, .h = 0 },
+    }) |none| {
+        try src.blitUnchecked(none, dst, none);
+        for ([_]surface.ScaleMode{ .nearest, .linear }) |mode| {
+            try src.blitUncheckedScaled(none, dst, none, mode);
+            try src.blitUncheckedScaled(.{ .x = 0, .y = 0, .w = 4, .h = 4 }, dst, none, mode);
+            try src.blitUncheckedScaled(none, dst, .{ .x = 0, .y = 0, .w = 4, .h = 4 }, mode);
+        }
+    }
+    try expectEqualSlices(u8, &before, &bytes);
+
+    // A float source is scaled by a loop of its own, which divides.
+    const deep = try Surface.create(4, 4, .rgba64_float);
+    defer deep.destroy();
+    try deep.blitUncheckedScaled(.{ .x = 0, .y = 0, .w = 4, .h = 4 }, dst, .{ .x = 0, .y = 0, .w = 0, .h = 4 }, .nearest);
+    try expectEqualSlices(u8, &before, &bytes);
+}
+
+test "a surface without width or height has no pixels, tiles nothing and converts to one like it" {
+    try headless.setUp();
+    const dst = try solid(4, 4, red);
+    defer dst.destroy();
+    var bytes: [64]u8 = @splat(0xaa);
+    for ([_][2]c_int{ .{ 0, 0 }, .{ 0, 4 }, .{ 4, 0 } }) |size| {
+        const made = try Surface.create(size[0], size[1], .argb8888);
+        defer made.destroy();
+        const borrowed = try Surface.createFrom(size[0], size[1], .argb8888, &bytes, 16);
+        defer borrowed.destroy();
+        for ([_]*Surface{ made, borrowed }) |empty| {
+            try expectEqual(@as(?[]u8, null), empty.getPixels());
+            try empty.blitTiled(null, dst, null, .{});
+            try empty.blitTiled(null, dst, null, .{ .scale = 2 });
+            const converted = try empty.convert(.rgb24, .{});
+            defer converted.destroy();
+            try expectEqual(size[0], converted.getWidth());
+            try expectEqual(size[1], converted.getHeight());
+        }
+    }
+    for (0..4) |x| try expectEqual(red, try dst.readPixel(@intCast(x), 3));
+}
+
 test "a color key, modulation and blend mode change what a blit draws" {
     try headless.setUp();
     const src = try solid(2, 1, red);

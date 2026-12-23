@@ -42,6 +42,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   both chroma planes in their rows on Direct3D 9.
 - The documentation of `Renderer.destroy` and `Window.destroy` says that a
   renderer is still to be destroyed after its window.
+### Fixed
+
+- `Surface.blitUnchecked` and `blitUncheckedScaled` draw nothing for an empty
+  rectangle, and `blitTiled` nothing from a surface without width or height.
+  `Surface.createFrom` gives a surface of no pixels none, as `create` does.
 
 ## [0.1.0] - 2026-12-23
 
