@@ -419,10 +419,12 @@ const Mirrors = struct {
 };
 
 fn upper(comptime text: []const u8) []const u8 {
-    var out: [text.len]u8 = undefined;
-    for (text, 0..) |byte, i| out[i] = std.ascii.toUpper(byte);
-    const done = out;
-    return &done;
+    return comptime blk: {
+        var out: [text.len]u8 = undefined;
+        for (text, 0..) |byte, i| out[i] = std.ascii.toUpper(byte);
+        const done = out;
+        break :blk &done;
+    };
 }
 
 fn sameSizeAlign(comptime what: []const u8, comptime Ours: type, comptime Raw: type) void {
