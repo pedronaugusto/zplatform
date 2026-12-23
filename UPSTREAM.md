@@ -198,6 +198,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   same blit. `Surface.blitUnchecked`, `blitUncheckedScaled` and `blitTiled`
   return before SDL is called, and `createFrom` gives SDL no pixels for a
   surface without width or height.
+- **A message box closed on Linux names no button.** Windows' box answers with
+  the button marked `SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT` when its window
+  is closed. Zenity's prints nothing, which matches no label
+  (`src/dialog/unix/SDL_zenitymessagebox.c:171`), and X11's only ends its loop
+  (`src/video/x11/SDL_x11toolkit.c:1630`): both return true and leave
+  `buttonid` as the caller set it. `message_box.show` sets it to that button's
+  ID beforehand.
 - **A blit reads a YUV or MJPG surface as plain pixels.** The blitter for two
   colorspaces is chosen before the formats are looked at
   (`src/video/SDL_blit.c:223`), and takes the format's masks and bits

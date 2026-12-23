@@ -122,7 +122,7 @@ pub const MessageBox = struct {
 
 /// Shows `box` and waits for the user to press a button, then returns
 /// that button's ID. Closing the box without a button returns the ID of
-/// the button `escapekey_default` marks, or -1 where there is none. SDL
+/// the first button `escapekey_default` marks, or -1 where there is none. SDL
 /// copies what it keeps. Fails where no dialog can be shown, and with
 /// `error.TooLong` for more buttons than SDL's `int` counts.
 pub fn show(box: MessageBox) (Error || err.TooLong)!c_int {
@@ -137,7 +137,10 @@ pub fn show(box: MessageBox) (Error || err.TooLong)!c_int {
         .buttons = mirror.cast([*]const c.messagebox.SDL_MessageBoxButtonData, box.buttons.ptr),
         .colorScheme = box.color_scheme,
     };
-    var pressed: c_int = -1;
+    // The dialogs of Linux leave it as it is when they are closed (UPSTREAM.md).
+    var pressed: c_int = for (box.buttons) |button| {
+        if (button.flags.escapekey_default) break button.buttonID;
+    } else -1;
     try err.ok(c.messagebox.SDL_ShowMessageBox(&data, &pressed));
     return pressed;
 }

@@ -51,6 +51,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Fixed
 
+- `message_box.show` returns the ID of the button Escape presses when the box
+  is closed on Linux too.
 - `Surface.flip(.horizontal_and_vertical)` moves no pixel where it fails, and
   `flip(.none)` succeeds.
 - `Surface.flip`, `fillRect`, `fillRects`, `clear` and `premultiplyAlpha`

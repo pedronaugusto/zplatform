@@ -1,5 +1,7 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const c = @import("c.zig");
+const environment = @import("environment.zig");
 const err = @import("error.zig");
 const init = @import("init.zig");
 const message_box = @import("message_box.zig");
@@ -12,7 +14,8 @@ const expectError = std.testing.expectError;
 
 // The tests pick the offscreen driver, which has no dialogs, so no box is
 // ever shown: each call fails at the point where SDL would show one, after
-// every check that comes before.
+// every check that comes before. One test asks for Wayland's dialog, which is
+// a program, and puts a script in that program's place.
 
 fn expectNoDialog() !void {
     try expect(std.mem.find(u8, err.lastError(), "No message system available") != null);
@@ -54,6 +57,58 @@ test "with a parent window and a colour scheme, a box is still refused on the of
     }));
     try expectNoDialog();
     try expectError(error.SdlFailed, message_box.showSimple(.{}, "zplatform", "a message box test", window));
+}
+
+/// A variable of the process, set for a test and put back by `restore`.
+const Variable = struct {
+    name: [:0]const u8,
+    before: ?[:0]u8,
+
+    fn set(name: [:0]const u8, value: [:0]const u8) !Variable {
+        const now = environment.getenvUnsafe(name);
+        const before = if (now) |text| try std.testing.allocator.dupeSentinel(u8, text, 0) else null;
+        errdefer if (before) |text| std.testing.allocator.free(text);
+        try environment.setenvUnsafe(name, value, true);
+        return .{ .name = name, .before = before };
+    }
+
+    fn restore(self: Variable) void {
+        if (self.before) |text| {
+            environment.setenvUnsafe(self.name, text, true) catch @panic("a variable was not put back");
+            std.testing.allocator.free(text);
+        } else environment.unsetenvUnsafe(self.name) catch @panic("a variable was not put back");
+    }
+};
+
+test "a box closed without a button answers with the Escape button, or -1" {
+    if (builtin.target.os.tag != .linux or builtin.target.abi.isAndroid()) return error.SkipZigTest;
+    try headless.setUp();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    // On Wayland SDL shows a box through zenity, which prints the button's
+    // label, or nothing when its window is closed.
+    try tmp.dir.writeFile(std.testing.io, .{
+        .sub_path = "zenity",
+        .data =
+        \\#!/bin/sh
+        \\if [ "$1" = --version ]; then echo 4.0.1; exit 0; fi
+        \\exit 1
+        \\
+        ,
+        .flags = .{ .permissions = .executable_file },
+    });
+    var buffer: [128]u8 = undefined;
+    const path = try Variable.set("PATH", try std.mem.printSentinel(&buffer, ".zig-cache/tmp/{s}", .{tmp.sub_path}, 0));
+    defer path.restore();
+    const display = try Variable.set("WAYLAND_DISPLAY", "zplatform-none");
+    defer display.restore();
+    if (!c.hints.SDL_SetHintWithPriority(c.hints.SDL_HINT_VIDEO_DRIVER, "wayland", c.hints.SDL_HINT_OVERRIDE)) return error.SdlFailed;
+    defer headless.applyHints() catch @panic("the headless drivers were not selected again");
+
+    var box: message_box.MessageBox = .{ .title = "zplatform", .message = "a message box test", .buttons = &buttons };
+    try expectEqual(2, try message_box.show(box));
+    box.buttons = buttons[0..1];
+    try expectEqual(-1, try message_box.show(box));
 }
 
 test "the flags reach SDL as SDL's bits" {
