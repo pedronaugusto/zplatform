@@ -218,6 +218,31 @@ test "a surface without width or height has no pixels, tiles nothing and convert
     for (0..4) |x| try expectEqual(red, try dst.readPixel(@intCast(x), 3));
 }
 
+test "a scaled tile cut to less than one source pixel is drawn" {
+    try headless.setUp();
+    // Two tiles of 16 fill 17 with a rest of 1, half a pixel of the tile.
+    for ([_]PixelFormat{ .rgb24, .rgb565, .argb8888 }) |format| {
+        const tile = try Surface.create(8, 8, format);
+        defer tile.destroy();
+        try tile.fillRect(null, tile.mapRgb(255, 0, 0));
+        for ([_][2]c_int{ .{ 17, 16 }, .{ 16, 17 }, .{ 17, 17 } }) |size| {
+            for ([_]surface.ScaleMode{ .linear, .nearest }) |mode| {
+                const dst = try Surface.create(size[0], size[1], .argb8888);
+                defer dst.destroy();
+                try tile.blitTiled(null, dst, null, .{ .scale = 2, .mode = mode });
+                try expectEqual(red, try dst.readPixel(0, 0));
+                try expectEqual(red, try dst.readPixel(size[0] - 1, size[1] - 1));
+                // The clip rectangle cuts the area, and so its last tile.
+                try dst.clear(0, 0, 0, 0);
+                _ = dst.setClipRect(.{ .x = 0, .y = 0, .w = 5, .h = 5 });
+                try tile.blitTiled(.{ .x = 0, .y = 0, .w = 2, .h = 2 }, dst, null, .{ .scale = 2, .mode = mode });
+                try expectEqual(red, try dst.readPixel(4, 4));
+                try expectEqual(clear, try dst.readPixel(5, 5));
+            }
+        }
+    }
+}
+
 /// Whether `color` is red, give or take what a trip through YUV loses.
 fn reddish(color: Color) bool {
     return color.r > 240 and color.g < 16 and color.b < 16 and color.a == 255;

@@ -207,6 +207,14 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   surface first, and `SDL_ConvertSurface` leaves out its color and alpha
   modulation and blend mode (`src/video/SDL_surface.c:1946-1966`). Every blit
   of `Surface` converts it whole and gives the copy the modes.
+- **A scaled tiling can end in a tile of no pixels.**
+  `SDL_BlitSurfaceTiledWithScale` divides what is left at the right and the
+  bottom by the scale and rounds down (`src/video/SDL_surface.c:1539`): 1 at a
+  scale of 2 is a source 0 wide. Linear scaling converts each tile that is not
+  of 4 bytes a pixel (`:1327`), here to a surface without pixels, which
+  `SDL_StretchSurface` then reads. Without the conversion it reads the tile's
+  first pixels, which is right. `Surface.blitTiled` converts the whole surface
+  first when a tiling ends so.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface

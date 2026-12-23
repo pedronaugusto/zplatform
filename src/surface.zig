@@ -680,11 +680,26 @@ pub const Surface = opaque {
         if (self.getWidth() == 0 or self.getHeight() == 0) return;
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        const copy = try self.blitCopy();
+        const copy: ?*Surface = if (try self.tilesWithinPixel(src_rect, dst, dst_rect, options)) try self.copyToBlit() else try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
         if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
         return err.ok(c.surface.SDL_BlitSurfaceTiledWithScale(src.toRaw(), src_ptr, options.scale, @backingInt(options.mode), dst.toRaw(), dst_ptr));
+    }
+
+    /// Whether `blitTiled` ends in a tile cut to less than one pixel of this
+    /// surface, in a format that SDL converts tile by tile: it would convert no
+    /// pixels, and then read them (UPSTREAM.md).
+    fn tilesWithinPixel(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, options: TileOptions) Error!bool {
+        const format = self.getFormat();
+        // SDL scales a format of 4 bytes as it is, and converts one of fewer than 8 bits whole.
+        const by_tile = format.bitsPerPixel() >= 8 and (format.bytesPerPixel() != 4 or format == .argb2101010);
+        if (options.scale == 1 or options.mode != .linear or !by_tile) return false;
+        const src_whole: Rect = .{ .x = 0, .y = 0, .w = self.getWidth(), .h = self.getHeight() };
+        const dst_whole: Rect = .{ .x = 0, .y = 0, .w = dst.getWidth(), .h = dst.getHeight() };
+        const tile = rect.getIntersection(src_rect orelse src_whole, src_whole) orelse return false;
+        const area = rect.getIntersection(dst_rect orelse dst_whole, try dst.getClipRect()) orelse return false;
+        return endsWithinPixel(area.w, tile.w, options.scale) or endsWithinPixel(area.h, tile.h, options.scale);
     }
 
     /// Draws `src_rect` of this surface (the whole of it for null) into
@@ -902,6 +917,17 @@ fn rowLen(format: PixelFormat, width: c_int) i64 {
         else
             @divFloor(w * format.bitsPerPixel() + 7, 8),
     };
+}
+
+/// Whether tiles of `tile` pixels, drawn at `scale` along `length`, leave a
+/// rest that shows less than one of their pixels, counted as SDL counts it
+/// (SDL_BlitSurfaceTiledWithScale, src/video/SDL_surface.c).
+fn endsWithinPixel(length: c_int, tile: c_int, scale: f32) bool {
+    const pixels_wide: f32 = @floatFromInt(tile);
+    const drawn = std.math.lossyCast(c_int, @round(pixels_wide * scale));
+    if (drawn <= 0) return false;
+    const rest: f32 = @floatFromInt(@rem(length, drawn));
+    return rest > 0 and rest / scale < 1;
 }
 
 /// Whether `r` lies in `surface`.
