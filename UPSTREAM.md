@@ -924,6 +924,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   whole file of 4 GiB or more. `asyncio.File.read` and `File.write` refuse a
   size past 32 bits there with `error.TooLong`; `asyncio.Queue.loadFile`
   cannot know it beforehand, and its doc says to read such a file in parts.
+- **A Windows file gives its last bytes without saying it ended.**
+  `windows_file_read` sets the end status only when a read gets nothing
+  (`src/io/SDL_iostream.c:239`), where the other backends set a status with
+  every short read, so `SDL_ReadU32LE` over the last 2 bytes of a file fails
+  with the stream still ready. `IoStream.readInt` then reads one byte more to
+  learn the reason. A test pins it over a stream that ends so, and one over a
+  file.
 - **A failed read on Windows loses SDL's read-ahead.** `windows_file_read`
   copies what it had buffered, and returns 0 when the read after it fails
   (`src/io/SDL_iostream.c:238`, `:262`, both marked FIXME). A process's pipe

@@ -705,6 +705,54 @@ test "a load that fails midway fails, where SDL's own returns the part" {
     try expectEqual(@as(usize, 3), len);
 }
 
+/// A stream made in C that gives what it has in parts of two bytes, as ready
+/// after each, and then its end, as a Windows file does.
+const Parts = struct {
+    left: usize,
+
+    fn open(self: *Parts) !*IoStream {
+        var interface = std.mem.zeroes(c.iostream.SDL_IOStreamInterface);
+        interface.version = @sizeOf(c.iostream.SDL_IOStreamInterface);
+        interface.read = read;
+        return IoStream.fromRaw(c.iostream.SDL_OpenIO(&interface, self) orelse return error.SdlFailed);
+    }
+
+    fn read(userdata: ?*anyopaque, _: ?*anyopaque, size: usize, status: ?*c.iostream.SDL_IOStatus) callconv(.c) usize {
+        // safe: userdata is the *Parts that open() registered.
+        const self: *Parts = @ptrCast(@alignCast(userdata.?));
+        const count = @min(size, self.left, 2);
+        self.left -= count;
+        if (count == 0) status.?.* = c.iostream.SDL_IO_STATUS_EOF;
+        return count;
+    }
+};
+
+test "an integer cut short by an end the stream gives late is the end" {
+    try headless.setUp();
+    var ending: Parts = .{ .left = 2 };
+    const stream = try ending.open();
+    defer stream.close() catch {};
+    try expectError(error.EndOfStream, stream.readInt(u32, .little));
+
+    // More follows, so the value had only begun to come.
+    var coming: Parts = .{ .left = 8 };
+    const slow = try coming.open();
+    defer slow.close() catch {};
+    try expectError(error.NotReady, slow.readInt(u32, .little));
+}
+
+test "an integer cut short by the end of a file is the end" {
+    try headless.setUp();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var buffer: [128]u8 = undefined;
+    const path = try std.mem.printSentinel(&buffer, ".zig-cache/tmp/{s}/short", .{tmp.sub_path}, 0);
+    try iostream.saveFile(path, "ab");
+    const stream = try IoStream.fromFile(path, .read);
+    defer stream.close() catch {};
+    try expectError(error.EndOfStream, stream.readInt(u32, .little));
+}
+
 /// A stream made in C that gives three bytes, then nothing and no reason.
 const Mute = struct {
     left: usize = 3,

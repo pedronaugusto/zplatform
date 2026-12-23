@@ -1474,7 +1474,9 @@ targets and a review of the ledger for 1.0 follow it.
 - **One generic for 28 functions.** `readInt(T, endian)` and
   `writeInt(T, value, endian)` choose SDL's function at compile time, and
   refuse any other type there. A value cut short is `error.EndOfStream`,
-  and its bytes are gone, as in SDL.
+  and its bytes are gone, as in SDL. Where the stream gave no reason, one
+  more byte is read to learn it, since a Windows file reports its end only
+  to the read that gets nothing.
 - **`print` refuses a text it cannot hold.** Elsewhere a long message is
   cut and marked, which in a file would be damage, so past 1,023 bytes it
   is `error.TooLong`, with nothing written.

@@ -85,6 +85,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   a pipe's bytes, a process's output among them, where the last ones could be
   dropped before `error.NotReady` or the end. `iostream.loadFileIo` and
   `Process.read` after such a read return all that is left.
+- On Windows, `IoStream.readInt` past the last bytes of a file is
+  `error.EndOfStream`, not `error.SdlFailed`.
 - `joystick.attachVirtual` refuses more than 255 axes, buttons, trackballs or
   hats with `error.TooLong`: SDL's update of such a joystick would not end.
 - The doc of a stream's `getProperties` says that

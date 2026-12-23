@@ -400,9 +400,9 @@ pub const IoStream = opaque {
     ///
     /// **A failure loses its place**: bytes of a value cut short, by the end
     /// of the stream (`error.EndOfStream`), a non-blocking stream
-    /// (`error.NotReady`) or a failure, are taken and gone. For a
-    /// non-blocking stream collect the bytes with `read` and use
-    /// `std.mem.readInt`.
+    /// (`error.NotReady`) or a failure, are taken and gone, and the byte after
+    /// them may be too. For a non-blocking stream collect the bytes with
+    /// `read` and use `std.mem.readInt`.
     pub fn readInt(self: *IoStream, comptime T: type, endian: std.lang.Endian) ReadIntError!T {
         const raw = self.toRaw();
         const little = endian == .little;
@@ -419,6 +419,10 @@ pub const IoStream = opaque {
             else => @compileError("a stream's integer is 8, 16, 32 or 64 bits, not " ++ @typeName(T)),
         };
         if (whole) return value;
+        // A Windows file gives its last bytes, and a pipe those that have come,
+        // with the reason left to the next read.
+        var next: [1]u8 = undefined;
+        if (self.getStatus() == .ready and c.iostream.SDL_ReadIO(raw, &next, 1) > 0) return error.NotReady;
         return if (self.getStatus() == .eof) error.EndOfStream else self.failure();
     }
 
