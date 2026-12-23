@@ -34,8 +34,9 @@ pub const Error = error{
     SdlFailed,
 };
 
-/// A length, count or span that does not fit the integer type SDL takes. SDL
-/// was not called. A function that can return it has it in its signature:
+/// A length, count or span that does not fit the integer type SDL takes, or
+/// SDL's own array for it, where SDL does not check. SDL was not called. A
+/// function that can return it has it in its signature:
 /// `(Error || TooLong)!T`.
 pub const TooLong = error{TooLong};
 

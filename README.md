@@ -407,7 +407,8 @@ for all of SDL's failures. A function that can return another error has it in
 its signature. `zplatform.lastError()` reads SDL's message for the calling
 thread, borrowed. Read it before the next SDL call on that thread. A refusal of the wrapper's
 own, decided before SDL is called, has a name: `error.TooLong`, for a slice
-longer than SDL's `int` counts; `error.NotSupported`, which is also what a
+longer than SDL's `int` counts, or than an array of SDL's it does not check;
+`error.NotSupported`, which is also what a
 function of another system returns (`system`'s Windows and Linux functions
 compile everywhere); and errors of single functions, such as
 `error.GamepadsOpen`, which their doc comments explain. A lookup that finds

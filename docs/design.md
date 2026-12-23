@@ -286,7 +286,8 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
   error the signature lacks, in the code it compiles for a target; `ci/coverage.zig` refuses a `TooLong` or
   `NotSupported` the body cannot return. The wrapper adds named errors only
   for refusals it detects itself: `error.TooLong` when a slice
-  length does not fit SDL's `int`, `error.NotSupported` where the wrapper
+  length does not fit SDL's `int` or an array of its own it does not check,
+  `error.NotSupported` where the wrapper
   can tell before calling, and a refusal of a state SDL would mishandle
   that the caller can put right and retry: `error.GamepadsOpen` from
   `gamepad.reloadMappings`, `error.AlreadyBound` from the audio binds,

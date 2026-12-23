@@ -386,8 +386,11 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   its buffer but binds only a 4,096-byte range per draw
   (`MAX_UBO_SECTION_SIZE`, `src/gpu/vulkan/SDL_gpu_vulkan.c:71`, `:5310`,
   `:7826-7876`), so a push between 4 KiB and 32 KiB is silently cut on
-  Vulkan. The header names no limit. zplatform asserts 32,768, in every
-  build.
+  Vulkan. The header names no limit. `SDL_SetGPURenderStateFragmentUniforms`
+  checks neither the length nor the slot, and pushes the bytes at each draw
+  (`src/render/SDL_render.c:6153`, `src/render/gpu/SDL_render_gpu.c:1055`).
+  zplatform's pushes assert 32,768, in every build, and
+  `GpuRenderState.setFragmentUniforms` fails past it.
 - **SDL's GPU debug checks are release assertions.** With debug mode on,
   a misuse (a missing binding, a pass recorded out of order, a pipeline
   with more vertex buffers, attributes or color targets than SDL's limits)

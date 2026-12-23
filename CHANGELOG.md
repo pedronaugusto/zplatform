@@ -22,6 +22,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   UV plane, count the UV rows at the pitch rounded up to a whole pair, as some
   renderers read them.
 
+### Fixed
+
+- `GpuRenderState.setFragmentUniforms` fails with `error.TooLong` for more than
+  `gpu.uniform_buffer_size` bytes, and for a slot a fragment shader does not
+  have.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

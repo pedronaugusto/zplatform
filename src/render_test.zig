@@ -469,6 +469,15 @@ test "a GPU render state is refused on a renderer that is not over the GPU API, 
     try renderer.setGpuRenderState(null);
 }
 
+test "a GPU render state's uniform push fits the uniform buffer SDL copies it into, in a slot there is" {
+    try headless.setUp();
+    const state: render.GpuRenderState = .{ .handle = fakeGpu(c.render.SDL_GPURenderState), .owner = .current() };
+    const bytes: [gpu.uniform_buffer_size + 1]u8 = @splat(0);
+    try expectError(error.TooLong, state.setFragmentUniforms(0, &bytes));
+    try expectError(error.SdlFailed, state.setFragmentUniforms(gpu.uniform_buffers_per_stage, bytes[0..16]));
+    try expectMessage("slots 0 to 3, not 4");
+}
+
 test "the steady frame allocates nothing: a clear, fills of up to 7 rects, a texture copy, geometry and present" {
     try headless.requireSeam();
     const target = try Surface.create(32, 32, .argb8888);

@@ -72,11 +72,21 @@ pub const GpuRenderState = struct {
     /// uses the state: `std.mem.asBytes(&value)` for a struct laid out as
     /// the shader's buffer. SDL first flushes the draws queued with the old
     /// bytes. Each call reallocates SDL's copy (`SDL_render.c:6166`), so it
-    /// allocates every time, every frame if called every frame. Fails with
-    /// `error.TooLong` for more bytes than SDL's `Uint32` counts.
+    /// allocates every time, every frame if called every frame.
+    ///
+    /// Fails with `error.TooLong` for more bytes than
+    /// `gpu.uniform_buffer_size`, which SDL's push would write past, and with
+    /// `error.SdlFailed` for a `slot_index` of
+    /// `gpu.uniform_buffers_per_stage` or more, which SDL would keep and
+    /// refuse only at each draw, without failing it.
     pub fn setFragmentUniforms(self: GpuRenderState, slot_index: u32, data: []const u8) (Error || err.TooLong)!void {
         self.owner.check();
+        if (data.len > gpu.uniform_buffer_size) return error.TooLong;
         const length = aegis.int.cast(u32, data.len) catch return error.TooLong;
+        if (slot_index >= gpu.uniform_buffers_per_stage) {
+            err.setError("a fragment shader's uniform buffers have slots 0 to {d}, not {d}", .{ gpu.uniform_buffers_per_stage - 1, slot_index });
+            return error.SdlFailed;
+        }
         return err.ok(c.render.SDL_SetGPURenderStateFragmentUniforms(self.handle, slot_index, data.ptr, length));
     }
 
