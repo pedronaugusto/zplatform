@@ -50,18 +50,20 @@ pub const Data = c.assert.SDL_AssertData;
 /// return, reads as `ignore`, as SDL's macro treats it. Any thread may call
 /// it; SDL reports one assertion at a time.
 pub fn report(comptime condition: [:0]const u8, comptime src: std.lang.SourceLocation) State {
+    const line = comptime std.math.cast(c_int, src.line) orelse @compileError("an assertion's line does not fit SDL's int");
+    // The struct names `src`, which makes it, and its `data`, another for
+    // each place: Zig tells such types apart by the values they refer to.
     const Site = struct {
         var data: Data = .{
             .always_ignore = false,
             .trigger_count = 0,
             .condition = condition,
-            .filename = null,
-            .linenum = 0,
-            .function = null,
+            .filename = src.file,
+            .linenum = line,
+            .function = src.fn_name,
             .next = null,
         };
     };
-    const line = comptime std.math.cast(c_int, src.line) orelse @compileError("an assertion's line does not fit SDL's int");
     const decided = c.assert.SDL_ReportAssertion(&Site.data, src.fn_name, src.file, line);
     return std.enums.fromInt(State, decided) orelse .ignore;
 }

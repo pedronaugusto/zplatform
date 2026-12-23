@@ -110,6 +110,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - A group of properties and a copy of it share no memory, whatever was read
   from either: each ends on its own, and so does the caller's `props` after a
   creation function has read it.
+- `assert.report` keeps one record for each place it is called from, also where
+  two places have the same condition.
 
 ## [0.1.0] - 2026-12-23
 

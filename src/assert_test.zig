@@ -74,6 +74,41 @@ fn failElsewhere() assert.State {
     return assert.report("false", @src());
 }
 
+/// Answers `always_ignore`, and keeps the line of each assertion it is given.
+const Lines = struct {
+    seen: [4]c_int = undefined,
+    count: usize = 0,
+
+    pub fn handle(self: *Lines, data: ?*const assert.Data) assert.State {
+        self.seen[self.count] = data.?.linenum;
+        self.count += 1;
+        return .always_ignore;
+    }
+};
+
+test "two places with one condition are two assertions, each ignored on its own" {
+    try headless.setUp();
+    assert.resetReport();
+    defer assert.resetReport();
+    var lines: Lines = .{};
+    const handler = assert.setHandler(&lines);
+    defer handler.remove();
+
+    const first = @src();
+    const second = @src();
+    for (0..2) |_| {
+        try expectEqual(assert.State.ignore, assert.report("same", first));
+        try expectEqual(assert.State.ignore, assert.report("same", second));
+    }
+    try expectEqual(@as(usize, 2), lines.count);
+    try expectEqual(@as(c_int, @intCast(first.line)), lines.seen[0]);
+    try expectEqual(@as(c_int, @intCast(second.line)), lines.seen[1]);
+
+    var report = assert.getReport();
+    for (0..2) |_| try expectEqual(@as(c_uint, 2), report.next().?.trigger_count);
+    try expectEqual(@as(?*const assert.Data, null), report.next());
+}
+
 test "the report lists each failed assertion once, latest first, until reset" {
     try headless.setUp();
     assert.resetReport();
