@@ -101,6 +101,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Gamepad.getName` of a gamepad unplugged under its handle returns its
   joystick's name. It no longer reads the name of a mapping that `addMapping`,
   `setMapping` or a mapping file has replaced since.
+- `Properties.getString`, and `get` with a `_STRING` name, give the default for
+  a property that holds a number or a float. `getNumber` and `getFloat` read
+  those.
+
+### Fixed
+
+- A group of properties and a copy of it share no memory, whatever was read
+  from either: each ends on its own, and so does the caller's `props` after a
+  creation function has read it.
 
 ## [0.1.0] - 2026-12-23
 

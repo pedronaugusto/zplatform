@@ -246,15 +246,24 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
         return c.properties.SDL_GetPointerProperty(@backingInt(self), name, default);
     }
 
-    /// Property `name` as a string, or `default` when it is unset or a
-    /// pointer. A number, float or boolean reads as its text.
+    /// Property `name` as a string, or `default` when it is unset, a
+    /// pointer, a number or a float. A boolean reads as "true" or "false".
+    /// `getNumber` and `getFloat` read the other two: SDL would keep their
+    /// text in the property, and a copy of the group would share it
+    /// (UPSTREAM.md).
     ///
     /// The string is SDL's. It stays valid until the property is replaced or
     /// cleared, or the group destroyed, by any thread: hold the lock to keep
-    /// other threads from doing that while it is read. SDL allocates the
-    /// text of a number or float once, on its first read as a string.
+    /// other threads from doing that while it is read.
     pub fn getString(self: Properties, name: [:0]const u8, default: ?[:0]const u8) ?[:0]const u8 {
-        return ownership.borrowed(c.properties.SDL_GetStringProperty(@backingInt(self), name, ownership.cString(default)));
+        // Held from the look at the type to the read, so that no other
+        // thread puts a number in the string's place between them.
+        self.lock() catch return default;
+        defer self.unlock();
+        return switch (self.getType(name) orelse return default) {
+            .string, .boolean => ownership.borrowed(c.properties.SDL_GetStringProperty(@backingInt(self), name, ownership.cString(default))),
+            .pointer, .number, .float => default,
+        };
     }
 
     /// Property `name` as a signed 64-bit integer, or `default` when it is

@@ -487,9 +487,6 @@ These allocate on every call, in SDL:
 Read an environment variable once, not per frame: SDL keeps a copy of each
 distinct value a thread reads until the thread ends.
 
-A number or float property read as a string allocates its text once per
-value.
-
 The frame paths of the 2D renderers that draw on a GPU are not measured.
 
 ### The memory seam

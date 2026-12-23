@@ -26,6 +26,21 @@ test "a group starts with the caller's properties, and writes none of them back"
     try expectEqual(false, given.has("added"));
 }
 
+test "ending a group leaves the caller's properties as they were" {
+    try headless.setUp();
+    const given = try Properties.create();
+    defer given.destroy();
+    try given.setNumber("number", 3);
+    try given.setString("text", "value");
+    try expectEqual(@as(?[:0]const u8, null), given.getString("number", null));
+
+    const group: PropertyGroup = try .init(given);
+    group.deinit();
+    try expectEqual(@as(i64, 3), given.getNumber("number", 0));
+    try expectEqual(@as(?[:0]const u8, null), given.getString("number", null));
+    try expectEqualStrings("value", given.getString("text", null).?);
+}
+
 test "a group without the caller's properties is empty, and goes back to SDL's allocator" {
     try headless.requireSeam();
     // SDL makes its table of groups with the first one.

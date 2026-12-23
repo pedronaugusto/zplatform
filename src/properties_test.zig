@@ -82,10 +82,12 @@ test "each type sets and reads back under any name, and the type is reported" {
     try expectEqual(@as(?*anyopaque, &target), props.getPointer("p", null));
 
     // Read as another type, SDL converts.
-    try expectEqualStrings("-42", props.getString("n", null).?);
     try expectEqualStrings("true", props.getString("b", null).?);
     try expectEqual(@as(i64, 2), props.getNumber("f", 0));
-    try expectEqualStrings("fallback", props.getString("p", "fallback").?);
+    for ([_][:0]const u8{ "p", "n", "f", "missing" }) |name| {
+        try expectEqualStrings("fallback", props.getString(name, "fallback").?);
+        try expectEqual(@as(?[:0]const u8, null), props.getString(name, null));
+    }
     try expectEqual(@as(i64, 9), props.getNumber("missing", 9));
     try expectEqual(@as(f32, 1.5), props.getFloat("missing", 1.5));
     try expect(props.getBoolean("missing", true));
@@ -124,6 +126,30 @@ test "copy copies into another group, and global is SDL's own" {
     const global = try Properties.global();
     try expectEqual(global, try Properties.global());
     try expect(global != src);
+}
+
+test "a group and its copy end apart, whatever was read from it before" {
+    try headless.setUp();
+    const none: ?[:0]const u8 = null;
+    const src = try Properties.create();
+    defer src.destroy();
+    try src.setNumber("n", 3);
+    try src.setFloat("f", 0.5);
+    try src.setString("s", "text");
+    try expectEqual(none, src.getString("n", null));
+    try expectEqual(none, src.getString("f", null));
+
+    const dst = try Properties.create();
+    {
+        defer dst.destroy();
+        try src.copy(dst);
+        try expectEqual(@as(i64, 3), dst.getNumber("n", 0));
+        try expectEqualStrings("text", dst.getString("s", null).?);
+    }
+    try expectEqual(@as(i64, 3), src.getNumber("n", 0));
+    try expectEqual(@as(f32, 0.5), src.getFloat("f", 0));
+    try expectEqual(none, src.getString("n", null));
+    try expectEqualStrings("text", src.getString("s", null).?);
 }
 
 test "lock holds the group across calls, and is recursive" {

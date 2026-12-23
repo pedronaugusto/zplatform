@@ -1774,6 +1774,16 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **`SDL_GetGDKDefaultUser` waits in a busy loop** with no limit, through the
   sign-in dialog when there is one (`src/core/gdk/SDL_gdk.cpp:142-159`).
   `gdk.getDefaultUser`'s doc says so.
+- **A copied property shares its text with the original.** Read as a string, a
+  number or float keeps its text in the property
+  (`src/SDL_properties.c:566-583`). `SDL_CopyProperties` copies the property
+  whole, that pointer included (`:232`), and each of the two frees it (`:73`):
+  the second to end frees a freed block, and reading the text between the two
+  reads one. SDL copies a group itself too, a surface's when it is converted
+  (`src/video/SDL_surface.c:2155`). `Properties.getString` gives the default
+  for a number or float, so it leaves no text behind. A read through the raw
+  layer keeps one, and so does SDL's own read of a property it takes for a
+  string.
 
 ## Headers the toolchains lack
 

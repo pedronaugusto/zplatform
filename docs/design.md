@@ -696,9 +696,10 @@ its raw call, in the same runs, takes the same time (`docs/frame.md`).
 - **The clock.** `timer.getTicks` and the performance counter take no
   lock and allocate nothing after SDL's first read of its clock, which
   registers a hint callback once. A test pins zero allocations.
-- **Properties.** A read of a property's own type takes the group's lock
-  once and allocates nothing, which a test pins. Reading a number or float
-  as a string allocates its text once per value.
+- **Properties.** A read of a property's own type allocates nothing, which a
+  test pins. It takes the group's lock once; a string's takes it three times,
+  nested, since `getString` looks at the type first and leaves a number or
+  float to `getNumber` and `getFloat` (UPSTREAM.md).
 - **Window queries.** A window's size, display scale and flags are read
   from SDL's window record with no allocation, which a test pins on the
   offscreen driver. Every call on a window first looks the pointer up in
