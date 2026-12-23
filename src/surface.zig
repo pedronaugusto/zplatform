@@ -234,6 +234,8 @@ pub const Surface = opaque {
     /// surface, and its thread rule applies.
     pub fn getPixels(self: *Surface) ?[]u8 {
         const surface = self.toRaw();
+        // SDL leaves an encoded surface over the caller's pixels its pointer (UPSTREAM.md).
+        if (self.mustLock() and !self.getFlags().locked) return null;
         const start = surface.pixels orelse return null;
         return ownership.writableBytes(start, imageLen(self.getFormat(), surface.w, surface.h, surface.pitch));
     }
@@ -415,7 +417,8 @@ pub const Surface = opaque {
 
     /// Turns RLE encoding on or off. An encoded surface blits faster when it
     /// has a color key or alpha, and must be locked to reach its pixels
-    /// (`mustLock`).
+    /// (`mustLock`). SDL encodes it at the next blit from it, and `flip`,
+    /// `premultiplyAlpha`, `clear` and the fills undo the encoding first.
     pub fn setRle(self: *Surface, enabled: bool) Error!void {
         return err.ok(c.surface.SDL_SetSurfaceRLE(self.toRaw(), enabled));
     }
@@ -499,6 +502,15 @@ pub const Surface = opaque {
         return clip;
     }
 
+    /// Undoes the surface's RLE encoding, so that a change to its pixels
+    /// reaches them, and the next blit encodes what they are then. SDL's own
+    /// calls do not ask for it (UPSTREAM.md).
+    fn decode(self: *Surface) Error!void {
+        if (!self.mustLock()) return;
+        try self.lock();
+        self.unlock();
+    }
+
     /// Mirrors the surface in place. Left to right, or both ways, it fails
     /// for a format of fewer than 8 bits per pixel, which every YUV format and
     /// MJPG is (`pixels.Format.bitsPerPixel`). Top to bottom, it fails for a
@@ -515,6 +527,7 @@ pub const Surface = opaque {
             err.setError("A surface of format {s} cannot be flipped this way", .{format.getName()});
             return error.SdlFailed;
         }
+        try self.decode();
         return err.ok(c.surface.SDL_FlipSurface(self.toRaw(), @backingInt(mode)));
     }
 
@@ -557,12 +570,14 @@ pub const Surface = opaque {
     /// Premultiplies the surface's color by its alpha, in place. `linear`
     /// does it in linear light, else in sRGB.
     pub fn premultiplyAlpha(self: *Surface, linear: bool) Error!void {
+        try self.decode();
         return err.ok(c.surface.SDL_PremultiplySurfaceAlpha(self.toRaw(), linear));
     }
 
     /// Fills the surface, its clip rectangle ignored, with a color given in
     /// floats, which keeps their range on a float format.
     pub fn clear(self: *Surface, r: f32, g: f32, b: f32, a: f32) Error!void {
+        try self.decode();
         return err.ok(c.surface.SDL_ClearSurface(self.toRaw(), r, g, b, a));
     }
 
@@ -571,6 +586,7 @@ pub const Surface = opaque {
     /// blend.
     pub fn fillRect(self: *Surface, area: ?Rect, color: u32) Error!void {
         const area_ptr: ?*const Rect = if (area) |*r| r else null;
+        try self.decode();
         return err.ok(c.surface.SDL_FillSurfaceRect(self.toRaw(), area_ptr, color));
     }
 
@@ -579,6 +595,7 @@ pub const Surface = opaque {
     /// `int` counts.
     pub fn fillRects(self: *Surface, areas: []const Rect, color: u32) (Error || err.TooLong)!void {
         const count = aegis.int.cast(c_int, areas.len) catch return error.TooLong;
+        try self.decode();
         return err.ok(c.surface.SDL_FillSurfaceRects(self.toRaw(), areas.ptr, count, color));
     }
 

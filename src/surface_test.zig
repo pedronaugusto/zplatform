@@ -534,6 +534,47 @@ test "an RLE surface must be locked to reach its pixels" {
     try expect(!src.hasRle());
 }
 
+test "a change to an RLE surface is what the next blit draws" {
+    try headless.setUp();
+    const dst = try Surface.create(4, 1, .xrgb8888);
+    defer dst.destroy();
+    var bytes: [16]u8 = @splat(0);
+    const Change = enum { flip, fill, fill_two, clear, premultiply };
+    for ([_]bool{ false, true }) |borrowed| {
+        for (std.enums.values(Change)) |change| {
+            const src = if (borrowed)
+                try Surface.createFrom(4, 1, .xrgb8888, &bytes, 16)
+            else
+                try Surface.create(4, 1, .xrgb8888);
+            defer src.destroy();
+            try src.fillRect(null, 0);
+            try src.writePixel(0, 0, red);
+            try src.setColorKey(0);
+            try src.setRle(true);
+            try src.blit(null, dst, null);
+            try expect(src.mustLock());
+            try expectEqual(@as(?[]u8, null), src.getPixels());
+
+            switch (change) {
+                .flip => try src.flip(.horizontal),
+                .fill => try src.fillRect(null, src.mapRgb(0, 0, 255)),
+                .fill_two => try src.fillRects(&.{ .{ .x = 0, .y = 0, .w = 1, .h = 1 }, .{ .x = 3, .y = 0, .w = 1, .h = 1 } }, src.mapRgb(0, 0, 255)),
+                .clear => try src.clear(0, 0, 1, 1),
+                .premultiply => try src.premultiplyAlpha(false),
+            }
+            try dst.fillRect(null, dst.mapRgb(0, 255, 0));
+            try src.blit(null, dst, null);
+            try expect(src.mustLock());
+            const ends: [2]?Color = switch (change) {
+                .flip => .{ green, red },
+                .fill, .fill_two, .clear => .{ blue, blue },
+                .premultiply => .{ red, null },
+            };
+            for (ends, [_]c_int{ 0, 3 }) |end, x| if (end) |color| try expectEqual(color, try dst.readPixel(x, 0));
+        }
+    }
+}
+
 test "a flip moves every row of a surface that is rows alone, or no pixel" {
     try headless.setUp();
     // The surface's data, at the start of a buffer that must stay as it is.

@@ -222,6 +222,14 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   refuses both, but `SDL_FLIP_HORIZONTAL_AND_VERTICAL` runs the second half
   after the first has failed (`:1857`). `Surface.flip` refuses them before SDL
   is called.
+- **Some calls change an RLE-encoded surface behind the encoding.** While a
+  surface that owns its pixels is encoded it has no pixel pointer
+  (`src/video/SDL_RLEaccel.c:1363`): `SDL_FlipSurface` then does nothing and
+  returns true (`src/video/SDL_surface.c:1844`), and a fill fails. One over the
+  caller's pixels keeps its pointer, and the flips, the fills and
+  `SDL_PremultiplySurfaceAlpha` change the pixels, but blits go on drawing the
+  encoding made before. `SDL_LockSurface` undoes it, which those methods of
+  `Surface` do first.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface
