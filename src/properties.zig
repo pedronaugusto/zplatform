@@ -205,10 +205,10 @@ pub const Properties = enum(c.properties.SDL_PropertiesID) {
     /// then. SDL offers no way to remove the cleanup short of ending the
     /// property, so there is no token.
     ///
-    /// A property that is replaced or cleared is cleaned up with the group's
-    /// lock held, and SDL is then in the middle of changing the group. So
-    /// `cleanup` calls no method of this group, not even one that reads, and
-    /// does not wait for a thread that may.
+    /// `cleanup` must call no method of this group, not even one that reads,
+    /// and must not wait for a thread that may. SDL calls it in the middle of
+    /// changing or ending the group, and holds the group's lock when the
+    /// property is replaced or cleared, or could not be added.
     pub fn setOwnedPointer(self: Properties, name: [:0]const u8, value: ?*anyopaque, context: anytype) Error!void {
         const pair = callback.stored(c.properties.SDL_CleanupPropertyCallback, "cleanup", context);
         return err.ok(c.properties.SDL_SetPointerPropertyWithCleanup(@backingInt(self), name, value, pair.function, pair.userdata));
