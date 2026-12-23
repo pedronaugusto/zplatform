@@ -132,6 +132,8 @@ test "a list, a read-only buffer and an object keep their address" {
     const stream = c.iostream.SDL_IOFromConstMem(data, data.len) orelse return error.SdlFailed;
     defer _ = c.iostream.SDL_CloseIO(stream);
     try std.testing.expectEqual(stream, ownership.objectPointer(c.iostream.SDL_IOStream, stream));
+    var info = std.mem.zeroes(c.hidapi.SDL_hid_device_info);
+    try std.testing.expectEqual(&info, ownership.structPointer(c.hidapi.SDL_hid_device_info, &info));
 }
 
 test "terminatedText ends at the first zero unit, not the first zero byte" {

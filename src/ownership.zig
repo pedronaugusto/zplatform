@@ -284,6 +284,14 @@ pub fn objectPointer(comptime T: type, pointer: *anyopaque) *T {
     return @ptrCast(pointer);
 }
 
+/// The struct `T` at `pointer`, which the package put in an SDL property as
+/// `void *` from a `*T` of SDL's.
+pub fn structPointer(comptime T: type, pointer: *anyopaque) *T {
+    if (@typeInfo(T) != .@"struct") @compileError("structPointer takes one of SDL's structs, not " ++ @typeName(T));
+    // safe: the property holds the address of a T, which has T's alignment.
+    return @ptrCast(@alignCast(pointer));
+}
+
 /// `function`, which SDL found by name in a shared library, as the function
 /// pointer type `Function` the caller says it has. `Function` must name its
 /// calling convention, since a library's functions never have Zig's own.

@@ -1299,6 +1299,12 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reads its entry with nothing between the two, which ThreadSanitizer reports.
   Each entry is one pointer, and either value of it works. One call to SDL
   before the first thread starts avoids it.
+- **Asking a HID device for its info again loses the last answer's strings.**
+  `CopyHIDDeviceInfo` writes new copies of the path, the serial number and
+  the names over those in the device's record (`src/hidapi/SDL_hidapi.c:1103`),
+  and `DeleteHIDDeviceWrapper` frees only the last (`:1074`).
+  `hid.Device.getDeviceInfo` asks once and keeps the record's address in the
+  device's properties, which end with it.
 - **HIDAPI's reports are read before their length.** On macOS and through
   libusb, `hid_get_feature_report` and `hid_get_input_report` read the
   report ID at `data[0]`, and for an ID of 0 take 1 from the length, without

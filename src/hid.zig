@@ -343,7 +343,9 @@ pub const Device = struct {
     }
 
     /// The device's properties: on the libusb backend, its libusb handle
-    /// (`SDL_PROP_HIDAPI_LIBUSB_DEVICE_HANDLE_POINTER`). The group is made
+    /// (`SDL_PROP_HIDAPI_LIBUSB_DEVICE_HANDLE_POINTER`), and once
+    /// `getDeviceInfo` was called "zplatform.hid.device_info", which is that
+    /// call's to set. The group is made
     /// on the first call (which allocates) and destroyed when the device
     /// closes. Fails for a device that is not open.
     pub fn getProperties(self: Device) Error!Properties {
@@ -456,12 +458,19 @@ pub const Device = struct {
         return terminatedIn(buffer, c.hidapi.SDL_hid_get_indexed_string(self.handle, index, buffer.ptr, buffer.len));
     }
 
-    /// What SDL knows of the device. It is SDL's copy in the device, valid
-    /// until the next call or until the device closes; each call copies the
-    /// strings again, so it allocates. `DeviceInfo.next` is null.
+    /// What SDL knows of the device. It is SDL's copy in the device, made on
+    /// the first call (which allocates), the same on each call after it, and
+    /// valid until the device closes. `DeviceInfo.next` is null.
     pub fn getDeviceInfo(self: Device) Error!*DeviceInfo {
         self.owner.check();
-        return .fromRaw(try err.nonNull(c.hidapi.SDL_hid_get_device_info(self.handle)));
+        // SDL copies the strings again on each call over those it has, which
+        // it then never frees, so it is asked once.
+        const kept = "zplatform.hid.device_info";
+        const group = try self.getProperties();
+        if (group.getPointer(kept, null)) |info| return .fromRaw(ownership.structPointer(DeviceInfo.Raw, info));
+        const info = try err.nonNull(c.hidapi.SDL_hid_get_device_info(self.handle));
+        try group.setPointer(kept, info);
+        return .fromRaw(info);
     }
 
     /// The device's report descriptor, written into `buffer` and cut to fit

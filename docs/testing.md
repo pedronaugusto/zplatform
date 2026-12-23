@@ -157,7 +157,7 @@ ended: stopped with the check's message, or exited cleanly.
 - The caller-buffer contracts are aegis invariants, on in every build, so
   each must stop its short-buffer case in all three modes, and its case at
   the bound must run through. HIDAPI's reference rules (an `exit` with no
-  `init` of the program's own, an `enumerate` or `open` before any `init`)
+  `init` of the program's own, an `enumerate` or `open` before any `init`),
   an empty feature or input report, and a custom haptic effect's samples are
   cases of the same program. So
   are the audio contracts: `audio.mix` with a
