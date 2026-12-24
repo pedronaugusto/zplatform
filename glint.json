@@ -28,7 +28,7 @@
     {
       "file": "src/callback.zig",
       "rules": ["P007"],
-      "reason": "SDL's userdata is a non-const void *, so a const context crosses it with its constness removed, and the thunk casts userdata back to the context's own const pointer type; a wrapper's opaque adapter type views the same context pointer under its own name (view) and casts it back (contextOf), so the adapter's methods can take SDL's arguments in SDL's shape"
+      "reason": "a callback that the system may still call after its registration has ended is given a number for its userdata, counted up and never used again, where a freed address could come back as another context (numbered): it becomes a pointer to an opaque type, which nothing reads through, after a check that it is not 0; SDL's userdata is a non-const void *, so a const context crosses it with its constness removed, and the thunk casts userdata back to the context's own const pointer type; a wrapper's opaque adapter type views the same context pointer under its own name (view) and casts it back (contextOf), so the adapter's methods can take SDL's arguments in SDL's shape"
     }
   ]
 }

@@ -85,8 +85,7 @@ pub const Name = opaque {
     /// read.
     pub fn begin(provider: Provider) *Name {
         numbers += 1;
-        // safe: a name is only compared with others, and nothing reads through it.
-        const name: *Name = @ptrFromInt(numbers);
+        const name = callback.numbered(Name, numbers);
         add(.{ .name = name, .provider = provider });
         return name;
     }

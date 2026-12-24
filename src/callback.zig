@@ -380,6 +380,18 @@ pub fn contextOf(comptime Context: type, adapter: anytype) Context {
     return @ptrCast(@alignCast(adapter));
 }
 
+/// A userdata that is a number and no address, seen as a `*View`: for a callback
+/// that the system may still call after its registration has ended. A freed
+/// address could come back as another context by then, and one kept for good
+/// would be memory lost with each registration; the caller counts `number` up
+/// and gives none twice, so an old one finds nothing. It must not be 0.
+pub fn numbered(comptime View: type, number: usize) *View {
+    if (@typeInfo(View) != .@"opaque") @compileError("a number stands for an opaque type, which nothing reads through, not " ++ @typeName(View));
+    aegis.assert.invariant(number != 0, "zplatform.callback: a userdata's number starts at 1");
+    // safe: View is opaque, so nothing reads through the pointer, and the number is not null.
+    return @ptrFromInt(number);
+}
+
 /// Committed registrations not yet released, across the process. Null in
 /// ReleaseFast and ReleaseSmall, where nothing is counted.
 pub fn live() ?usize {

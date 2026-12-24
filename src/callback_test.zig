@@ -279,6 +279,15 @@ const Lossy = struct {
     }
 };
 
+test "a numbered userdata is its number, and each number another" {
+    try headless.setUp();
+    const View = opaque {};
+    const first = callback.numbered(View, 1);
+    try expectEqual(@as(usize, 1), @intFromPtr(first));
+    try expect(callback.numbered(View, 2) != first);
+    try expectEqual(first, callback.numbered(View, 1));
+}
+
 test "a conversion that could lose a value does not compile" {
     try headless.setUp();
     const Function = ?*const fn (?*anyopaque, c_int, c_int) callconv(.c) c_int;
