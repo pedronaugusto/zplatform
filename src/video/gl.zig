@@ -65,7 +65,7 @@ pub const Attribute = enum(c.video.SDL_GLAttr) {
     buffer_size = c.video.SDL_GL_BUFFER_SIZE,
     /// Whether the framebuffer is double-buffered; 1 by default.
     doublebuffer = c.video.SDL_GL_DOUBLEBUFFER,
-    /// Bits of the depth buffer; 24 by default.
+    /// Bits of the depth buffer, at the least; 16 by default.
     depth_size = c.video.SDL_GL_DEPTH_SIZE,
     /// Bits of the stencil buffer; 0 by default.
     stencil_size = c.video.SDL_GL_STENCIL_SIZE,
