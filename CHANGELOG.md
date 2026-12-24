@@ -86,6 +86,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   further apart than an `int` counts.
 - `text.stepBack` reads the last 4 bytes of the text at most. It read a whole
   run of stray continuation bytes at each step.
+- `clipboard.getData` returns null on Windows for a text type when the
+  clipboard holds no text, as elsewhere. Its doc and `clipboard.setData`'s say
+  that Windows holds one text and one image.
 
 ## [0.2.1] - 2026-12-24
 

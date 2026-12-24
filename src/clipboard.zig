@@ -93,6 +93,12 @@ pub fn hasPrimarySelectionText() bool {
 /// among other types, text is handed on as the provider gives it.
 /// Any other data is there only until the offer ends.
 ///
+/// Windows' clipboard holds one text and one image, and SDL asks for both
+/// before `setData` returns: the first type of `mime_types` that begins with
+/// `text`, whatever text it is, which other programs read as plain text, and
+/// the first of `image/bmp` and `image/png`. It asks for no other type later,
+/// and only this program can read one.
+///
 /// `context` points to a value whose type has
 ///
 /// - `pub fn data(self, mime_type: [:0]const u8) ?[]const u8`, the bytes
@@ -163,14 +169,21 @@ pub fn clearData() Error!void {
 /// A copy of the clipboard's data in `mime_type`, the caller's: free it with
 /// `deinit`. Null when the clipboard holds nothing in that type, and when
 /// video is not running (SDL then sets `lastError`). Text comes without its
-/// terminator.
+/// terminator. On Windows every type that begins with `text` is the
+/// clipboard's one text.
 pub fn getData(mime_type: [:0]const u8) ?ownership.Owned([]const u8) {
     thread_class.main();
     // Nothing has such a type, and macOS ends the program for the question (UPSTREAM.md).
     err.utf8(mime_type) catch return null;
     var size: usize = 0;
     const data = c.clipboard.SDL_GetClipboardData(mime_type, &size) orelse return null;
-    return .adopt(ownership.bytes(data, size));
+    const held: ownership.Owned([]const u8) = .adopt(ownership.bytes(data, size));
+    // On Windows SDL makes an empty text where there is none (UPSTREAM.md).
+    if (size == 0 and !c.clipboard.SDL_HasClipboardData(mime_type)) {
+        held.deinit();
+        return null;
+    }
+    return held;
 }
 
 /// Whether the clipboard holds data in `mime_type`. False also when video
@@ -183,9 +196,9 @@ pub fn hasData(mime_type: [:0]const u8) bool {
 }
 
 /// The mime types the clipboard offers, the caller's list: free it and its
-/// strings with `deinit`. Empty when the clipboard is empty or holds what another program put there
-/// (SDL lists only its own offers on most platforms). Fails when video is
-/// not running.
+/// strings with `deinit`. Empty when the clipboard is empty or holds what
+/// another program put there (SDL lists only its own offers on most
+/// platforms). Fails when video is not running.
 pub fn getMimeTypes() Error!ownership.OwnedStrings {
     thread_class.main();
     const array = try err.nonNull(c.clipboard.SDL_GetClipboardMimeTypes(null));

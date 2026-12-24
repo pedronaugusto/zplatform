@@ -263,6 +263,14 @@ paths, with the same hashes.
   (`src/dialog/unix/SDL_portaldialog.c:467`, `:474`, `:60`), which libdbus
   checks and by default aborts over. `dialog.showSaveFile` returns
   `error.InvalidUtf8` for such a name on Linux.
+- **Windows' clipboard has one text for every text type.**
+  `WIN_GetClipboardData` answers any type that begins with `text` with it, and
+  with an empty string where there is none
+  (`src/video/windows/SDL_windowsclipboard.c:367`). `WIN_SetClipboardData` puts the
+  first such type of an offer there, and the first BMP or PNG, and asks for both
+  at once (`:285-310`). `clipboard.getData` asks `SDL_HasClipboardData` about an
+  empty answer and returns null where nothing is held; its doc and `setData`'s
+  say the rest.
 - **An offer made in a clipboard cleanup is dropped.** `SDL_CancelClipboardData`
   (`src/video/SDL_clipboard.c:41`) calls the cleanup before it clears the
   fields: a call that sets the clipboard inside it runs the same cleanup again,
