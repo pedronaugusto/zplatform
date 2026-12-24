@@ -14,7 +14,7 @@ const c = @import("c.zig");
 const memory = @import("memory.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
-const windows_handle = @import("windows_handle.zig");
+const pipe_handle = @import("windows_pipe/handle.zig");
 
 const Raw = c.iostream.SDL_IOStream;
 
@@ -80,7 +80,7 @@ fn query(stream: *Raw) ?Pipe {
     const other = "zplatform.iostream.no_pipe";
     if (group.getBoolean(other, false)) return null;
     const handle = group.get(.SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, null) orelse return null;
-    const pipe = windows_handle.contents(handle) orelse {
+    const pipe = pipe_handle.contents(handle) orelse {
         // A file or a console.
         // glint-ignore: Z026 -- without memory for the note, the next read asks Windows again
         group.setBoolean(other, true) catch {};
@@ -88,6 +88,6 @@ fn query(stream: *Raw) ?Pipe {
     };
     // Where Windows does not say, a pipe counts as one that blocks, which costs
     // only the size of a part.
-    const waits = pipe.available == 0 and pipe.connected and (windows_handle.blocks(handle) orelse true);
+    const waits = pipe.available == 0 and pipe.connected and (pipe_handle.blocks(handle) orelse true);
     return .{ .available = pipe.available, .waits = waits };
 }

@@ -21,7 +21,7 @@
       "reason": "an API handle or mirror declares the SDL type it stands for as Raw, and the ABI check proves the two share a layout, so a pointer to one is cast to a pointer to the other, of the same shape, after a compile-time check that nothing else changes"
     },
     {
-      "file": "src/windows_handle.zig",
+      "file": "src/windows_pipe/handle.zig",
       "rules": ["P007"],
       "reason": "std has no question for what is in a Windows pipe or whether a read of it waits, so the two are asked of ntdll here, each with a struct of std's for the answer and that struct's size, and come back as plain values; which handles are asked, and what follows from the answer, is windows_pipe.zig's"
     },

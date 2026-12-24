@@ -190,9 +190,9 @@ src/
   ownership.zig   Owned, OwnedString, the lists of strings, and the slices
                   and counts SDL hands out
   property_group.zig  the group an options struct is written into
-  windows_pipe.zig  reads of a Windows pipe that keep SDL's read-ahead, for
-                  iostream and process
-  windows_handle.zig  the two questions windows_pipe.zig asks Windows of a handle
+  windows_pipe.zig windows_pipe/  reads of a Windows pipe that keep SDL's
+                  read-ahead, for iostream and process; handle.zig: the two
+                  questions they ask Windows of a handle
   span.zig        a timeout or a duration as SDL's number (section 14)
   target.zig      whether the build is for Android, iOS or the GDK (section 14)
   format.zig      Zig formatting for SDL's printf-style functions (section 4)
