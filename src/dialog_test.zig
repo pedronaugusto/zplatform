@@ -193,7 +193,22 @@ test "a filter with no name or pattern never reaches SDL" {
     try expectEqual(live, callback.live());
 }
 
-test "a text that is not UTF-8 never reaches SDL, a location on macOS alone" {
+test "a save dialog's file name that is not UTF-8 never reaches the desktop portal" {
+    try headless.setUp();
+    if (builtin.target.os.tag != .linux) return error.SkipZigTest;
+    try refuseDialogs();
+    defer allowDialogs();
+    var answers: Answers = .{};
+    try expectError(error.InvalidUtf8, dialog.showSaveFile(.{ .location = "/tmp/caf\xe9.txt" }, &answers));
+    try expectError(error.InvalidUtf8, dialog.showSaveFile(.{ .location = "caf\xe9.txt" }, &answers));
+    try expectEqual(@as(usize, 0), answers.calls);
+    // A folder of any bytes is passed as bytes, and so is a file to open.
+    try dialog.showSaveFile(.{ .location = "/tmp/caf\xe9/a.txt" }, &answers);
+    try dialog.showOpenFile(.{ .location = "/tmp/caf\xe9.txt" }, &answers);
+    try expectEqual(@as(usize, 2), answers.failures);
+}
+
+test "a text that is not UTF-8 never reaches SDL, a folder's location on macOS alone" {
     try headless.setUp();
     try refuseDialogs();
     defer allowDialogs();

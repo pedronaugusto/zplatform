@@ -58,7 +58,9 @@ pub const SaveFileOptions = struct {
     window: ?*Window = null,
     /// The kinds of file offered. None offers all.
     filters: []const FileFilter = &.{},
-    /// Where the dialog starts, as `OpenFileOptions.location`.
+    /// Where the dialog starts, as `OpenFileOptions.location`. The file's
+    /// name must be UTF-8 on Linux, whose desktop portal takes it as text;
+    /// the folder may be any bytes.
     location: ?[:0]const u8 = null,
     /// The dialog's title, or null for the platform's.
     title: ?[:0]const u8 = null,
@@ -114,13 +116,22 @@ pub const Filters = struct {
 
 /// Fails for a text of `options` that is not UTF-8. macOS makes a string of
 /// each and ends the program for a missing one (UPSTREAM.md). A location is a
-/// path, which on Linux is any bytes, and is only looked at on macOS.
+/// path, which on Linux is any bytes, but for the file name of a save dialog:
+/// that reaches the desktop portal as a D-Bus string, and libdbus ends the
+/// program for one that is not UTF-8.
 pub fn checkTexts(options: anytype) err.InvalidUtf8!void {
     for ([_]?[:0]const u8{ options.title, options.accept, options.cancel }) |given| {
         if (given) |text| try err.utf8(text);
     }
-    if (builtin.target.os.tag != .macos) return;
-    if (options.location) |location| try err.utf8(location);
+    const location = options.location orelse return;
+    switch (builtin.target.os.tag) {
+        .macos => try err.utf8(location),
+        .linux => if (@TypeOf(options) == SaveFileOptions) {
+            const name = if (std.mem.findScalarLast(u8, location, '/')) |slash| slash + 1 else 0;
+            try err.utf8(location[name..]);
+        },
+        else => {},
+    }
 }
 
 /// Writes into `props` the filters, and each of `options` that differs from

@@ -255,7 +255,14 @@ paths, with the same hashes.
   one with an exception. `Window.setTitle`, `video.createWindow`,
   `render.createWindowAndRenderer`, `message_box` and `dialog` return
   `error.InvalidUtf8` on every system, for a location on macOS alone: elsewhere it
-  is a path, which on Linux is any bytes. A title in `props` is not looked at.
+  is a path, which on Linux is any bytes (but the next bullet's). A title in
+  `props` is not looked at.
+- **A save dialog's file name that is not UTF-8 ends the program on Linux.** The
+  desktop portal's driver, which SDL tries first, passes the location's folder
+  as bytes, and what follows its last slash as a D-Bus string
+  (`src/dialog/unix/SDL_portaldialog.c:467`, `:474`, `:60`), which libdbus
+  checks and by default aborts over. `dialog.showSaveFile` returns
+  `error.InvalidUtf8` for such a name on Linux.
 - **An offer made in a clipboard cleanup is dropped.** `SDL_CancelClipboardData`
   (`src/video/SDL_clipboard.c:41`) calls the cleanup before it clears the
   fields: a call that sets the clipboard inside it runs the same cleanup again,

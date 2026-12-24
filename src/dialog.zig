@@ -64,7 +64,8 @@ const Window = @import("video/window.zig").Window;
 /// `error.EmptyFilter` is a filter whose name is null, or whose pattern is
 /// null or empty, which SDL would read out of bounds. `error.TooLong` is more
 /// filters than an `int` counts. `error.InvalidUtf8` is a filter's name that is
-/// not UTF-8, or what `FolderError` says.
+/// not UTF-8, the file name in a save dialog's location on Linux when it is
+/// not, or what `FolderError` says.
 pub const ShowError = FolderError || dialog_options.FilterError;
 
 /// What `showOpenFolder`, which takes no filters, can fail with, before SDL
