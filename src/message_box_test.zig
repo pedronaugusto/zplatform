@@ -81,8 +81,8 @@ const Variable = struct {
 };
 
 test "a box closed without a button answers with the Escape button, or -1" {
-    if (builtin.target.os.tag != .linux or builtin.target.abi.isAndroid()) return error.SkipZigTest;
     try headless.setUp();
+    if (builtin.target.os.tag != .linux or builtin.target.abi.isAndroid()) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     // On Wayland SDL shows a box through zenity, which prints the button's

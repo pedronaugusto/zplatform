@@ -129,8 +129,8 @@ test "a process's output comes whole through a small buffer while the process ru
 }
 
 test "a process's output comes whole through a small buffer from a pipe that blocks" {
-    if (!windows) return error.SkipZigTest;
     try headless.setUp();
+    if (!windows) return error.SkipZigTest;
     const child = try process.create(piped(shell("", "echo " ++ hundred ++ "& set /p line=& exit 5")));
     defer child.destroy();
     const output = try child.getOutput();
