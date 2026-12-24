@@ -14,6 +14,7 @@ const c = @import("c.zig");
 const memory = @import("memory.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
+const windows_handle = @import("windows_handle.zig");
 
 const Raw = c.iostream.SDL_IOStream;
 
@@ -71,7 +72,6 @@ const Pipe = struct {
 /// The Windows pipe `stream` reads, or null when it reads no such pipe.
 fn query(stream: *Raw) ?Pipe {
     if (builtin.target.os.tag != .windows) return null;
-    const windows = std.os.windows;
     const id = c.iostream.SDL_GetIOProperties(stream);
     if (id == 0) return null;
     const group: properties.Properties = @fromBackingInt(id);
@@ -80,32 +80,14 @@ fn query(stream: *Raw) ?Pipe {
     const other = "zplatform.iostream.no_pipe";
     if (group.getBoolean(other, false)) return null;
     const handle = group.get(.SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, null) orelse return null;
-    var status: windows.IO_STATUS_BLOCK = undefined;
-    var pipe: windows.FILE.PIPE.LOCAL_INFORMATION = undefined;
-    return switch (windows.ntdll.NtQueryInformationFile(handle, &status, &pipe, @sizeOf(@TypeOf(pipe)), .PipeLocal)) {
-        .SUCCESS => .{
-            .available = pipe.ReadDataAvailable,
-            .waits = pipe.ReadDataAvailable == 0 and pipe.NamedPipeState == .CONNECTED and blocks(handle),
-        },
-        // The server end hung up, and took what was in the pipe with it.
-        .PIPE_DISCONNECTED => .{ .available = 0, .waits = false },
+    const pipe = windows_handle.contents(handle) orelse {
         // A file or a console.
-        else => {
-            // glint-ignore: Z026 -- without memory for the note, the next read asks Windows again
-            group.setBoolean(other, true) catch {};
-            return null;
-        },
+        // glint-ignore: Z026 -- without memory for the note, the next read asks Windows again
+        group.setBoolean(other, true) catch {};
+        return null;
     };
-}
-
-/// Whether a read of the pipe `handle` waits for bytes. True when Windows
-/// does not say, which costs only the size of a part.
-fn blocks(handle: std.os.windows.HANDLE) bool {
-    const windows = std.os.windows;
-    var status: windows.IO_STATUS_BLOCK = undefined;
-    var mode: windows.FILE.PIPE.INFORMATION = undefined;
-    return switch (windows.ntdll.NtQueryInformationFile(handle, &status, &mode, @sizeOf(@TypeOf(mode)), .Pipe)) {
-        .SUCCESS => mode.CompletionMode.OPERATION == .QUEUE,
-        else => true,
-    };
+    // Where Windows does not say, a pipe counts as one that blocks, which costs
+    // only the size of a part.
+    const waits = pipe.available == 0 and pipe.connected and (windows_handle.blocks(handle) orelse true);
+    return .{ .available = pipe.available, .waits = waits };
 }
