@@ -315,7 +315,7 @@ verdicts and what the check refuses.
 
 ### Only on Android, iOS or GDK
 
-SDL has 18 functions for one platform each, and the API has them in a
+SDL has some functions for one platform alone, and the API has them in a
 namespace of that platform:
 
 - `zplatform.system.android`: the JNI environment and the activity, the app's
@@ -408,13 +408,15 @@ A wrapper that can fail returns `zplatform.Error!T`, and `Error` is
 `error.SdlFailed` alone: SDL reports failure only as a message, so it stands
 for all of SDL's failures. A function that can return another error has it in
 its signature. `zplatform.lastError()` reads SDL's message for the calling
-thread, borrowed. Read it before the next SDL call on that thread. A refusal of the wrapper's
-own, decided before SDL is called, has a name: `error.TooLong`, for a slice
-longer than SDL's `int` counts, or than an array of SDL's it does not check;
-`error.NotSupported`, which is also what a
-function of another system returns (`system`'s Windows and Linux functions
-compile everywhere); and errors of single functions, such as
-`error.GamepadsOpen`, which their doc comments explain. A lookup that finds
+thread, borrowed. Read it before the next SDL call on that thread. Where SDL
+fails to check an argument, the wrapper does, and fails as SDL does, with a
+message of its own. A refusal that a program may handle apart has a name:
+`error.TooLong`, for a slice longer than SDL's `int` counts, or than an array of
+SDL's it does not check; `error.InvalidUtf8`, for a text the system would not
+take; `error.NotSupported`, which is also what a function of another system
+returns (`system`'s Windows and Linux functions compile everywhere); and errors
+of single functions, such as `error.GamepadsOpen`, which their doc comments
+explain. A lookup that finds
 nothing returns null or an empty slice, not an error. `zplatform.init` adds
 `error.MainNotReady` on every target, so code that handles it compiles
 everywhere; from `init` it happens only on iOS, tvOS and Android, before the

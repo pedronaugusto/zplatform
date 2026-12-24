@@ -240,7 +240,7 @@ src/
 tools/          harvest.zig: the header harvester behind section 1 and the ledger
 ci/             preflight.json, workflow.json, layers.zig, ledger.zon, coverage.zig,
                 platform.zig, c_enums.zig, std_names_test.zig, test_setup.zig,
-                consumer.zig, abi_drift.zig
+                consumer.zig, abi_drift.zig, msvc_runtime.zig
 tests/          smoke.c (the C smoke test)
 bench/          dynapi.zig: the dynamic API's jump (section 2)
 examples/       the README's code, compiled and run
@@ -286,7 +286,9 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
 
 - Every fallible wrapper returns `Error!T`, where `Error` is
   `error{SdlFailed}`, defined once in `error.zig`. SDL has no error codes,
-  only strings, so that one error carries all of SDL's own failures. A
+  only strings, so that one error carries all of SDL's own failures, and the
+  refusal of an argument SDL would mishandle where a caller has nothing to
+  tell apart: the wrapper then sets SDL's message itself. A
   wrapper that returns any other error says so in its own signature
   (`(Error || err.TooLong)!T`, `PushError`, `DeviceError`), so a `switch` on
   what it returns has no prong that cannot happen. The compiler refuses an
@@ -299,7 +301,8 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
   that the caller can put right and retry: `error.GamepadsOpen` from
   `gamepad.reloadMappings`, `error.AlreadyBound` from the audio binds,
   `error.SamePath` from the file copies, `error.InvalidUtf8` from the texts
-  given to the tray, the clipboard, a window, a message box or a dialog,
+  given to the tray, the clipboard, a window, a message box or a dialog (a
+  GPU label, whose call returns nothing, is replaced),
   `error.MainNotReady` from the calls that start a thread (section 14).
 - The message is read with `zplatform.lastError()`, which returns a slice of
   SDL's thread-local buffer. It is to be read right after the call that set
@@ -851,7 +854,7 @@ because SDL designed it as handles and plain-data create-info structs.
 - **Device loss.** SDL reports a lost device only as text, and not on every
   backend: submit, `waitForFences`, `waitForIdle` and the swapchain acquire
   fail with `error.SdlFailed` on Vulkan, a submit on Direct3D 12, and
-  nothing on Metal (section 5, `gpu.Device`).
+  nothing on Metal (section 4).
 - **Which Macs.** SDL's Metal backend takes GPUs of Apple's Mac2 family
   (`MTLGPUFamilyMac2`), which every Apple silicon Mac's is. On an Intel Mac
   with an older one `createDevice` fails with `error.SdlFailed`, though
@@ -1156,7 +1159,8 @@ targets and a review of the ledger for 1.0 follow it.
   pixels past its buffer, and refuses a planar texture where the
   renderer's buffer does not hold all its planes, which depends only on the
   renderer's name, the format and the size
-  (`bounds.holdsPlanarLock`); `updateYuv` and `updateNv` call nothing for an
+  (`bounds.holdsPlanarLock`), and an `mjpg` one always, which has no pixels
+  to hand out; `updateYuv` and `updateNv` call nothing for an
   area that misses the texture, since SDL ignores its own intersection
   result there and would read with a negative width.
 - **`renderGeometryRaw` reads the caller's own layout without a cast.**
