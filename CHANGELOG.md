@@ -95,6 +95,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `gpu.Device.createShader` and `createComputePipeline` fail for an entry point
   whose name is not UTF-8, and a debug label or group that is not shows as "not
   UTF-8" on macOS. Each ended the program there.
+- `gpu.Device.createGraphicsPipeline` fails on Direct3D 12 for vertex buffers
+  listed out of order where that gives an attribute the wrong input rate. SDL
+  drew with that rate.
 
 ## [0.2.1] - 2026-12-24
 

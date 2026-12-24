@@ -170,7 +170,8 @@ pub const Device = opaque {
     /// and a vertex buffer in a slot past the last, stop the program, in
     /// every build: SDL would write past its arrays. On Direct3D 12 it fails
     /// for an attribute whose `buffer_slot` is no index into the list of
-    /// vertex buffers.
+    /// vertex buffers, or the index of one with another input rate than the
+    /// buffer in that slot.
     pub fn createGraphicsPipeline(self: *Device, info: *const pipeline.GraphicsPipelineCreateInfo) Error!*GraphicsPipeline {
         aegis.assert.invariant(info.target_info.num_color_targets <= command.color_target_slots, "zplatform.gpu: a graphics pipeline has more color targets than SDL's 8");
         try self.expectVertexInput(&info.vertex_input_state);

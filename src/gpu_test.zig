@@ -390,6 +390,13 @@ test "an attribute's buffer slot indexes the pipeline's buffers when they are li
     try expect(!pipelines.slotsIndexBuffers(&buffers, &.{ first, sparse }));
     try expect(!pipelines.slotsIndexBuffers(&.{}, &.{first}));
     try expect(pipelines.slotsIndexBuffers(&.{}, &.{}));
+    // Out of order, an index gives another buffer, which matters where its
+    // rate is another.
+    const second: gpu.VertexAttribute = .{ .location = 1, .buffer_slot = 1, .format = .float2, .offset = 0 };
+    const swapped = [_]gpu.VertexBufferDescription{ .{ .slot = 1, .pitch = 8, .input_rate = .instance }, .{ .slot = 0, .pitch = 8 } };
+    try expect(!pipelines.slotsIndexBuffers(&swapped, &.{ first, second }));
+    const alike = [_]gpu.VertexBufferDescription{ .{ .slot = 1, .pitch = 8 }, .{ .slot = 0, .pitch = 8 } };
+    try expect(pipelines.slotsIndexBuffers(&alike, &.{ first, second }));
 }
 
 test "the options name SDL's properties" {

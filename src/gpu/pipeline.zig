@@ -366,12 +366,16 @@ pub const VertexInputState = extern struct {
     }
 };
 
-/// Whether the buffer slot of each of `attributes` is an index into
-/// `buffers`, where Direct3D 12 looks for the buffer's input rate
-/// (`SDL_gpu_d3d12.c:3169`).
+/// Whether the buffer slot of each of `attributes`, as an index into
+/// `buffers`, gives the input rate of the buffer in that slot: Direct3D 12
+/// looks for the rate there (`SDL_gpu_d3d12.c:3169`).
 pub fn slotsIndexBuffers(buffers: []const VertexBufferDescription, attributes: []const VertexAttribute) bool {
     for (attributes) |attribute| {
         if (attribute.buffer_slot >= buffers.len) return false;
+        const read = buffers[attribute.buffer_slot].input_rate;
+        for (buffers) |buffer| {
+            if (buffer.slot == attribute.buffer_slot and buffer.input_rate != read) return false;
+        }
     }
     return true;
 }

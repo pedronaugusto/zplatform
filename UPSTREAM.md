@@ -670,7 +670,8 @@ paths, with the same hashes.
   pipeline's list (`src/gpu/d3d12/SDL_gpu_d3d12.c:3169`): past the list's end
   when the slots leave gaps, and another buffer's when the list is out of
   order. `Device.createGraphicsPipeline` fails on D3D12 for a slot past the
-  list. List the buffers by slot, from 0.
+  list, and for one whose place in it has a buffer of another rate. List the
+  buffers by slot, from 0.
 - **`SDL_SetGPUAllowedFramesInFlight` clamps.** A value outside 1 to 3
   asserts in debug mode and is otherwise clamped and accepted
   (`src/gpu/SDL_gpu.c:3315-3330`), returning true.
