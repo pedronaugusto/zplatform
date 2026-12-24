@@ -159,9 +159,10 @@ go to the platform's force-feedback API and are not measured.
 ### HIDAPI
 
 `hid.Device.read` and `readTimeout` pass the caller's buffer through;
-the wrapper allocates nothing. `Device.getDeviceInfo` allocates on its first
-call for a device, where SDL copies the backend's strings into the device's
-record (`CopyHIDDeviceInfo`, `src/hidapi/SDL_hidapi.c:1103`, called at
+the wrapper allocates nothing. `Device.getFeatureReport` on Linux allocates and
+frees a byte more than the caller's buffer. `Device.getDeviceInfo` allocates on
+its first call for a device, where SDL copies the backend's strings into the
+device's record (`CopyHIDDeviceInfo`, `src/hidapi/SDL_hidapi.c:1103`, called at
 `:1676`), and returns that record on each call after it. `hid.enumerate`
 builds a list SDL allocates, freed by `DeviceList.deinit`. HIDAPI reads need a
 device attached, so no HIDAPI path is measured here.

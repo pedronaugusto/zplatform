@@ -43,10 +43,12 @@
 //! a caller's buffer, allocating nothing.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
 const main_thread = @import("main_thread.zig");
+const memory = @import("memory.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
@@ -407,7 +409,20 @@ pub const Device = struct {
     pub fn getFeatureReport(self: Device, buffer: []u8) Error![]u8 {
         self.owner.check();
         requireReportId(buffer);
-        return buffer[0..try count(c.hidapi.SDL_hid_get_feature_report(self.handle, buffer.ptr, buffer.len))];
+        if (builtin.target.os.tag != .linux or target.android)
+            return buffer[0..try count(c.hidapi.SDL_hid_get_feature_report(self.handle, buffer.ptr, buffer.len))];
+        // On Linux SDL moves a report by one byte, past the room it was told of
+        // (UPSTREAM.md), so it is given one byte more than that.
+        const room = memory.allocator.alloc(u8, buffer.len + 1) catch {
+            err.outOfMemory();
+            return error.SdlFailed;
+        };
+        defer memory.allocator.free(room);
+        @memcpy(room[0..buffer.len], buffer);
+        room[buffer.len] = 0;
+        const read_len = @min(try count(c.hidapi.SDL_hid_get_feature_report(self.handle, room.ptr, buffer.len)), buffer.len);
+        @memcpy(buffer[0..read_len], room[0..read_len]);
+        return buffer[0..read_len];
     }
 
     /// Reads the input report whose ID the caller put in `buffer[0]`, as

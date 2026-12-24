@@ -1513,6 +1513,15 @@ paths, with the same hashes.
   `src/hidapi/libusb/hid.c:1970`); libusb's `hid_send_feature_report` does
   the same (`:1939`). For an empty buffer the length wraps. `hid.Device`
   asserts at least the ID in all three, in every build; death tests hold it.
+- **HIDAPI's feature report on Linux passes its buffer by a byte.** For a
+  Valve controller over Bluetooth `hid_get_feature_report` takes a second copy of
+  the report ID out of what it read, or puts a missing one in, by moving the
+  report one byte (`src/hidapi/linux/hid.c:1326`, `:1328-1330`). For a report as
+  long as the buffer the first reads a byte past it, and the second writes one
+  and returns one more than the length. `hid.Device.getFeatureReport` gives SDL
+  memory with a byte to spare there, and returns no more than the buffer
+  holds. Read from source: no such controller has been tried, and no test
+  reaches it.
 - **HIDAPI's libusb thread shares plain variables with the others.** On Linux
   `SDL_hid_exit` stops it by setting `shutdown_event_thread`, an `int` the
   thread's loop reads with no lock (`src/hidapi/libusb/hid.c:648`, `:669`,

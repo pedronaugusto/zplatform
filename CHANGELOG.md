@@ -89,6 +89,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `clipboard.getData` returns null on Windows for a text type when the
   clipboard holds no text, as elsewhere. Its doc and `clipboard.setData`'s say
   that Windows holds one text and one image.
+- `hid.Device.getFeatureReport` stays in the caller's buffer on Linux, for a
+  Valve controller over Bluetooth too. SDL read or wrote a byte past a buffer
+  the report fills.
 
 ## [0.2.1] - 2026-12-24
 
