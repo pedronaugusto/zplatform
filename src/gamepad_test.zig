@@ -5,6 +5,7 @@ const callback = @import("callback.zig");
 const err = @import("error.zig");
 const events = @import("events.zig");
 const gamepad = @import("gamepad.zig");
+const hints = @import("hints.zig");
 const init = @import("init.zig");
 const iostream = @import("iostream.zig");
 const joystick = @import("joystick.zig");
@@ -491,6 +492,73 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     defer none.deinit();
     try expectEqual(@as(usize, 0), none.items.len);
     try expect(!empty.hasButton(.south));
+}
+
+test "a mapping set for one of two joysticks of a GUID is the other's too" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const first = try joystick.attachVirtual(pad, null);
+    const second = try joystick.attachVirtual(pad, null);
+    try expectEqual(first.id.getGuid(), second.id.getGuid());
+    const other = try gamepad.open(second.id);
+    defer other.close();
+    var buffer: [64]Event = undefined;
+    _ = try drain(&buffer);
+    var text: [256]u8 = undefined;
+    try gamepad.setMapping(first.id, try mappingFor(&text, first.id.getGuid(), "zplatform both", "a:b1,b:b0"));
+    const queued = try drain(&buffer);
+    var remapped: usize = 0;
+    for (queued) |event| {
+        if (event.common.type == @backingInt(events.EventType.gamepad_remapped) and event.gdevice.which == second.id) remapped += 1;
+    }
+    try expectEqual(@as(usize, 1), remapped);
+    try expectEqualStrings("zplatform both", other.getName().?);
+    try gamepad.setMapping(first.id, null);
+    try expect(!other.hasButton(.south));
+}
+
+test "the user's mapping comes before the app's, and a mapping its hint field turns off is not added" {
+    try headless.setUp();
+    const guid: c.guid.SDL_GUID = .{ .data = .{ 0x03, 0, 0, 0, 0x5e, 0x04, 0, 0, 0x78, 0x78, 0, 0, 0, 0, 0, 0 } };
+    const off: c.guid.SDL_GUID = .{ .data = .{ 0x03, 0, 0, 0, 0x5e, 0x04, 0, 0, 0x79, 0x79, 0, 0, 0, 0, 0, 0 } };
+    var text: [256]u8 = undefined;
+    try hints.set(c.hints.SDL_HINT_GAMECONTROLLERCONFIG, try mappingFor(&text, guid, "zplatform user", "a:b0"), .{ .priority = .override });
+    defer _ = c.hints.SDL_ResetHint(c.hints.SDL_HINT_GAMECONTROLLERCONFIG);
+    try start();
+    defer finish();
+    try expect(!try gamepad.addMapping(try mappingFor(&text, guid, "zplatform app", "a:b1")));
+    const kept = try gamepad.getMappingForGuid(guid);
+    defer kept.deinit();
+    try expect(std.mem.find(u8, kept.items, "zplatform user") != null);
+    try expect(!try gamepad.addMapping(try mappingFor(&text, off, "zplatform off", "a:b0,hint:ZPLATFORM_NO_SUCH_HINT:=0,")));
+    try expectError(error.SdlFailed, gamepad.getMappingForGuid(off));
+}
+
+test "a mapping with nothing after its name is refused, and a file's line of one is skipped" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const guid: c.guid.SDL_GUID = .{ .data = .{ 0x03, 0, 0, 0, 0xaa, 0xaa, 0, 0, 0xab, 0xab, 0, 0, 0, 0, 0, 0 } };
+    const virtual = try joystick.attachVirtual(pad, null);
+    var text: [256]u8 = undefined;
+    for ([_][]const u8{ "", " \r\n" }) |fields| {
+        const mapping = try mappingFor(&text, guid, "zplatform bare", fields);
+        try expectError(error.SdlFailed, gamepad.addMapping(mapping));
+        try expect(std.mem.find(u8, err.lastError(), "has nothing after its name") != null);
+        try expectError(error.SdlFailed, gamepad.setMapping(virtual.id, mapping));
+    }
+    // SDL finds the platform field anywhere in a line, in the name too.
+    const line = try mappingFor(&text, guid, "platform:" ++ switch (builtin.target.os.tag) {
+        .macos => "macOS",
+        .linux => "Linux",
+        .windows => "Windows",
+        else => @compileError("name this platform as SDL_GetPlatform does"),
+    }, "\n");
+    const io = try iostream.IoStream.fromConstMem(line);
+    defer io.close() catch {};
+    try expectEqual(@as(usize, 0), try gamepad.addMappingsFromIo(io));
+    try expectError(error.SdlFailed, gamepad.getMappingForGuid(guid));
 }
 
 test "reloadMappings refuses while a gamepad is open, and every handle stays as it was" {

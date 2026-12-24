@@ -55,6 +55,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - SDL's Wayland driver starts on Linux with libxkbcommon from 1.0 on. The build
   had SDL require a function of 1.10, so on an older one, as in Ubuntu 24.04 and
   Debian 13, SDL took X11 or no video driver.
+- `gamepad.setMapping`'s doc says what SDL does: every connected joystick of the
+  GUID takes the mapping, not the one joystick alone. The docs of `setMapping`
+  and `gamepad.addMapping` say that a mapping of the user's stays.
+- `gamepad.addMapping` and `gamepad.setMapping` refuse a mapping with nothing
+  after its name, which made SDL read a byte before a memory block.
 
 ## [0.2.1] - 2026-12-24
 

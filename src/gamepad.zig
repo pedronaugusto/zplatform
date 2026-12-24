@@ -33,6 +33,7 @@
 //! untrusted input SDL parses.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
@@ -796,11 +797,17 @@ pub fn getMappingForId(id: JoystickId) ?ownership.OwnedString {
 }
 
 /// Adds `mapping` to SDL's mappings, or replaces the one for the same
-/// GUID: true when it is new, false when it replaced one. A gamepad open on
-/// that GUID takes it at once (`SDL_EVENT_GAMEPAD_REMAPPED`), and a joystick
-/// connected on it becomes a gamepad (`SDL_EVENT_GAMEPAD_ADDED`). SDL
-/// copies it. Fails for a mapping SDL cannot parse. Any thread may call
-/// it.
+/// GUID: true when it is new. A gamepad open on that GUID takes it at once
+/// (`SDL_EVENT_GAMEPAD_REMAPPED`), and a joystick connected on it becomes a
+/// gamepad (`SDL_EVENT_GAMEPAD_ADDED`). SDL copies it. Fails for a mapping
+/// SDL cannot parse, and for one with nothing after its name. Any thread
+/// may call it.
+///
+/// False is that the GUID has no new mapping, not that `mapping` is in use:
+/// it replaced the one there was, or SDL dropped it. SDL drops it when the
+/// user has a mapping for the GUID in `SDL_HINT_GAMECONTROLLERCONFIG` or its
+/// environment variable, which comes before the app's, and when its own
+/// `hint:` field turns it off. `getMappingForGuid` tells which it was.
 ///
 /// Gamepads of one GUID take the mapping one after the other, each sending
 /// its event as it does. An event watch called for one of them must not ask
@@ -808,6 +815,7 @@ pub fn getMappingForId(id: JoystickId) ?ownership.OwnedString {
 /// The same holds for `addMappingsFromIo`, `addMappingsFromFile` and
 /// `setMapping`.
 pub fn addMapping(mapping: [:0]const u8) Error!bool {
+    try expectFields(mapping);
     return try err.nonNegative(c.gamepad.SDL_AddGamepadMapping(mapping)) == 1;
 }
 
@@ -838,8 +846,34 @@ pub fn addMappingsFromFile(path: [:0]const u8) (IoError || err.TooLong)!usize {
 /// one part way.
 fn addMappingsFromText(text: ownership.Owned([:0]u8)) Error!usize {
     defer text.deinit();
+    // SDL skips a line of spaces, as one with no platform field.
+    var start: usize = 0;
+    while (start < text.items.len) {
+        const end = std.mem.findScalarPos(u8, text.items, start, '\n') orelse text.items.len;
+        const line = text.items[start..end];
+        if (hasNoFields(line)) @memset(line, ' ');
+        start = end + 1;
+    }
     const memory = try IoStream.fromConstMem(text.items);
     return ownership.fromCount(try err.nonNegative(c.gamepad.SDL_AddGamepadMappingsFromIO(memory.toRaw(), true)));
+}
+
+/// Fails for a mapping with nothing after its name. SDL takes it, keeps an
+/// empty text, and reads the byte before that text each time it writes the
+/// mapping out (UPSTREAM.md).
+fn expectFields(mapping: []const u8) Error!void {
+    if (!hasNoFields(mapping)) return;
+    err.setError("the gamepad mapping {s} has nothing after its name", .{mapping});
+    return error.SdlFailed;
+}
+
+/// Whether `mapping` has a GUID and a name, and only white space after them.
+/// One with less SDL refuses itself.
+fn hasNoFields(mapping: []const u8) bool {
+    const name = std.mem.findScalar(u8, mapping, ',') orelse return false;
+    const fields = std.mem.findScalarPos(u8, mapping, name + 1, ',') orelse return false;
+    for (mapping[fields + 1 ..]) |byte| if (!std.ascii.isWhitespace(byte)) return false;
+    return true;
 }
 
 /// Drops the mappings added since gamepads started and loads SDL's own
@@ -889,14 +923,30 @@ pub fn getMappingForGuid(id: Guid) Error!ownership.OwnedString {
     return owned(c.gamepad.SDL_GetGamepadMappingForGUID(id)) orelse error.SdlFailed;
 }
 
-/// Gives joystick `id` `mapping` as its own, ahead of the one for its
-/// GUID. Null gives it SDL's empty mapping (`*,*,`): it stays a gamepad,
-/// named as its joystick, with no input mapped. A gamepad open on it takes
-/// it at once. SDL copies it. Fails for an ID SDL does not know and for a
-/// mapping SDL cannot parse. Any thread may call it.
+/// Replaces the mapping for the GUID of joystick `id`, whatever GUID
+/// `mapping` names. SDL has no mapping for one device: every connected
+/// joystick of that GUID takes it, as two gamepads of one model do, and an
+/// app that maps players' buttons differently does so itself, on what it
+/// reads. Null is SDL's empty mapping (`*,*,`): the joystick stays a
+/// gamepad, named as its joystick, with no input mapped.
+///
+/// A gamepad open on the GUID takes it at once. SDL copies it. A mapping the
+/// user has for the GUID in `SDL_HINT_GAMECONTROLLERCONFIG` stays, and the
+/// call succeeds. Fails for an ID SDL does not know, for a mapping SDL
+/// cannot parse, and for one with nothing after its name. Any thread may
+/// call it.
 pub fn setMapping(id: JoystickId, mapping: ?[:0]const u8) Error!void {
-    return err.ok(c.gamepad.SDL_SetGamepadMapping(@backingInt(id), ownership.cString(mapping)));
+    if (mapping) |text| try expectFields(text);
+    return err.ok(c.gamepad.SDL_SetGamepadMapping(@backingInt(id), mapping orelse nothing_mapped));
 }
+
+/// SDL's empty mapping, with the platform field SDL adds when it writes one
+/// out, so that there is text after the name (`expectFields`).
+const nothing_mapped = "*,*,platform:" ++ switch (builtin.target.os.tag) {
+    .macos => "macOS",
+    .windows => "Windows",
+    else => "Linux",
+} ++ ",";
 
 /// Reads every open gamepad's state and queues its events, as an event
 /// pump does when gamepad events are on. It updates the joysticks too.

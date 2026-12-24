@@ -841,6 +841,29 @@ paths, with the same hashes.
   where `SDL_AddGamepadMapping` takes the same line without one; its header
   doc does not say so. It also counts only new mappings, not replaced ones.
   The wrapper's doc says both, and a test pins them.
+- **`SDL_SetGamepadMapping` maps every joystick of the GUID.** Its header doc
+  says "the current mapping of a joystick", and it uses the instance ID only to
+  read the GUID (`src/joystick/SDL_gamepad.c:2918-2940`):
+  `SDL_PrivateAddMappingForGUID` replaces that GUID's one entry, and
+  `PopMappingChangeTracking` loads it into every connected joystick of the GUID.
+  Two gamepads of one model have one GUID (`include/SDL3/SDL_guid.h:51-54`).
+  `gamepad.setMapping`'s doc says so, and a test with two pads pins it.
+- **An app's mapping never replaces the user's, and SDL reports it as
+  replaced.** `SDL_PrivateAddMappingForGUID` keeps an entry of a higher priority,
+  which one from `SDL_HINT_GAMECONTROLLERCONFIG` has, frees the new text and
+  still says that the mapping existed. `SDL_AddGamepadMapping` then returns 0, as
+  it also does for a mapping its `hint:` field turns off, and
+  `SDL_SetGamepadMapping` true. The docs of `gamepad.addMapping` and
+  `setMapping` say it, and a test pins it.
+- **A mapping with nothing after its name makes SDL read before a memory
+  block.** For `GUID,name,` `SDL_PrivateAddMappingForGUID` keeps an empty text
+  when the GUID has no CRC, and `CreateMappingString` reads
+  `mapping[SDL_strlen(mapping) - 1]` of it (`src/joystick/SDL_gamepad.c:2765`,
+  `:2780`), from `SDL_GetGamepadMappings`, `SDL_GetGamepadMapping` and
+  `SDL_GetGamepadMappingForGUID`. `SDL_SetGamepadMapping` with NULL stores the same
+  empty text. `gamepad.addMapping` and `setMapping` refuse such a mapping,
+  the readers of streams and files skip its line, and `setMapping` with null gives
+  SDL `*,*,` with this platform's `platform:` field.
 - **`SDL_ReloadGamepadMappings` frees the mapping an open gamepad reads.**
   It tracks the open gamepads' mappings (`src/joystick/SDL_gamepad.c:2480-2484`),
   then `SDL_QuitGamepadMappings` frees every mapping, its name and its text
