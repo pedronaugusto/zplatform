@@ -277,11 +277,18 @@ fn countOf(len: usize) c_int {
     return aegis.int.cast(c_int, len) catch std.math.maxInt(c_int);
 }
 
+/// The count `n` from one of SDL's queue calls, which is negative when events
+/// are not running, for most of them without a message.
+fn queueCount(n: c_int) Error!usize {
+    return aegis.int.cast(usize, n) catch {
+        try requireRunning();
+        return error.SdlFailed;
+    };
+}
+
 /// The first `n` events of `buffer`, `n` from SDL.
 fn filled(buffer: []Event, n: c_int) Error![]Event {
-    const len = aegis.int.cast(usize, try err.nonNegative(n)) catch
-        aegis.assert.never("a count nonNegative passed is negative");
-    return buffer[0..len];
+    return buffer[0..try queueCount(n)];
 }
 
 /// Adds `list` to the back of the queue, as SDL's `SDL_PeepEvents` with
@@ -317,8 +324,7 @@ pub fn take(buffer: []Event, range: Range) Error![]Event {
 /// with no buffer. It does not pump. Fails when events are not running.
 /// Any thread may call it.
 pub fn count(range: Range) Error!usize {
-    const n = try err.nonNegative(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw()));
-    return aegis.int.cast(usize, n) catch aegis.assert.never("a count nonNegative passed is negative");
+    return queueCount(c.events.SDL_PeepEvents(null, 0, c.events.SDL_PEEKEVENT, range.first.toRaw(), range.last.toRaw()));
 }
 
 /// Whether an event with a type in `range` is queued, `.only(event_type)`

@@ -50,6 +50,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   restart no longer takes out the new watch of the same context, and two of one
   context removed inside a watch are both gone. A context is not called again
   after `remove` returns, also where a watch or the filter pushed an event.
+- `events.add`, `peek`, `count` and `take` say that events are not running when
+  they fail for that; the first three left the message of an earlier call.
 
 ## [0.2.1] - 2026-12-24
 

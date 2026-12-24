@@ -310,11 +310,19 @@ test "the queue calls fail once events have stopped" {
     finish();
     // A refill finds no queue: the drain is over.
     try expect(batch.next() == null);
+    // SDL has a message of its own only for the first of these.
+    err.setError("left by an earlier call", .{});
     try expectError(error.SdlFailed, events.take(&buffer, .all));
-    try expect(std.mem.find(u8, err.lastError(), "shut down") != null);
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    err.setError("left by an earlier call", .{});
     try expectError(error.SdlFailed, events.peek(&buffer, .all));
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    err.setError("left by an earlier call", .{});
     try expectError(error.SdlFailed, events.count(.all));
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
+    err.setError("left by an earlier call", .{});
     try expectError(error.SdlFailed, events.add(&buffer));
+    try expect(std.mem.find(u8, err.lastError(), "not running") != null);
     var pushed = userEvent(0, 0);
     // SDL sets no error for a push while events are not running: the
     // wrapper must neither call it a filter drop nor leave an older message.
