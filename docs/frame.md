@@ -482,9 +482,8 @@ Nothing in `zplatform.text` allocates or takes a lock, by reading SDL's
 source, but for what a `format` method that `text.print` calls does itself.
 `text.print` formats a text that ends with "..." twice, to tell whether it
 was cut. `text.findIgnoreCase` tries every position in turn: its time grows
-with the product of the two lengths at worst. `text.stepBack` goes back over
-all the continuation bytes before it each time, which costs only on long
-runs of bytes that are not UTF-8.
+with the product of the two lengths at worst. `text.stepBack` reads the last
+4 bytes of the text at most.
 
 ## Random numbers and math
 

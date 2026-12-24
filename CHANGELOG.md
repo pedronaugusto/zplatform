@@ -84,6 +84,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   past the greatest `int`. The first stopped a safe build, and the second found
   no point in it. `getEnclosingPoints` returns `error.TooLong` for points
   further apart than an `int` counts.
+- `text.stepBack` reads the last 4 bytes of the text at most. It read a whole
+  run of stray continuation bytes at each step.
 
 ## [0.2.1] - 2026-12-24
 

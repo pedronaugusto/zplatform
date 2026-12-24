@@ -83,9 +83,12 @@ pub fn step(text: []const u8) ?Step {
 /// continuation byte after it at once, and does not report them. Here each
 /// is a step.
 pub fn stepBack(text: []const u8) ?Step {
-    var at: ?[*]const u8 = text[text.len..].ptr;
-    _ = c.stdinc.SDL_StepBackUTF8(text.ptr, &at);
-    const rest = text[@intFromPtr(at) - @intFromPtr(text.ptr) ..];
+    // No sequence is longer than 4 bytes. SDL would go back over every stray
+    // byte there is, at each step.
+    const end = text[text.len -| 4..];
+    var at: ?[*]const u8 = end[end.len..].ptr;
+    _ = c.stdinc.SDL_StepBackUTF8(end.ptr, &at);
+    const rest = end[@intFromPtr(at) - @intFromPtr(end.ptr) ..];
     // SDL stopped at the last byte that does not continue a sequence. The
     // sequence there reaches the end, or the last byte belongs to none.
     const stray: Step = .{ .codepoint = null, .len = 1 };

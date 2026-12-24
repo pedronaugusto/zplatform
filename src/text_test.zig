@@ -75,6 +75,20 @@ test "stepBack reports a stray byte that SDL steps over" {
     try expectEqual(Step{ .codepoint = 'a', .len = 1 }, text.stepBack(string[0..1]).?);
 }
 
+test "stepBack reads no further back than a sequence is long" {
+    try headless.setUp();
+    // Read to its start at every step, this would take minutes.
+    const run = try std.testing.allocator.alloc(u8, 1 << 20);
+    defer std.testing.allocator.free(run);
+    @memset(run, 0x80);
+    var left = run.len;
+    while (text.stepBack(run[0..left])) |step| {
+        try expectEqual(stray, step);
+        left -= step.len;
+    }
+    try expectEqual(0, left);
+}
+
 test "a text steps back as it steps forward" {
     try headless.setUp();
     const alphabet = [_]u8{ 'a', 0x80, 0x90, 0xC3, 0xE2, 0xF0, 0xF4, 0xFF };
