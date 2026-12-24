@@ -15,8 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `render.Texture.lockToSurface` fails for an area of a packed YUV texture that
   ends within its last pair of pixels.
 - `render.GpuRenderState` has a field `renderer`, the one it was created on.
-- `render.GpuRenderState.destroy` and `setFragmentUniforms` stop the program, in
-  every build, once the state's renderer was destroyed: SDL would read it.
+- `render.GpuRenderState.destroy` and `setFragmentUniforms` stop the program
+  once the state's renderer was destroyed, which SDL would read: in every build,
+  where SDL looks its objects up (`SDL_HINT_INVALID_PARAM_CHECKS` at its default).
 - `events.Watch.token` holds a number of the watch's own as its userdata, not
   the context's address, and a second `events.Watch.remove` of one watch stops
   the program, in every build.
@@ -95,6 +96,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `gpu.Device.createShader` and `createComputePipeline` fail for an entry point
   whose name is not UTF-8, and a debug label or group that is not shows as "not
   UTF-8" on macOS. Each ended the program there.
+- `gpu.Device.createComputePipeline` fails for SPIR-V code with no entry point.
 - `gpu.Device.createGraphicsPipeline` fails on Direct3D 12 for vertex buffers
   listed out of order where that gives an attribute the wrong input rate. SDL
   drew with that rate.
