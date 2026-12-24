@@ -172,6 +172,10 @@ pub fn createRenderer(window: *Window, options: RendererOptions) Error!*Renderer
 /// the renderer's calls belong on the main thread, as every renderer's.
 /// Destroy it with `Renderer.destroy`. `present` flushes the drawing into
 /// the surface.
+///
+/// Leave RLE (`Surface.setRle`) off `target` while the renderer lives. A blit
+/// from it would encode it, and SDL draws points and lines without locking it,
+/// through a pointer that is then null (UPSTREAM.md).
 pub fn createSoftwareRenderer(target: *Surface) Error!*Renderer {
     return Renderer.fromRaw(try err.nonNull(c.render.SDL_CreateSoftwareRenderer(target.toRaw())));
 }

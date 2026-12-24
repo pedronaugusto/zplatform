@@ -280,6 +280,28 @@ test "an icon is converted and refused by the offscreen driver; a shape needs a 
     try expectEqual(@as(?*anyopaque, null), props.get(.SDL_PROP_WINDOW_SHAPE_POINTER, null));
 }
 
+test "an icon's alternate image with RLE is not the one SDL keeps" {
+    try headless.setUp();
+    const window = try start(.{});
+    defer finish(window);
+    const icon = try testSurface(16, 16, 0xFF00FF00);
+    defer icon.destroy();
+    const large = try testSurface(32, 32, 0xFF00FF00);
+    defer large.destroy();
+    try icon.addAlternateImage(large);
+    const shared = large.toRaw().refcount;
+    // The driver refuses the icon that SDL has converted and kept.
+    try expectError(error.SdlFailed, window.setIcon(icon));
+    try expectMessage("not supported");
+    try expectEqual(shared + 1, large.toRaw().refcount);
+
+    try large.setRle(true);
+    try expectError(error.SdlFailed, window.setIcon(icon));
+    try expectMessage("not supported");
+    try expectEqual(shared, large.toRaw().refcount);
+    try expect(large.hasRle());
+}
+
 const Areas = struct {
     calls: u32 = 0,
     window: ?*Window = null,

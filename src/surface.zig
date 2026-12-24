@@ -420,8 +420,10 @@ pub const Surface = opaque {
     /// Turns RLE encoding on or off. An encoded surface blits faster when it
     /// has a color key or alpha, and must be locked to reach its pixels
     /// (`mustLock`). SDL encodes it at the next blit from it that does not
-    /// scale. A scaled blit, `flip`, `premultiplyAlpha`, `clear`, the fills and
-    /// saving as PNG undo the encoding first.
+    /// scale. A scaled blit, `flip`, `premultiplyAlpha`, `clear`, the fills,
+    /// saving as PNG and `convert` to a YUV format undo the encoding first. A
+    /// cursor and a window icon are made of a copy without RLE. Leave it off the
+    /// surface a software renderer draws into (`render.createSoftwareRenderer`).
     pub fn setRle(self: *Surface, enabled: bool) Error!void {
         return err.ok(c.surface.SDL_SetSurfaceRLE(self.toRaw(), enabled));
     }
@@ -560,6 +562,8 @@ pub const Surface = opaque {
     /// with `destroy`. Fails for `pixels.Format.unknown` and a format SDL
     /// cannot convert to.
     pub fn convert(self: *Surface, format: PixelFormat, options: ConvertOptions) Error!*Surface {
+        // SDL converts to YUV from the pixels, which an encoded surface has put away (UPSTREAM.md).
+        if (format.isFourcc()) try self.decode();
         if (options.palette == null and options.colorspace == null and options.props == null)
             return fromRaw(try err.nonNull(c.surface.SDL_ConvertSurface(self.toRaw(), @backingInt(format))));
         // What is not given is what SDL_ConvertSurface passes in its place

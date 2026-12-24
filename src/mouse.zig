@@ -15,10 +15,12 @@ const aegis = @import("aegis");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
+const memory = @import("memory.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const thread_class = @import("thread/class.zig");
 const timer = @import("timer.zig");
+const unlocked = @import("surface/unlocked.zig");
 const video = @import("video.zig");
 const Surface = @import("surface.zig").Surface;
 
@@ -251,31 +253,70 @@ pub fn createCursor(data: []const u8, mask: []const u8, width: c_int, height: c_
     return .fromRaw(try err.nonNull(c.mouse.SDL_CreateCursor(data.ptr, mask.ptr, width, height, hot_x, hot_y)));
 }
 
-/// A cursor from a color image. SDL copies the surface, which the caller
-/// keeps. The surface's `SDL_PROP_SURFACE_HOTSPOT_X_NUMBER` and
+/// A cursor from a color image. The surface stays the caller's, and may be
+/// destroyed after the call. Its `SDL_PROP_SURFACE_HOTSPOT_X_NUMBER` and
 /// `SDL_PROP_SURFACE_HOTSPOT_Y_NUMBER` properties, when set, take the place
 /// of `hot_x` and `hot_y`; the hot spot must lie inside. Alternate images
 /// added with `Surface.addAlternateImage` serve high-density displays.
+///
+/// An image with RLE on (`Surface.setRle`) is copied, since SDL reads the
+/// pixels without locking the surface (UPSTREAM.md). Windows keeps any other
+/// image itself, and reads it when the cursor is first shown and again at
+/// another display scale: while the cursor lives, do not turn RLE on for it,
+/// and a change to its pixels may show.
+///
 /// The caller owns the cursor: free it with `destroy`. Call it on the main
 /// thread.
 pub fn createColorCursor(surface: *Surface, hot_x: c_int, hot_y: c_int) Error!*Cursor {
     thread_class.main();
-    return .fromRaw(try err.nonNull(c.mouse.SDL_CreateColorCursor(surface.toRaw(), hot_x, hot_y)));
+    const copy = try unlocked.copyOf(surface);
+    defer if (copy) |made| made.destroy();
+    const image = copy orelse surface;
+    return .fromRaw(try err.nonNull(c.mouse.SDL_CreateColorCursor(image.toRaw(), hot_x, hot_y)));
 }
 
 /// An animated cursor from `frames`, each the first frame's size, shown in
 /// turn and repeated. The hot spot works as in `createColorCursor`, read
 /// from the first frame. One frame makes a color cursor. Where the
 /// platform has no animated cursors, SDL animates it itself, as it pumps
-/// events. SDL copies the frames; `frames` is mutable only because SDL's
-/// parameter is, and SDL writes nothing to it. The caller owns the cursor:
+/// events. The frames' surfaces are read, copied and kept as
+/// `createColorCursor` says. `frames` is mutable only because SDL's
+/// parameter is, and nothing is written to it. The caller owns the cursor:
 /// free it with `destroy`. Fails for no frames, and with `error.TooLong`
 /// for more than an `int` counts. Call it on the main thread.
 pub fn createAnimatedCursor(frames: []CursorFrameInfo, hot_x: c_int, hot_y: c_int) (Error || err.TooLong)!*Cursor {
     thread_class.main();
     const count = aegis.int.cast(c_int, frames.len) catch return error.TooLong;
-    const raw = mirror.cast([]c.mouse.SDL_CursorFrameInfo, frames);
+    const copies = try unlockedFrames(frames);
+    defer if (copies) |made| destroyFrames(made, frames);
+    const raw = mirror.cast([]c.mouse.SDL_CursorFrameInfo, copies orelse frames);
     return .fromRaw(try err.nonNull(c.mouse.SDL_CreateAnimatedCursor(raw.ptr, count, hot_x, hot_y)));
+}
+
+/// `frames` with a copy in place of each surface SDL must not be given as it
+/// is, or null when there is none. End it with `destroyFrames`.
+fn unlockedFrames(frames: []const CursorFrameInfo) Error!?[]CursorFrameInfo {
+    var copies: ?[]CursorFrameInfo = null;
+    errdefer if (copies) |made| destroyFrames(made, frames);
+    for (frames, 0..) |frame, index| {
+        const copy = try unlocked.copyOf(frame.surface) orelse continue;
+        errdefer copy.destroy();
+        const made = copies orelse (memory.allocator.dupe(CursorFrameInfo, frames) catch {
+            err.outOfMemory();
+            return error.SdlFailed;
+        });
+        copies = made;
+        made[index].surface = copy;
+    }
+    return copies;
+}
+
+/// Ends what `unlockedFrames` made of `frames`: the copies, and their list.
+fn destroyFrames(copies: []CursorFrameInfo, frames: []const CursorFrameInfo) void {
+    for (copies, frames) |copy, frame| {
+        if (copy.surface != frame.surface) copy.surface.destroy();
+    }
+    memory.allocator.free(copies);
 }
 
 /// One of the platform's own cursors. Fails where the video driver has

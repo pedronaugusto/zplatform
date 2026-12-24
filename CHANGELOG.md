@@ -69,7 +69,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `getPixels` is null for one, also where the pixels are the caller's.
 - `Surface.blitScaled` and `blit9Grid` draw from an RLE-encoded surface where
   the clip rectangle cuts them, and leave it its pixels.
-- `Surface.savePng` and `savePngIo` save an RLE-encoded surface.
+- `Surface.savePng` and `savePngIo` save an RLE-encoded surface, and
+  `Surface.convert` takes one to a YUV format.
+- `mouse.createColorCursor`, `createAnimatedCursor` and `Window.setIcon` give
+  SDL a copy of a surface with RLE on, and of an alternate image with it, whose
+  pixels Windows, X11 and Wayland could not read once a blit had encoded it.
+- The documentation of `mouse.createColorCursor` says that Windows keeps the
+  surface and reads it again, and that of `render.createSoftwareRenderer` that
+  its surface must have RLE off.
 - `Surface.blitTiled` draws a scaled tile of which less than one source pixel
   is left at the right or the bottom.
 - Every blit from a YUV or MJPG surface draws its picture, by the surface's

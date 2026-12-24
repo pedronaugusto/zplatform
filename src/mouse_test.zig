@@ -162,6 +162,61 @@ test "a color cursor comes from a surface, and an animated one from frames" {
     try mouse.setCursor(mouse.getDefaultCursor());
 }
 
+/// The allocations SDL makes for a cursor from `image`, through the wrapper or
+/// asked directly.
+fn cursorAllocations(image: *Surface, wrapped: bool) !u64 {
+    const before = headless.counts().allocations;
+    const cursor = if (wrapped)
+        try mouse.createColorCursor(image, 0, 0)
+    else
+        mouse.Cursor.fromRaw(try err.nonNull(c.mouse.SDL_CreateColorCursor(image.toRaw(), 0, 0)));
+    const made = headless.counts().allocations - before;
+    cursor.destroy();
+    return made;
+}
+
+test "SDL is given a copy of an RLE surface for a cursor, and any other as it is" {
+    try headless.requireSeam();
+    const window = try start();
+    defer finish(window);
+    const image = try Surface.create(8, 8, .argb8888);
+    defer image.destroy();
+    // SDL makes the surface's properties once.
+    _ = try image.getProperties();
+    try expectEqual(try cursorAllocations(image, false), try cursorAllocations(image, true));
+
+    try image.fillRect(null, 0xFFFF0000);
+    try image.setColorKey(0);
+    try image.setRle(true);
+    const dst = try Surface.create(8, 8, .argb8888);
+    defer dst.destroy();
+    try image.setBlendMode(.none);
+    try image.blit(null, dst, null);
+    try expect(image.mustLock());
+    try expect(try cursorAllocations(image, true) > try cursorAllocations(image, false));
+    try expect(image.hasRle());
+
+    // The hot spot on the surface counts, from the copy as well.
+    try (try image.getProperties()).setNumber(c.surface.SDL_PROP_SURFACE_HOTSPOT_X_NUMBER, 8);
+    try expectError(error.SdlFailed, mouse.createColorCursor(image, 0, 0));
+    try expectMessage("hot spot");
+    try (try image.getProperties()).setNumber(c.surface.SDL_PROP_SURFACE_HOTSPOT_X_NUMBER, 7);
+
+    // Frames are copied one by one, and the caller's list is not written.
+    _ = try dst.getProperties();
+    const live = headless.counts().live;
+    var frames = [_]mouse.CursorFrameInfo{
+        .{ .surface = dst, .duration = .fromRaw(100) },
+        .{ .surface = image, .duration = .fromRaw(0) },
+    };
+    const animated = try mouse.createAnimatedCursor(&frames, 0, 0);
+    try expectEqual(dst, frames[0].surface);
+    try expectEqual(image, frames[1].surface);
+    try expect(image.hasRle());
+    animated.destroy();
+    try expectEqual(live, headless.counts().live);
+}
+
 test "system cursors are refused by the offscreen driver, and a foreign cursor by setCursor" {
     try headless.setUp();
     const window = try start();

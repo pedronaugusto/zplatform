@@ -27,6 +27,7 @@ test {
     _ = @import("rect_test.zig");
     _ = @import("blend_mode_test.zig");
     _ = @import("surface_test.zig");
+    _ = @import("surface/unlocked_test.zig");
     _ = @import("render_test.zig");
     _ = @import("gpu_test.zig");
     _ = @import("vulkan_test.zig");

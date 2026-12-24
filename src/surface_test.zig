@@ -652,6 +652,26 @@ test "an RLE surface is saved as PNG with its pixels" {
     try expect(src.hasRle());
 }
 
+test "an RLE surface converts to a YUV format" {
+    try headless.setUp();
+    const src = try Surface.create(4, 4, .xrgb8888);
+    defer src.destroy();
+    const dst = try Surface.create(4, 4, .xrgb8888);
+    defer dst.destroy();
+    try src.fillRect(null, src.mapRgb(255, 255, 255));
+    try src.setColorKey(0);
+    try src.setRle(true);
+    try src.blit(null, dst, null);
+    try expect(src.mustLock());
+
+    const yuv = try src.convert(.yuy2, .{});
+    defer yuv.destroy();
+    const back = try yuv.convert(.xrgb8888, .{});
+    defer back.destroy();
+    try expect((try back.readPixel(3, 3)).g > 250);
+    try expect(src.hasRle());
+}
+
 test "a flip moves every row of a surface that is rows alone, or no pixel" {
     try headless.setUp();
     // The surface's data, at the start of a buffer that must stay as it is.

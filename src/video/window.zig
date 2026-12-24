@@ -20,6 +20,7 @@ const mirror = @import("../mirror.zig");
 const ownership = @import("../ownership.zig");
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
+const unlocked = @import("../surface/unlocked.zig");
 const thread_class = @import("../thread/class.zig");
 const display = @import("display.zig");
 
@@ -383,11 +384,18 @@ pub const Window = opaque {
 
     /// Sets the window's icon. SDL keeps a converted copy, so `icon` may be
     /// destroyed after the call. A surface with alternate images for other
-    /// pixel densities gives the window system each of them. Fails where
-    /// the window system has no icons for windows.
+    /// pixel densities gives the window system each of them; SDL shares those
+    /// with `icon` and may read them again when it makes the window anew, so
+    /// do not turn RLE on for one while the window lives. One that has it on
+    /// already is copied. Fails where the window system has no icons for
+    /// windows.
     pub fn setIcon(self: *Window, icon: *Surface) Error!void {
         thread_class.main();
-        return err.ok(c.video.SDL_SetWindowIcon(self.toRaw(), icon.toRaw()));
+        // SDL converts the icon, but reads its alternate images unlocked (UPSTREAM.md).
+        const copy = if (icon.hasAlternateImages()) try unlocked.copyOf(icon) else null;
+        defer if (copy) |made| made.destroy();
+        const image = copy orelse icon;
+        return err.ok(c.video.SDL_SetWindowIcon(self.toRaw(), image.toRaw()));
     }
 
     /// Asks to move the window's top left corner, frame excluded, to

@@ -266,8 +266,33 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   then puts back the null pointer, after which the surface has no pixels.
   `SDL_SavePNG_IO` reads the pixels of an RGBA32 or INDEX8 surface through the
   null pointer (`src/video/SDL_stb.c:486`).
+  `SDL_ConvertSurface` to a YUV format gives the null pointer to a conversion
+  that refuses it (`src/video/SDL_surface.c:1958`).
   `SDL_LockSurface` undoes the encoding, which those methods of `Surface`, the
-  scaled blits and the PNG savers do first.
+  scaled blits, the PNG savers and `convert` do first.
+- **Cursors and window icons are read without a lock.** The cursor drivers read
+  an ARGB8888 surface's pixels as they are: X11
+  (`src/video/x11/SDL_x11mouse.c:107`, `:185`), KMSDRM, and Wayland, each
+  alternate image too (`src/video/wayland/SDL_waylandmouse.c:813`). Windows
+  takes a reference to each frame and reads it, or one of its alternate images,
+  when the cursor is first shown and at each new display scale
+  (`src/video/windows/SDL_windowsmouse.c:164`, `:305`, `:605`), so a blit in
+  between can encode it. A frame over the caller's memory is copied there, with
+  its RLE on, and its alternate images are not. Any other format is converted
+  first (`src/events/SDL_mouse.c:1718`, `:1785`), which reads an encoded surface
+  right and shares its alternate images; so is a window icon
+  (`src/video/SDL_video.c:2975`), whose ARGB8888 alternate images Wayland then
+  reads unlocked (`src/video/wayland/SDL_waylandwindow.c:3145`), again when the
+  window is made anew. `mouse.createColorCursor`, `createAnimatedCursor` and
+  `Window.setIcon` give SDL a copy, never encoded, in place of a surface with
+  RLE on or with such an image. The pixels of a color key are transparent in the
+  copy, as in a converted surface; the cursor drivers draw them where SDL is
+  given the ARGB8888 surface itself.
+- **A software renderer draws points and lines without locking its surface.**
+  `src/render/software/SDL_drawpoint.c`, `SDL_drawline.c` and their blending
+  twins write from the surface's pixel pointer, which is null once a blit from
+  the surface has encoded it. `render.createSoftwareRenderer` says to leave RLE
+  off.
 - **A stretch into a YUV surface checks no rectangle.** `SDL_StretchSurface`
   converts the stretched picture to the address of the destination
   rectangle's corner, before the code that refuses one outside the surface
