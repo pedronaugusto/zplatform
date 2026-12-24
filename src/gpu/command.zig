@@ -26,6 +26,7 @@
 
 const aegis = @import("aegis");
 const std = @import("std");
+const builtin = @import("builtin");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
@@ -137,17 +138,19 @@ pub const CommandBuffer = struct {
     }
 
     /// Marks this point of the command buffer with `text`, for GPU
-    /// debugging tools.
+    /// debugging tools. On macOS a text that is not UTF-8 is shown as "not
+    /// UTF-8".
     pub inline fn insertDebugLabel(self: CommandBuffer, text: [:0]const u8) void {
         self.owner.check();
-        c.gpu.SDL_InsertGPUDebugLabel(self.handle, text.ptr);
+        c.gpu.SDL_InsertGPUDebugLabel(self.handle, label(text).ptr);
     }
 
     /// Opens a group named `name` for GPU debugging tools, until the
     /// matching `popDebugGroup`. A group opened in a pass is closed in it.
+    /// `name` is shown as `insertDebugLabel`'s text is.
     pub inline fn pushDebugGroup(self: CommandBuffer, name: [:0]const u8) void {
         self.owner.check();
-        c.gpu.SDL_PushGPUDebugGroup(self.handle, name.ptr);
+        c.gpu.SDL_PushGPUDebugGroup(self.handle, label(name).ptr);
     }
 
     /// Closes the group the last `pushDebugGroup` opened.
@@ -618,6 +621,14 @@ pub const CopyPass = struct {
         c.gpu.SDL_EndGPUCopyPass(self.handle);
     }
 };
+
+/// `text` as SDL is given it for a debugging tool. On macOS SDL makes a string
+/// of it, which Metal does not take when it is missing, as it is for a text
+/// that is not UTF-8 (UPSTREAM.md). A label is no reason to end a program.
+inline fn label(text: [:0]const u8) [:0]const u8 {
+    if (builtin.target.os.tag != .macos or std.unicode.utf8ValidateSlice(text)) return text;
+    return "not UTF-8";
+}
 
 /// The bytes of `data`, a pointer to one value or a slice, as a uniform
 /// push takes them. A value larger than a uniform buffer is refused at

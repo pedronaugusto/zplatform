@@ -690,6 +690,10 @@ test "fences signal, are waited on all or any, and a buffer is cancelled before 
     cancelled.pushDebugGroup("never run");
     cancelled.insertDebugLabel("never run");
     cancelled.popDebugGroup();
+    // Metal takes no missing string, which these would be (UPSTREAM.md).
+    cancelled.pushDebugGroup("cut \xe2\x9c");
+    cancelled.insertDebugLabel("cut \xe2\x9c");
+    cancelled.popDebugGroup();
     try cancelled.cancel();
     try device.waitForIdle();
     try device.setAllowedFramesInFlight(3);
@@ -717,6 +721,23 @@ test "SDL's refusals reach the caller as errors" {
     // Metal's reason goes only to SDL's log. A failure of this line means
     // SDL sets an error now, and `createShader`'s doc should say so.
     try expectEqual(code.format.msl, std.mem.eql(u8, "an older failure", err.lastError()));
+
+    // An entry point's name that is not UTF-8, before SDL is called.
+    try expectError(error.SdlFailed, device.createShader(&.{
+        .code_size = code.bytes.len,
+        .code = code.bytes.ptr,
+        .entrypoint = "cut \xe2\x9c",
+        .format = code.format,
+        .stage = .vertex,
+    }));
+    try expect(std.mem.find(u8, err.lastError(), "entry point is not UTF-8") != null);
+    try expectError(error.SdlFailed, device.createComputePipeline(&.{
+        .code_size = code.bytes.len,
+        .code = code.bytes.ptr,
+        .entrypoint = "cut \xe2\x9c",
+        .format = code.format,
+    }));
+    try expect(std.mem.find(u8, err.lastError(), "entry point is not UTF-8") != null);
 
     const target = try device.createTexture(&.{ .format = rgba8, .usage = .{ .color_target = true }, .width = 4, .height = 4 });
     defer device.release(target);

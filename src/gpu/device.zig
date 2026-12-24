@@ -149,7 +149,14 @@ pub const Device = opaque {
     /// A count in `info` past the stage's slots (`uniform_buffers_per_stage`
     /// and the rest, `compute_write_textures`, `compute_write_buffers`)
     /// stops the program, in every build: SDL would write past its arrays.
+    /// Fails for an entry point's name that is not UTF-8, and for SPIR-V
+    /// without one, which Vulkan reads all the same.
     pub fn createComputePipeline(self: *Device, info: *const pipeline.ComputePipelineCreateInfo) Error!*ComputePipeline {
+        try expectEntrypoint(info.entrypoint);
+        if (info.entrypoint == null and info.format.spirv) {
+            err.setError("a compute pipeline in SPIR-V needs its entry point's name", .{});
+            return error.SdlFailed;
+        }
         expectStageCounts(info.num_samplers, info.num_readonly_storage_textures, info.num_readonly_storage_buffers, info.num_uniform_buffers);
         aegis.assert.invariant(info.num_readwrite_storage_textures <= command.compute_write_textures and info.num_readwrite_storage_buffers <= command.compute_write_buffers, "zplatform.gpu: a compute pipeline writes more storage textures or buffers than SDL's 8 of each");
         return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUComputePipeline(self.toRaw(), mirror.cast(*const c.gpu.SDL_GPUComputePipelineCreateInfo, info))));
@@ -185,8 +192,10 @@ pub const Device = opaque {
     ///
     /// A count in `info` past the stage's slots (`uniform_buffers_per_stage`
     /// and the rest) stops the program, in every build: SDL would write past
-    /// its arrays once a pipeline uses the shader.
+    /// its arrays once a pipeline uses the shader. Fails for an entry point's
+    /// name that is not UTF-8.
     pub fn createShader(self: *Device, info: *const pipeline.ShaderCreateInfo) Error!*Shader {
+        try expectEntrypoint(info.entrypoint);
         expectStageCounts(info.num_samplers, info.num_storage_textures, info.num_storage_buffers, info.num_uniform_buffers);
         return .fromRaw(try err.nonNull(c.gpu.SDL_CreateGPUShader(self.toRaw(), mirror.cast(*const c.gpu.SDL_GPUShaderCreateInfo, info))));
     }
@@ -422,6 +431,14 @@ fn counted(comptime T: type, list: ?[*]const T, count: u32) []const T {
     if (count == 0) return &.{};
     aegis.assert.invariant(list != null, "zplatform.gpu: a create info counts items in a list that is null");
     return ownership.counted(T, list.?, count);
+}
+
+/// Fails for an entry point's name that is not UTF-8, which ends the program
+/// on macOS (UPSTREAM.md).
+fn expectEntrypoint(name: ?[*:0]const u8) Error!void {
+    if (std.unicode.utf8ValidateSlice(std.mem.span(name orelse return))) return;
+    err.setError("the shader's entry point is not UTF-8", .{});
+    return error.SdlFailed;
 }
 
 /// Stops the program, in every build, when a shader or compute pipeline

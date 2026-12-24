@@ -777,6 +777,17 @@ paths, with the same hashes.
   (`src/gpu/metal/SDL_gpu_metal.m:884-903`) and a refused texture
   (`:1474-1478`) are only logged. The wrappers' docs say so, and a test pins
   it for a shader.
+- **An entry point or a debug label that is not UTF-8 ends the program on
+  macOS.** Metal's backend makes an `NSString` of each unchecked
+  (`src/gpu/metal/SDL_gpu_metal.m:897`, `:1301`, `:1323`), and gives Metal the
+  missing one, which it does not take. `Device.createShader` and
+  `createComputePipeline` fail for such a name on every system.
+  `CommandBuffer.insertDebugLabel` and `pushDebugGroup`, which return nothing,
+  give Metal "not UTF-8" in its place. The names of resources are properties
+  Metal lets be missing. A NULL entry point stands for the backend's own name,
+  but Vulkan's compute pipeline passes the NULL on
+  (`src/gpu/vulkan/SDL_gpu_vulkan.c:6729`), so `createComputePipeline` refuses
+  SPIR-V with none.
 - **SDL does not fall back to a lower sample count**, though the header says
   it does (`include/SDL3/SDL_gpu.h:2795`): each backend passes the count on
   (`src/gpu/vulkan/SDL_gpu_vulkan.c:5799`,

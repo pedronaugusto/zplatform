@@ -92,6 +92,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `hid.Device.getFeatureReport` stays in the caller's buffer on Linux, for a
   Valve controller over Bluetooth too. SDL read or wrote a byte past a buffer
   the report fills.
+- `gpu.Device.createShader` and `createComputePipeline` fail for an entry point
+  whose name is not UTF-8, and a debug label or group that is not shows as "not
+  UTF-8" on macOS. Each ended the program there.
 
 ## [0.2.1] - 2026-12-24
 

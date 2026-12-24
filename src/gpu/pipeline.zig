@@ -279,7 +279,8 @@ pub const ShaderCreateInfo = extern struct {
     code_size: usize,
     /// The code.
     code: ?[*]const u8,
-    /// The entry point's name.
+    /// The entry point's name, in UTF-8. Null is `main` on Vulkan and `main0`
+    /// on Metal. Direct3D 12's code has its own.
     entrypoint: ?[*:0]const u8,
     /// The code's format: one flag.
     format: ShaderFormat,
@@ -588,7 +589,8 @@ pub const ComputePipelineCreateInfo = extern struct {
     code_size: usize,
     /// The code.
     code: ?[*]const u8,
-    /// The entry point's name.
+    /// The entry point's name, in UTF-8. SPIR-V needs one. Null is `main0` on
+    /// Metal, and Direct3D 12's code has its own.
     entrypoint: ?[*:0]const u8,
     /// The code's format: one flag.
     format: ShaderFormat,
