@@ -1136,6 +1136,7 @@ pub const Texture = opaque {
     /// row past the texture (`SDL_render_d3d.c:629`); given planes it does
     /// not.
     fn updateByPlanes(self: *Texture, region: Rect, bytes: []const u8, pitch: c_int) Error!void {
+        thread_class.main();
         const planes = bounds.chromaPlanes(dim(region.h), dim(pitch));
         const first = bytes[blockOffset(planes.first)..].ptr;
         const second = bytes[blockOffset(planes.second)..].ptr;
