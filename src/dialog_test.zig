@@ -193,6 +193,31 @@ test "a filter with no name or pattern never reaches SDL" {
     try expectEqual(live, callback.live());
 }
 
+test "a text that is not UTF-8 never reaches SDL, a location on macOS alone" {
+    try headless.setUp();
+    try refuseDialogs();
+    defer allowDialogs();
+    const live = callback.live();
+    const cut = "cut \xe2\x9c";
+    var answers: Answers = .{};
+    try expectError(error.InvalidUtf8, dialog.showOpenFile(.{ .title = cut }, &answers));
+    try expectError(error.InvalidUtf8, dialog.showSaveFile(.{ .accept = cut }, &answers));
+    try expectError(error.InvalidUtf8, dialog.showOpenFolder(.{ .cancel = cut }, &answers));
+    const filters = [_]dialog.FileFilter{.{ .name = cut, .pattern = "png" }};
+    try expectError(error.InvalidUtf8, dialog.showOpenFile(.{ .filters = &filters }, &answers));
+    try expectEqual(@as(usize, 0), answers.calls);
+    try expectEqual(live, callback.live());
+
+    const here: dialog.OpenFolderOptions = .{ .location = cut };
+    if (builtin.target.os.tag == .macos) {
+        try expectError(error.InvalidUtf8, dialog.showOpenFolder(here, &answers));
+        try expectEqual(@as(usize, 0), answers.calls);
+    } else {
+        try dialog.showOpenFolder(here, &answers);
+        try expectEqual(@as(usize, 1), answers.failures);
+    }
+}
+
 test "a folder dialog that cannot be shown is a failure the context gets once" {
     try headless.requireSeam();
     try refuseDialogs();

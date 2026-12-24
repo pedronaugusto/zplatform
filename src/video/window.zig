@@ -367,9 +367,12 @@ pub const Window = opaque {
         return @fromBackingInt(c.video.SDL_GetWindowFlags(self.toRaw()));
     }
 
-    /// Sets the window's title, in UTF-8. SDL copies it. Fails for a popup.
-    pub fn setTitle(self: *Window, title: [:0]const u8) Error!void {
+    /// Sets the window's title. SDL copies it. Fails for a popup, and with
+    /// `error.InvalidUtf8`, on every system, for a title that is not UTF-8: the
+    /// window keeps the one it has.
+    pub fn setTitle(self: *Window, title: [:0]const u8) (Error || err.InvalidUtf8)!void {
         thread_class.main();
+        try err.utf8(title);
         return err.ok(c.video.SDL_SetWindowTitle(self.toRaw(), title));
     }
 

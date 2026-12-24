@@ -216,9 +216,9 @@ pub fn createGpuRenderer(options: GpuRendererOptions) Error!*Renderer {
 /// recreates it does not make it flash, and then shown unless
 /// `window_options` asked for a hidden one. That shows a native window that
 /// `props` wraps too, which `video.createWindow` leaves as it was. Destroy the renderer, then the
-/// window. On failure neither is left, and `lastError` has the message of
-/// the call that failed.
-pub fn createWindowAndRenderer(window_options: video.WindowOptions, renderer_options: RendererOptions) Error!WindowAndRenderer {
+/// window. On failure neither is left, and for `error.SdlFailed` `lastError` has
+/// the message of the call that failed.
+pub fn createWindowAndRenderer(window_options: video.WindowOptions, renderer_options: RendererOptions) (Error || err.InvalidUtf8)!WindowAndRenderer {
     thread_class.main();
     // Hidden by its property, which SDL adds to the flags, so that the flags
     // the caller gave, in the field or in `props`, stay as they are.

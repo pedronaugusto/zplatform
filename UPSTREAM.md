@@ -231,6 +231,15 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   (`src/video/cocoa/SDL_cocoaclipboard.m:253`), and so does the lookup of a type
   to read (`:305`). `clipboard.setData` returns `error.InvalidUtf8` for one, on
   every system; `hasData` and `getData` find nothing under it.
+- **A title or a label that is not UTF-8 ends the program on macOS.** Window
+  titles (`src/video/cocoa/SDL_cocoawindow.m:2618`), the texts of a message box
+  (`src/video/cocoa/SDL_cocoamessagebox.m:88`, `:89`, `:101`) and those of a file
+  dialog, its location among them (`src/dialog/cocoa/SDL_cocoadialog.m:116`,
+  `:120`, `:166`), become an `NSString` unchecked, and AppKit answers a missing
+  one with an exception. `Window.setTitle`, `video.createWindow`,
+  `render.createWindowAndRenderer`, `message_box` and `dialog` return
+  `error.InvalidUtf8` on every system, for a location on macOS alone: elsewhere it
+  is a path, which on Linux is any bytes. A title in `props` is not looked at.
 - **An offer made in a clipboard cleanup is dropped.** `SDL_CancelClipboardData`
   (`src/video/SDL_clipboard.c:41`) calls the cleanup before it clears the
   fields: a call that sets the clipboard inside it runs the same cleanup again,

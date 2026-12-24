@@ -39,6 +39,23 @@ test "before init, a box is refused where the video driver has none" {
     try expectNoDialog();
 }
 
+test "a text that is not UTF-8 is refused, whichever it is" {
+    try headless.setUp();
+    const cut = "cut \xe2\x9c";
+    const box: message_box.MessageBox = .{ .title = "zplatform", .message = "a message box test", .buttons = &buttons };
+    var titled = box;
+    titled.title = cut;
+    try expectError(error.InvalidUtf8, message_box.show(titled));
+    var told = box;
+    told.message = cut;
+    try expectError(error.InvalidUtf8, message_box.show(told));
+    var labelled = box;
+    labelled.buttons = &.{ buttons[0], .{ .buttonID = 3, .text = cut } };
+    try expectError(error.InvalidUtf8, message_box.show(labelled));
+    try expectError(error.InvalidUtf8, message_box.showSimple(.{ .information = true }, cut, "message", null));
+    try expectError(error.InvalidUtf8, message_box.showSimple(.{ .information = true }, "title", cut, null));
+}
+
 test "with a parent window and a colour scheme, a box is still refused on the offscreen driver" {
     try headless.setUp();
     try init.init(.{ .video = true });

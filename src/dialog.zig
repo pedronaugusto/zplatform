@@ -63,14 +63,17 @@ const Window = @import("video/window.zig").Window;
 ///
 /// `error.EmptyFilter` is a filter whose name is null, or whose pattern is
 /// null or empty, which SDL would read out of bounds. `error.TooLong` is more
-/// filters than an `int` counts.
+/// filters than an `int` counts. `error.InvalidUtf8` is a filter's name that is
+/// not UTF-8, or what `FolderError` says.
 pub const ShowError = FolderError || dialog_options.FilterError;
 
 /// What `showOpenFolder`, which takes no filters, can fail with, before SDL
 /// is asked for a dialog: `error.MainNotReady` before SDL knows its main
-/// thread, and `error.SdlFailed` when the system starts no thread to find
-/// that out, or SDL has no memory for the options.
-pub const FolderError = Error || err.MainNotReady;
+/// thread, `error.InvalidUtf8` for a title or a button's label that is not
+/// UTF-8, and on macOS for such a location, and `error.SdlFailed` when the
+/// system starts no thread to find the main one, or SDL has no memory for the
+/// options.
+pub const FolderError = Error || err.MainNotReady || err.InvalidUtf8;
 
 /// A kind of file the user can choose.
 pub const FileFilter = dialog_options.FileFilter;
@@ -155,8 +158,9 @@ pub fn showOpenFolder(options: OpenFolderOptions, context: anytype) FolderError!
 
 /// Shows the dialog `kind` with `options`, which are one of the three
 /// structs, and their `filters`, checked.
-fn show(kind: c.dialog.SDL_FileDialogType, options: anytype, filters: Filters, context: anytype) Error!void {
+fn show(kind: c.dialog.SDL_FileDialogType, options: anytype, filters: Filters, context: anytype) FolderError!void {
     thread_class.main();
+    try dialog_options.checkTexts(options);
     // SDL's backends copy what they keep of the group before they return.
     const group: PropertyGroup = try .init(null);
     defer group.deinit();

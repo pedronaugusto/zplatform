@@ -139,6 +139,12 @@ test "a window is created, listed, found by its ID, and gone once destroyed" {
     try expectEqual(@as(usize, 0), after.items.len);
 }
 
+test "a title that is not UTF-8 opens no window" {
+    try headless.setUp();
+    try expectError(error.InvalidUtf8, windows.create("cut \xe2\x9c", 64, 64, .{}));
+    try expect(!init.wasInit(.{}).video);
+}
+
 test "the offscreen driver has no popups, of either kind" {
     try headless.setUp();
     try startVideo();

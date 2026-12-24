@@ -2,6 +2,7 @@
 //! `SDL_PROP_FILE_DIALOG_*` properties, typed. `dialog` re-exports the
 //! filter and the three option structs; the rest is not part of the API.
 
+const builtin = @import("builtin");
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
@@ -87,7 +88,7 @@ pub const OpenFolderOptions = struct {
 };
 
 /// Why `Filters.check` refuses a list.
-pub const FilterError = err.TooLong || error{EmptyFilter};
+pub const FilterError = err.TooLong || err.InvalidUtf8 || error{EmptyFilter};
 
 /// The filters as SDL takes them, checked.
 pub const Filters = struct {
@@ -103,13 +104,24 @@ pub const Filters = struct {
     pub fn check(filters: []const FileFilter) FilterError!Filters {
         const count = aegis.int.cast(c_int, filters.len) catch return error.TooLong;
         for (filters) |filter| {
-            if (filter.name == null) return error.EmptyFilter;
+            try err.utf8(std.mem.span(filter.name orelse return error.EmptyFilter));
             const pattern = filter.pattern orelse return error.EmptyFilter;
             if (std.mem.span(pattern).len == 0) return error.EmptyFilter;
         }
         return .{ .items = mirror.cast([]const FileFilter.Raw, filters), .count = count };
     }
 };
+
+/// Fails for a text of `options` that is not UTF-8. macOS makes a string of
+/// each and ends the program for a missing one (UPSTREAM.md). A location is a
+/// path, which on Linux is any bytes, and is only looked at on macOS.
+pub fn checkTexts(options: anytype) err.InvalidUtf8!void {
+    for ([_]?[:0]const u8{ options.title, options.accept, options.cancel }) |given| {
+        if (given) |text| try err.utf8(text);
+    }
+    if (builtin.target.os.tag != .macos) return;
+    if (options.location) |location| try err.utf8(location);
+}
 
 /// Writes into `props` the filters, and each of `options` that differs from
 /// SDL's default. `options` is one of the three structs above; `filters` are

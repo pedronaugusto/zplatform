@@ -178,7 +178,7 @@ pub fn getDisplayForRect(rect: Rect) Error!DisplayId {
 ///     const window = try video.createWindow(.{ .title = "Game", .width = 1280, .height = 720 });
 ///
 /// Destroy it with `Window.destroy`. SDL reads `options` during the call
-/// only.
+/// only. Fails with `error.InvalidUtf8` for a title that is not UTF-8.
 ///
 /// `flags.opengl`, `vulkan` and `metal` prepare the window for that API, and
 /// fail where SDL cannot load it. With none of them, SDL picks one on macOS
@@ -189,8 +189,9 @@ pub fn getDisplayForRect(rect: Rect) Error!DisplayId {
 /// When video is not started, this starts it, and that start, like any
 /// other, needs its own `zplatform.quitSubSystem(.{ .video = true })` or
 /// `zplatform.quit`.
-pub fn createWindow(options: WindowOptions) Error!*Window {
+pub fn createWindow(options: WindowOptions) (Error || err.InvalidUtf8)!*Window {
     thread_class.main();
+    try err.utf8(options.title);
     const group: PropertyGroup = try .init(options.props);
     defer group.deinit();
     try creation.writeWindow(group.props, options);

@@ -297,9 +297,9 @@ function, and leaves a message in a thread-local string (`SDL_GetError`).
   can tell before calling, and a refusal of a state SDL would mishandle
   that the caller can put right and retry: `error.GamepadsOpen` from
   `gamepad.reloadMappings`, `error.AlreadyBound` from the audio binds,
-  `error.SamePath` from the file copies, `error.InvalidUtf8` from the tray's
-  and the clipboard's texts, `error.MainNotReady` from the calls that start a
-  thread (section 14).
+  `error.SamePath` from the file copies, `error.InvalidUtf8` from the texts
+  given to the tray, the clipboard, a window, a message box or a dialog,
+  `error.MainNotReady` from the calls that start a thread (section 14).
 - The message is read with `zplatform.lastError()`, which returns a slice of
   SDL's thread-local buffer. It is to be read right after the call that set
   it. `lastError` says so, and a wrapper makes no other SDL call between the

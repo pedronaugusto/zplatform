@@ -12,6 +12,7 @@
 //! or the main thread when there is none; before `init`, SDL counts every
 //! thread as the main thread, so the check passes anywhere then.
 
+const std = @import("std");
 const c = @import("c.zig");
 const aegis = @import("aegis");
 const err = @import("error.zig");
@@ -123,11 +124,15 @@ pub const MessageBox = struct {
 /// Shows `box` and waits for the user to press a button, then returns
 /// that button's ID. Closing the box without a button returns the ID of
 /// the first button `escapekey_default` marks, or -1 where there is none. SDL
-/// copies what it keeps. Fails where no dialog can be shown, and with
-/// `error.TooLong` for more buttons than SDL's `int` counts.
-pub fn show(box: MessageBox) (Error || err.TooLong)!c_int {
+/// copies what it keeps. Fails where no dialog can be shown, with
+/// `error.TooLong` for more buttons than SDL's `int` counts, and with
+/// `error.InvalidUtf8` for a title, a message or a label that is not UTF-8.
+pub fn show(box: MessageBox) (Error || err.TooLong || err.InvalidUtf8)!c_int {
     thread_class.main();
     const count = aegis.int.cast(c_int, box.buttons.len) catch return error.TooLong;
+    try err.utf8(box.title);
+    try err.utf8(box.message);
+    for (box.buttons) |button| if (button.text) |text| try err.utf8(std.mem.span(text));
     const data: c.messagebox.SDL_MessageBoxData = .{
         .flags = @backingInt(box.flags),
         .window = if (box.window) |w| w.toRaw() else null,
@@ -147,8 +152,11 @@ pub fn show(box: MessageBox) (Error || err.TooLong)!c_int {
 
 /// Shows a message box with one "OK" button, which Return and Escape
 /// press, and waits for the user to close it. `flags` gives its kind.
-/// Fails where no dialog can be shown.
-pub fn showSimple(flags: Flags, title: [:0]const u8, message: [:0]const u8, window: ?*Window) Error!void {
+/// Fails where no dialog can be shown, and with `error.InvalidUtf8` for a title
+/// or a message that is not UTF-8.
+pub fn showSimple(flags: Flags, title: [:0]const u8, message: [:0]const u8, window: ?*Window) (Error || err.InvalidUtf8)!void {
     thread_class.main();
+    try err.utf8(title);
+    try err.utf8(message);
     return err.ok(c.messagebox.SDL_ShowSimpleMessageBox(@backingInt(flags), title, message, if (window) |w| w.toRaw() else null));
 }

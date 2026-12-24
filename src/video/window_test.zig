@@ -107,6 +107,8 @@ test "the title reads back" {
     defer finish(window);
     try window.setTitle("renamed ✓");
     try expectEqualStrings("renamed ✓", window.getTitle());
+    try expectError(error.InvalidUtf8, window.setTitle("cut \xe2\x9c"));
+    try expectEqualStrings("renamed ✓", window.getTitle());
 }
 
 test "show, hide, raise, fullscreen and the state flags" {
