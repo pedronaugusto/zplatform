@@ -17,17 +17,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `render.GpuRenderState` has a field `renderer`, the one it was created on.
 - `render.GpuRenderState.destroy` and `setFragmentUniforms` stop the program, in
   every build, once the state's renderer was destroyed: SDL would read it.
+- `events.Watch.token` holds a number of the watch's own as its userdata, not
+  the context's address, and a second `events.Watch.remove` of one watch stops
+  the program, in every build.
 
 ### Fixed
 
 - The pixels of a surface over a part of a locked texture end inside the
   texture's buffer, and `surface.Surface.flip` from top to bottom moves no pixel
   beside the surface's own.
-- `render.Texture.update` of an MJPG texture asks for one image of `pitch` bytes,
-  as SDL reads it, not for rows, which no image was long enough for. It fails
-  where SDL would decode into memory too short for the image: on a renderer with
-  NV12 textures, for one without streaming access, a part of one, and a size
-  whose NV12 texture cannot be locked whole.
+- `render.Texture.update` of an MJPG texture asks for one image of `pitch`
+  bytes, as SDL reads it, not for rows, which no image was long enough for. It
+  fails where SDL would decode into memory too short for the image: on a
+  renderer with NV12 textures, for one without streaming access, a part of one,
+  and a size whose NV12 texture cannot be locked whole.
 - `render.Texture.lock` and `lockToSurface` of an MJPG texture fail: it has no
   pixels to lock.
 - `surface.Surface.blit9Grid` past the edge of its target leaves a surface its
@@ -43,6 +46,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   and an empty `data`, where they failed with no message.
 - `dialog.showSaveFile` returns `error.InvalidUtf8` on Linux for a location
   whose file name is not UTF-8, over which libdbus ended the program.
+- `events.Watch.remove` ends its own watch and no other: the old one after a
+  restart no longer takes out the new watch of the same context, and two of one
+  context removed inside a watch are both gone. A context is not called again
+  after `remove` returns, also where a watch or the filter pushed an event.
 
 ## [0.2.1] - 2026-12-24
 

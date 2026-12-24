@@ -39,6 +39,7 @@ const thread_class = @import("thread/class.zig");
 const event = @import("events/event.zig");
 const types = @import("events/types.zig");
 const payload = @import("events/payload.zig");
+const record = @import("events/record.zig");
 
 const Error = err.Error;
 
@@ -464,24 +465,26 @@ pub fn setFilter(context: anytype) Filter {
     return .{ .token = pending.commit(), .previous = previous };
 }
 
-/// An event watch from `addWatch`. Remove it with `remove` before its
+/// An event watch from `addWatch`. Remove it with `remove`, once, before its
 /// context goes away.
 pub const Watch = struct {
-    /// The pair SDL holds.
+    /// The pair SDL holds. Its userdata is the watch's own number, not the
+    /// context.
     token: callback.Token(c.events.SDL_EventFilter),
 
-    /// Stops the watch. Once it returns SDL makes no further call to the
-    /// context. Any thread may call it, and so may a watch or the filter, for
-    /// any watch.
+    /// Stops the watch, and no other of the same context. Once it returns
+    /// there is no further call to the context. Any thread may call it, and
+    /// so may a watch or the filter, for any watch. A second call for one
+    /// watch stops the program, in every build.
     ///
     /// An event pushed from inside a watch or the filter makes SDL lose count
-    /// of its watches (UPSTREAM.md). From then until the outermost push
-    /// returns, a removal inside either may be followed by one more call to
-    /// the context removed, and another watch may miss the event or see it
-    /// twice. Keep the context valid until that push has returned.
+    /// of its watches (UPSTREAM.md): when a watch is removed inside either
+    /// after that, and before the outermost push returns, another watch may
+    /// miss the event or see it twice.
     pub fn remove(self: Watch) void {
         c.events.SDL_RemoveEventWatch(self.token.function, self.token.userdata);
         if (filtering != 0) keepCount();
+        callback.view(record.Name, self.token.userdata.?).end();
         self.token.release();
     }
 };
@@ -497,15 +500,31 @@ pub const Watch = struct {
 /// `pub fn watch(self, event: *const events.Event) void`.
 /// It runs on the thread that pushes the event, with SDL's watch-list lock
 /// held: often not the main thread. `context` must stay valid until the
-/// watch is removed. Fails only when SDL cannot grow its list. Any thread
-/// may call it.
+/// watch is removed. One context may have several watches, each with its own
+/// call. Fails only when SDL has no memory for the watch. Any thread may call
+/// it.
 ///
 /// SDL drops the watch when events stop, as it does a filter (`setFilter`):
-/// add it again after a restart, and remove the old one all the same.
+/// add it again after a restart, and remove the old one all the same, in
+/// either order.
 pub fn addWatch(context: anytype) Error!Watch {
-    const adapter = callback.view(WatchAdapter(@TypeOf(context)), context);
-    const pending = callback.stored(c.events.SDL_EventFilter, "watch", adapter);
-    try err.ok(c.events.SDL_AddEventWatch(pending.function, pending.userdata));
+    const Context = @TypeOf(context);
+    const by_pointer = switch (@typeInfo(Context)) {
+        .pointer => |pointer| pointer.size == .one,
+        else => false,
+    };
+    if (!by_pointer) @compileError("an event watch takes a pointer to its context, which outlives the watch, not " ++ @typeName(Context));
+    const method = struct {
+        fn watch(erased: *anyopaque, raw: *c.events.SDL_Event) void {
+            callback.contextOf(Context, erased).watch(mirror.cast(*const Event, raw));
+        }
+    };
+    const name = try record.Name.begin(.{ .context = callback.view(anyopaque, context), .call = method.watch });
+    const pending = callback.stored(c.events.SDL_EventFilter, "watch", name);
+    err.ok(c.events.SDL_AddEventWatch(pending.function, pending.userdata)) catch |failure| {
+        name.end();
+        return failure;
+    };
     return .{ .token = pending.commit() };
 }
 
@@ -554,7 +573,7 @@ threadlocal var filtering: usize = 0;
 fn keepCount() void {
     const kept = c.events.SDL_AddEventWatch(&placeholder, null);
     // SDL has just had room for as many. Without the place it would call the
-    // removed context.
+    // last watch twice.
     aegis.assert.invariant(kept, "zplatform.events: SDL found no memory for its list of watches");
 }
 
@@ -577,20 +596,6 @@ fn SetFilterAdapter(comptime Context: type) type {
             filtering += 1;
             defer filtering -= 1;
             return context.filter(pushed);
-        }
-    };
-}
-
-/// SDL's view of a watch's context. SDL ignores a watch's result.
-fn WatchAdapter(comptime Context: type) type {
-    return opaque {
-        const Self = @This();
-
-        /// SDL's watch callback.
-        pub fn watch(self: *Self, raw: ?*c.events.SDL_Event) bool {
-            const context = callback.contextOf(Context, self);
-            context.watch(mirror.cast(*const Event, raw orelse return true));
-            return true;
         }
     };
 }

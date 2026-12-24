@@ -439,11 +439,12 @@ in every build, ReleaseFast included. SDL would read or write past it.
 
 ### Allocation on frame paths
 
-On these paths the binding allocates nothing of its own and adds no lock: a
-wrapper passes SDL's own structs and a slice's pointer and length, and its
-thread checks are compiled out of ReleaseFast. What SDL itself does on the
-paths a frame takes is measured, and the steady states are pinned by tests
-through the memory seam's counts.
+On these paths the binding allocates nothing of its own and adds no lock, but
+for a short one for each event watch an event is given to: a wrapper passes
+SDL's own structs and a slice's pointer and length, and its thread checks are
+compiled out of ReleaseFast. What SDL itself does on the paths a frame takes is
+measured, and the steady states are pinned by tests through the memory seam's
+counts.
 [docs/frame.md](docs/frame.md) has the lock counts and times for events, the
 GPU frame's locks per backend and what its wrappers compile to, and
 docs/design.md section 8 the rest, with SDL's source lines.

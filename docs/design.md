@@ -201,7 +201,8 @@ src/
   init.zig hints.zig properties.zig log.zig version.zig assert.zig guid.zig platform.zig
   video.zig video/    Window, Display, GL and EGL glue
   message_box.zig
-  events.zig events/  the queue, Event and its payloads, event types
+  events.zig events/  the queue, Event and its payloads, event types; record.zig:
+                  the watches added, by the numbers SDL is given for them
   keyboard.zig keyboard/  mouse.zig touch.zig pen.zig
   joystick.zig gamepad.zig  joysticks, virtual joysticks and gamepads
   haptic.zig sensor.zig hid.zig  force feedback, device sensors, HIDAPI
@@ -497,7 +498,9 @@ How long the callback lives decides its shape in Zig:
   window hit-testing, tray entries, property cleanup, `SDL_RunOnMainThread`)
   takes a pointer to a context type. Registration returns a token that holds
   the `(thunk, userdata)` pair SDL needs for removal, so the removal call
-  cannot name a different pair. Some shapes differ:
+  cannot name a different pair. An event watch's userdata is a number of its own
+  and not the context, since SDL would take one watch of a context for another
+  (UPSTREAM.md). Some shapes differ:
   - **One slot SDL replaces** (the log output function, the assertion
     handler): the token also holds the pair it replaced, and `remove` puts
     that back. Tokens nest, and removing one that is not the latest stops
@@ -607,8 +610,9 @@ and `quit(*App, Outcome)`.
 ## 8. Frame-time behaviour
 
 A game engine's bar: no allocations and no hidden locks on per-frame paths.
-zplatform cannot remove SDL's locks, but it can add none of its own, use the
-path with the fewest locks, and measure the rest and write it down.
+zplatform cannot remove SDL's locks, but it can add none of its own (an event
+watch alone has one, held while its context is looked up), use the path with the
+fewest locks, and measure the rest and write it down.
 
 **The binding's own cost is zero.** A wrapper is one extern call:
 

@@ -23,7 +23,7 @@ counts are the same):
 | `events.poll`, until it returns null | 16 events | 19 in all: the callbacks lock once, the queue lock 18 times |
 | `events.pollEvents(buffer)` | empty | 2: the callbacks lock and the queue lock |
 | `events.pollEvents(buffer)` | 16 events | 2, the same: one pump, then one take of the whole batch |
-| `events.push` | any | 1 each: the queue lock, plus the watch list's lock when a filter or watch is set |
+| `events.push` | any | 1 each: the queue lock, plus the watch list's lock when a filter or watch is set, and for each watch the wrapper's own spinlock |
 
 `poll` pumps on its first call and again after each call that found
 the queue empty, so a loop that polls until null takes the queue lock
@@ -46,7 +46,10 @@ frame's events avoids both: 64 events are 8 KiB.
 
 A filter set with `events.setFilter` and each watch from `events.addWatch`
 run under the watch list's lock (`SDL_event_watchers.lock`), on the thread
-that queues the event, once per event. Both setters say so.
+that queues the event, once per event. Both setters say so. For each watch
+the wrapper then finds the context by the watch's number, in a list of all the
+watches, under a spinlock of its own that it opens before the context is
+called.
 
 ### Time
 

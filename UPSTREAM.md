@@ -1936,8 +1936,15 @@ paths, with the same hashes.
   watch clears the mark when its own round ends (`:75`), so a later removal in
   the outer round does the same. Inside the filter `events.Watch.remove` puts a
   watch that does nothing in the free place, which takes itself out when it is
-  called. Its doc says how long a context must live when a watch or the filter
-  pushes.
+  called. A context is not called for its removed watch, since SDL holds a number
+  for it (the next bullet); the docs say what a push inside a watch or the
+  filter does to the others.
+- **SDL cannot tell two watches of one context apart.** A removal takes out the
+  first watch with the function and userdata it is given
+  (`src/events/SDL_eventwatch.c:127-138`): after a restart that is the new watch
+  in place of the old, and while the watches run it only marks one, and marks the
+  same one for the second removal, whose watch stays. `events.addWatch` gives
+  SDL a number of the watch's own as its userdata (`src/events/record.zig`).
 
 ## Headers the toolchains lack
 

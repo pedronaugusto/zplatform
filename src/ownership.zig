@@ -294,11 +294,12 @@ pub fn objectPointer(comptime T: type, pointer: *anyopaque) *T {
     return @ptrCast(pointer);
 }
 
-/// The struct `T` at `pointer`, which the package put in an SDL property as
-/// `void *` from a `*T` of SDL's.
+/// The struct `T` at `pointer`: one the package put in an SDL property as
+/// `void *` from a `*T`, or a block of `@sizeOf(T)` bytes from `SDL_malloc`,
+/// not yet written.
 pub fn structPointer(comptime T: type, pointer: *anyopaque) *T {
-    if (@typeInfo(T) != .@"struct") @compileError("structPointer takes one of SDL's structs, not " ++ @typeName(T));
-    // safe: the property holds the address of a T, which has T's alignment.
+    if (@typeInfo(T) != .@"struct") @compileError("structPointer takes a struct, not " ++ @typeName(T));
+    // safe: the property holds the address of a T, and SDL_malloc aligns a block for any type.
     return @ptrCast(@alignCast(pointer));
 }
 

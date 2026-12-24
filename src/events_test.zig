@@ -563,6 +563,95 @@ test "a watch removed inside another watch is not called again" {
     try expectEqual(baseline, callback.live());
 }
 
+test "a watch removed after a restart leaves the new watch of the same context" {
+    try headless.setUp();
+    const baseline = callback.live();
+    var counter: Counter = .{};
+    try start();
+    const old = events.addWatch(&counter) catch |failure| {
+        finish();
+        return failure;
+    };
+    finish();
+
+    try start();
+    defer finish();
+    const new = try events.addWatch(&counter);
+    old.remove();
+    counter.count = 0;
+    var pushed = eventOf(.quit);
+    try events.push(&pushed);
+    try expectEqual(@as(usize, 1), counter.count);
+    new.remove();
+    try events.push(&pushed);
+    try expectEqual(@as(usize, 1), counter.count);
+    try expectEqual(baseline, callback.live());
+}
+
+/// Removes both `targets` the first time it runs.
+const PairEnder = struct {
+    targets: ?[2]events.Watch = null,
+
+    pub fn watch(self: *PairEnder, _: *const Event) void {
+        const targets = self.targets orelse return;
+        self.targets = null;
+        for (targets) |target| target.remove();
+    }
+};
+
+test "one context's two watches are each removed inside another watch" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const baseline = callback.live();
+    var counter: Counter = .{};
+    var ender: PairEnder = .{};
+    const first = try events.addWatch(&counter);
+    const second = try events.addWatch(&counter);
+    const ending = try events.addWatch(&ender);
+    var pushed = eventOf(.quit);
+    try events.push(&pushed);
+    try expectEqual(@as(usize, 2), counter.count);
+    ender.targets = .{ first, second };
+    try events.push(&pushed);
+    try expectEqual(@as(usize, 4), counter.count);
+    try events.push(&pushed);
+    try expectEqual(@as(usize, 4), counter.count);
+    ending.remove();
+    try expectEqual(baseline, callback.live());
+}
+
+/// Pushes an event and then removes `target`, the first time it runs.
+const PushEnder = struct {
+    target: ?events.Watch = null,
+
+    pub fn watch(self: *PushEnder, _: *const Event) void {
+        const target = self.target orelse return;
+        self.target = null;
+        var pushed = eventOf(.key_up);
+        events.push(&pushed) catch {};
+        target.remove();
+    }
+};
+
+test "a watch removed after a push inside another watch is not called again" {
+    try headless.setUp();
+    try start();
+    defer finish();
+    const baseline = callback.live();
+    var ender: PushEnder = .{};
+    var counter: Counter = .{};
+    const ending = try events.addWatch(&ender);
+    ender.target = try events.addWatch(&counter);
+    var pushed = eventOf(.quit);
+    try events.push(&pushed);
+    // The event pushed inside, and not the one around it.
+    try expectEqual(@as(usize, 1), counter.count);
+    try expectEqual(EventType.key_up, counter.types[0]);
+    ending.remove();
+    try expectEqual(baseline, callback.live());
+}
+
 const OddCodes = struct {
     pub fn filter(_: OddCodes, event: *Event) bool {
         return @rem(event.user.code, 2) == 0;
