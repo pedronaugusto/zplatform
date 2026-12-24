@@ -52,6 +52,10 @@ test "a text that is not UTF-8 is refused, whichever it is" {
     var labelled = box;
     labelled.buttons = &.{ buttons[0], .{ .buttonID = 3, .text = cut } };
     try expectError(error.InvalidUtf8, message_box.show(labelled));
+    // No label is a string AppKit makes of null, which ends the program.
+    labelled.buttons = &.{ buttons[0], .{ .buttonID = 4, .text = null } };
+    try expectError(error.SdlFailed, message_box.show(labelled));
+    try expect(std.mem.find(u8, err.lastError(), "button 4 has no label") != null);
     try expectError(error.InvalidUtf8, message_box.showSimple(.{ .information = true }, cut, "message", null));
     try expectError(error.InvalidUtf8, message_box.showSimple(.{ .information = true }, "title", cut, null));
 }
@@ -103,12 +107,16 @@ test "a box closed without a button answers with the Escape button, or -1" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     // On Wayland SDL shows a box through zenity, which prints the button's
-    // label, or nothing when its window is closed.
+    // label, or nothing when its window is closed. SDL names an "OK" button of
+    // its own in one argument, and one it is given in two.
     try tmp.dir.writeFile(std.testing.io, .{
         .sub_path = "zenity",
         .data =
         \\#!/bin/sh
         \\if [ "$1" = --version ]; then echo 4.0.1; exit 0; fi
+        \\for argument in "$@"; do
+        \\  if [ "$argument" = --extra-button=OK ]; then exit 255; fi
+        \\done
         \\exit 1
         \\
         ,
@@ -125,6 +133,9 @@ test "a box closed without a button answers with the Escape button, or -1" {
     var box: message_box.MessageBox = .{ .title = "zplatform", .message = "a message box test", .buttons = &buttons };
     try expectEqual(2, try message_box.show(box));
     box.buttons = buttons[0..1];
+    try expectEqual(-1, try message_box.show(box));
+    // SDL is given the "OK" button of a box of none.
+    box.buttons = &.{};
     try expectEqual(-1, try message_box.show(box));
 }
 

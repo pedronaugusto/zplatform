@@ -68,7 +68,7 @@ pub const Button = extern struct {
     flags: ButtonFlags = .{},
     /// The app's own ID for it, which `show` returns when it is pressed.
     buttonID: c_int,
-    /// Its label, in UTF-8.
+    /// Its label, in UTF-8. SDL's type allows null, which `show` refuses.
     text: ?[*:0]const u8,
 
     /// SDL's type, which this one mirrors field for field.
@@ -114,7 +114,8 @@ pub const MessageBox = struct {
     title: [:0]const u8,
     /// Its message, in UTF-8.
     message: [:0]const u8,
-    /// Its buttons.
+    /// Its buttons. With none, it has one "OK" button, which Return and
+    /// Escape press and whose ID is -1.
     buttons: []const Button,
     /// Its colours, or null for the system's. Only SDL's own X11 dialog
     /// reads them.
@@ -124,31 +125,47 @@ pub const MessageBox = struct {
 /// Shows `box` and waits for the user to press a button, then returns
 /// that button's ID. Closing the box without a button returns the ID of
 /// the first button `escapekey_default` marks, or -1 where there is none. SDL
-/// copies what it keeps. Fails where no dialog can be shown, with
-/// `error.TooLong` for more buttons than SDL's `int` counts, and with
-/// `error.InvalidUtf8` for a title, a message or a label that is not UTF-8.
+/// copies what it keeps. Fails where no dialog can be shown and for a button
+/// with no label, with `error.TooLong` for more buttons than SDL's `int`
+/// counts, and with `error.InvalidUtf8` for a title, a message or a label that
+/// is not UTF-8.
 pub fn show(box: MessageBox) (Error || err.TooLong || err.InvalidUtf8)!c_int {
     thread_class.main();
-    const count = aegis.int.cast(c_int, box.buttons.len) catch return error.TooLong;
+    // Never SDL's own empty list (UPSTREAM.md).
+    const buttons: []const Button = if (box.buttons.len != 0) box.buttons else &.{ok};
+    const count = aegis.int.cast(c_int, buttons.len) catch return error.TooLong;
     try err.utf8(box.title);
     try err.utf8(box.message);
-    for (box.buttons) |button| if (button.text) |text| try err.utf8(std.mem.span(text));
+    for (buttons) |button| {
+        const text = button.text orelse {
+            err.setError("the message box's button {d} has no label", .{button.buttonID});
+            return error.SdlFailed;
+        };
+        try err.utf8(std.mem.span(text));
+    }
     const data: c.messagebox.SDL_MessageBoxData = .{
         .flags = @backingInt(box.flags),
         .window = if (box.window) |w| w.toRaw() else null,
         .title = box.title,
         .message = box.message,
         .numbuttons = count,
-        .buttons = mirror.cast([*]const c.messagebox.SDL_MessageBoxButtonData, box.buttons.ptr),
+        .buttons = mirror.cast([*]const c.messagebox.SDL_MessageBoxButtonData, buttons.ptr),
         .colorScheme = box.color_scheme,
     };
     // The dialogs of Linux leave it as it is when they are closed (UPSTREAM.md).
-    var pressed: c_int = for (box.buttons) |button| {
+    var pressed: c_int = for (buttons) |button| {
         if (button.flags.escapekey_default) break button.buttonID;
     } else -1;
     try err.ok(c.messagebox.SDL_ShowMessageBox(&data, &pressed));
     return pressed;
 }
+
+/// The button of a box given none.
+const ok: Button = .{
+    .flags = .{ .returnkey_default = true, .escapekey_default = true },
+    .buttonID = -1,
+    .text = "OK",
+};
 
 /// Shows a message box with one "OK" button, which Return and Escape
 /// press, and waits for the user to close it. `flags` gives its kind.

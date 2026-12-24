@@ -64,6 +64,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   first frame through the empty list's pointer.
 - `mouse.setRelativeTransform` fails while video is not running. SDL took the
   transform and forgot it as video started, so it was never called.
+- `message_box.show` with no buttons shows one "OK" button and returns -1. On
+  macOS SDL read the ID of a button that was not there.
+- `message_box.show` fails for a button whose label is null, which ended the
+  program on macOS.
 
 ## [0.2.1] - 2026-12-24
 

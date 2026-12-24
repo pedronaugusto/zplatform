@@ -276,6 +276,14 @@ paths, with the same hashes.
   (`src/video/x11/SDL_x11toolkit.c:1630`): both return true and leave
   `buttonid` as the caller set it. `message_box.show` sets it to that button's
   ID beforehand.
+- **A message box of no buttons, or of one with no label, faults on macOS.**
+  `SDL_ShowMessageBox` takes an empty list. Zenity's box then shows an "OK"
+  button (`src/dialog/unix/SDL_zenitymessagebox.c:141`), and so does AppKit's,
+  but `src/video/cocoa/SDL_cocoamessagebox.m:121` answers with the ID of the
+  first button of the list all the same. A label that is null becomes an
+  `NSString` unchecked (`:101`), which AppKit refuses with an exception.
+  `message_box.show` gives SDL an "OK" button of its own for an empty list, and
+  refuses a button with no label.
 - **A blit reads a YUV or MJPG surface as plain pixels.** The blitter for two
   colorspaces is chosen before the formats are looked at
   (`src/video/SDL_blit.c:223`), and takes the format's masks and bits
