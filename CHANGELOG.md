@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
 ### Breaking
 
 - `surface.Surface.getPixels` of a surface over memory that is not SDL's, from
