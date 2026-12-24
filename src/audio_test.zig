@@ -281,6 +281,29 @@ test "a stream bound to the dummy device drains, and binding follows SDL's rules
     try expectMessage("not raw physical devices");
 }
 
+test "a stream listed twice is unbound once, and its device goes on" {
+    try headless.setUp();
+    try init.init(flags);
+    defer init.quitSubSystem(flags);
+    const device = try AudioDeviceId.default_playback.open(null);
+    defer device.close();
+    const stream = try audio.createStream(stereo, null);
+    defer stream.destroy();
+    const other = try audio.createStream(stereo, null);
+    defer other.destroy();
+    try device.bindStreams(&.{ stream, other });
+    audio.unbindStreams(&.{ stream, other, stream, stream });
+    try expect(stream.getDevice() == null and other.getDevice() == null);
+
+    // The device's thread takes its lock for every buffer: had this thread
+    // kept one, nothing would drain the stream.
+    try device.bindStream(stream);
+    const samples: [480 * 2]f32 = @splat(0);
+    try stream.putSamples(f32, &samples);
+    try stream.flush();
+    try waitFor(stream, drained);
+}
+
 /// A get callback that feeds `additional` bytes of silence, counting its
 /// calls and noting its thread.
 const Feeder = struct {

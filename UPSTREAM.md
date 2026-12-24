@@ -930,6 +930,13 @@ paths, with the same hashes.
   misuse does not compile (the build's `device-stream-misuse-*` checks);
   a test pins the half unbind through the raw layer, closing the device
   before destroying the stream.
+- **Unbinding a stream listed twice keeps its device locked.**
+  `SDL_UnbindAudioStreams` locks the device of each stream listed
+  (`src/audio/SDL_audio.c:2173`), and unlocks it through the stream's
+  `bound_device`, which the first unlock clears (`:2210-2215`): the second is
+  skipped, the calling thread keeps the device's recursive lock, and the
+  device's thread and every other caller wait for good. `audio.unbindStreams`
+  gives SDL each stream once.
 - **Binding a bound stream trips one of SDL's own assertions.**
   `SDL_BindAudioStreams` checks each stream with
   `SDL_assert((stream->bound_device == NULL) == ((stream->prev_binding == NULL) || (stream->next_binding == NULL)))`

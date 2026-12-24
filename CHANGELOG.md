@@ -35,6 +35,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `render.Renderer.createGpuRenderState` fails with `error.TooLong` for a list
   longer than a fragment shader has slots, of which SDL bound nothing at any
   draw, and says so of the slot a draw's own texture takes.
+- `audio.unbindStreams` given one stream twice no longer leaves its device
+  locked, which stopped the device's thread and every other caller.
 
 ## [0.2.1] - 2026-12-24
 

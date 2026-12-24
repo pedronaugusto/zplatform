@@ -1105,17 +1105,28 @@ pub fn openDeviceStream(id: DeviceId, spec: ?Spec) Error!*DeviceStream {
 }
 
 /// Unbinds every stream of `streams` from its device, as `Stream.unbind`
-/// does each, taking each device's lock once. A `DeviceStream` does not
-/// compile here.
+/// does each, in one step for the devices that play them. A stream listed
+/// twice is unbound once; each is compared with those before it, quadratic
+/// in the count. A `DeviceStream` does not compile here.
 pub fn unbindStreams(streams: []const *Stream) void {
     var rest = streams;
     while (rest.len > 0) {
-        const part = rest[0..@min(rest.len, max_streams)];
+        // SDL locks a stream's device once for each time it is listed, and
+        // unlocks it once (UPSTREAM.md).
+        const part = rest[0..@min(untilRepeat(rest), max_streams)];
         const raw = mirror.cast([]const *c.audio.SDL_AudioStream, part);
         // safe: part.len is at most max_streams, SDL's int.
         c.audio.SDL_UnbindAudioStreams(ownership.nullablePointers(c.audio.SDL_AudioStream, raw), @intCast(part.len));
         rest = rest[part.len..];
     }
+}
+
+/// How many of `streams`, from the first, come before one already among them.
+fn untilRepeat(streams: []const *Stream) usize {
+    for (streams, 0..) |stream, i| {
+        if (std.mem.findScalar(*Stream, streams[0..i], stream) != null) return i;
+    }
+    return streams.len;
 }
 
 /// The most streams one SDL call takes: its count is an `int`.
