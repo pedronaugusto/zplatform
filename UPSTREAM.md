@@ -819,6 +819,14 @@ paths, with the same hashes.
   (`0xFFFF`). The counter also grows on every call, refused or not, and is
   never reset, even by `SDL_Quit`. `events.register` returns null for
   a block that does not fit, and a test pins it.
+- **`SDL_PointInRect` and `SDL_GetRectEnclosingPoints` add without a check.**
+  The other functions refuse a rectangle whose far edge an `int` may not hold
+  (`src/video/SDL_rect.c`, `SDL_RectCanOverflow`). These two add up `x + w`
+  (`include/SDL3/SDL_rect.h`, `src/video/SDL_rect_impl.h:218`), and the second
+  the size of what it found (`:290`), which C leaves undefined past an `int`. The
+  inline in `src/c/rect.zig` adds in 64 bits. `rect.getEnclosingPoints` cuts the
+  far edges of the clip to the greatest `int`, and returns `error.TooLong` for
+  points further apart than one.
 - **`SDL_TimeToDateTime` is wrong about a time with a part of a second.** On
   Windows `utc_offset` is the time the local fields name, cut to milliseconds,
   less the whole time (`src/time/windows/SDL_systime.c:137-141`), so it is one

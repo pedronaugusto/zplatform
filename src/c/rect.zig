@@ -35,7 +35,8 @@ pub inline fn SDL_RectToFRect(rect: ?*const SDL_Rect, frect: ?*SDL_FRect) void {
 pub inline fn SDL_PointInRect(p: ?*const SDL_Point, r: ?*const SDL_Rect) bool {
     const pt = p orelse return false;
     const rc = r orelse return false;
-    return pt.x >= rc.x and pt.x < rc.x + rc.w and pt.y >= rc.y and pt.y < rc.y + rc.h;
+    // In 64 bits: C leaves a far edge past what an int holds undefined.
+    return pt.x >= rc.x and pt.x < @as(i64, rc.x) + rc.w and pt.y >= rc.y and pt.y < @as(i64, rc.y) + rc.h;
 }
 
 pub inline fn SDL_RectEmpty(r: ?*const SDL_Rect) bool {

@@ -77,6 +77,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `time.toDateTime` converts every time from the first whole second of `Time`'s
   range on, and refuses one before that. On Linux and macOS a time in the first
   second gave a date in 2262.
+- `rect.pointIn` and `rect.getEnclosingPoints` take a rectangle that reaches
+  past the greatest `int`. The first stopped a safe build, and the second found
+  no point in it. `getEnclosingPoints` returns `error.TooLong` for points
+  further apart than an `int` counts.
 
 ## [0.2.1] - 2026-12-24
 

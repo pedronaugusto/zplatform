@@ -12,8 +12,9 @@
 //! SDL refuses a rectangle "out of range", whose math could overflow: one
 //! with `x` or `y` at or past ±2^30 (half of `int`), or `w` or `h` at or
 //! past 2^30. The same bound holds for float rectangles. Each function says
-//! what a refusal returns.
+//! what a refusal returns; one that says nothing takes any rectangle.
 
+const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
@@ -77,13 +78,28 @@ pub fn getUnion(a: Rect, b: Rect) Error!Rect {
 
 /// The smallest rectangle that holds every point of `points` that lies in
 /// `clip`, or every point when `clip` is null. Null when no point does, or
-/// `points` is empty (SDL then sets `lastError`). Fails with
-/// `error.TooLong` for more points than an `int` counts.
+/// `points` is empty (SDL then sets `lastError`). A far edge of `clip` past
+/// the greatest `int` counts as that. Fails with `error.TooLong` for more
+/// points than an `int` counts, and for points further apart than one.
 pub fn getEnclosingPoints(points: []const Point, clip: ?Rect) err.TooLong!?Rect {
     const count = aegis.int.cast(c_int, points.len) catch return error.TooLong;
     var result: Rect = undefined;
-    const clip_ptr: ?*const Rect = if (clip) |*r| r else null;
-    return if (c.rect.SDL_GetRectEnclosingPoints(points.ptr, count, clip_ptr, &result)) result else null;
+    const within: ?Rect = if (clip) |r| inRange(r) else null;
+    const clip_ptr: ?*const Rect = if (within) |*r| r else null;
+    if (!c.rect.SDL_GetRectEnclosingPoints(points.ptr, count, clip_ptr, &result)) return null;
+    // A size past an int's, which SDL lets wrap (UPSTREAM.md).
+    if (result.w <= 0 or result.h <= 0) return error.TooLong;
+    return result;
+}
+
+/// `r` with its far edges no further than the greatest `int`. SDL adds them up
+/// unchecked in `SDL_GetRectEnclosingPoints` alone (UPSTREAM.md).
+fn inRange(r: Rect) Rect {
+    const greatest = std.math.maxInt(c_int);
+    var cut = r;
+    if (r.x > 0) cut.w = @min(r.w, greatest - r.x);
+    if (r.y > 0) cut.h = @min(r.h, greatest - r.y);
+    return cut;
 }
 
 /// The part of the line from `start` to `end` that lies in `r`, its ends

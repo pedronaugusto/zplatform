@@ -29,6 +29,19 @@ test "an integer rectangle holds its near edges, not its far ones" {
     try expectEqual(FRect{ .x = 1, .y = 2, .w = 3, .h = 4 }, rect.toFRect(r));
 }
 
+test "a rectangle that reaches past the greatest int holds what lies in it" {
+    try headless.setUp();
+    const rest: Rect = .{ .x = 10, .y = 10, .w = max, .h = max };
+    try expect(rect.pointIn(.{ .x = 20, .y = 20 }, rest));
+    try expect(rect.pointIn(.{ .x = max, .y = max }, rest));
+    try expect(!rect.pointIn(.{ .x = 9, .y = 20 }, rest));
+    const points = [_]Point{ .{ .x = 20, .y = 20 }, .{ .x = 9, .y = 30 }, .{ .x = 22, .y = 25 } };
+    try expectEqual(@as(?Rect, .{ .x = 20, .y = 20, .w = 3, .h = 6 }), try rect.getEnclosingPoints(&points, rest));
+    // A rectangle around these two is wider than an int.
+    const apart = [_]Point{ .{ .x = -max, .y = 0 }, .{ .x = max, .y = 0 } };
+    try expectError(error.TooLong, rect.getEnclosingPoints(&apart, null));
+}
+
 test "intersections and unions, and SDL's refusal on overflow" {
     try headless.setUp();
     const a: Rect = .{ .x = 0, .y = 0, .w = 4, .h = 4 };
