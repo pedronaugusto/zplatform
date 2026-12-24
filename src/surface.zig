@@ -435,6 +435,12 @@ pub const Surface = opaque {
 
     /// Sets the pixel value that a blit leaves out, or clears it for null.
     /// The key is a pixel value of the surface's format (`mapRgb`).
+    ///
+    /// Not every blit that scales heeds it: with `ScaleMode.linear`, or where
+    /// the clip rectangle cuts the picture, the pixels of the key are drawn
+    /// (`blitScaled`), and `stretch` draws them always. To scale with a color
+    /// left out, `convert` the surface to a format with alpha once, which turns
+    /// the key into transparent pixels.
     pub fn setColorKey(self: *Surface, key: ?u32) Error!void {
         return err.ok(c.surface.SDL_SetSurfaceColorKey(self.toRaw(), key != null, key orelse 0));
     }
@@ -552,7 +558,9 @@ pub const Surface = opaque {
     }
 
     /// A copy of the surface scaled to `width` by `height`. The caller owns
-    /// the copy: free it with `destroy`.
+    /// the copy: free it with `destroy`. Of a surface with a color key it has
+    /// every pixel, and 0 for a key, whatever the surface's was (UPSTREAM.md):
+    /// set the copy's own.
     pub fn scale(self: *Surface, width: c_int, height: c_int, mode: ScaleMode) Error!*Surface {
         return fromRaw(try err.nonNull(c.surface.SDL_ScaleSurface(self.toRaw(), width, height, @backingInt(mode))));
     }
@@ -671,6 +679,14 @@ pub const Surface = opaque {
     /// `dst_rect` of `dst` (the whole of it for null), scaling by `mode`
     /// and blending by this surface's modes, both cut to their clip
     /// rectangles. Neither surface may be locked.
+    ///
+    /// SDL heeds the color key here only in part (UPSTREAM.md). `.nearest` and
+    /// `.pixelart` leave its pixels out. `.linear` draws them; from a format that
+    /// is not of 4 bytes a pixel, and from `.argb2101010`, it leaves them out if
+    /// the blend mode is `.blend`, or the format has fewer than 8 bits. Where the
+    /// clip rectangle of `dst` cuts the picture, every mode leaves out the pixel
+    /// value 0 (black, or an indexed surface's first color) in place of the key.
+    /// A blit that does not scale is `blit`.
     pub fn blitScaled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, mode: ScaleMode) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
@@ -687,7 +703,8 @@ pub const Surface = opaque {
     /// `blitScaled` without its clipping: `src_rect` must lie in this
     /// surface and `dst_rect` in `dst`, or the program stops, in every
     /// build. Each side is at most 65535 pixels, or SDL fails. Nothing is
-    /// drawn when either rectangle is empty.
+    /// drawn when either rectangle is empty. `.linear` treats a color key as
+    /// it does there.
     pub fn blitUncheckedScaled(self: *Surface, src_rect: Rect, dst: *Surface, dst_rect: Rect, mode: ScaleMode) Error!void {
         expectInside(src_rect, self);
         expectInside(dst_rect, dst);
@@ -700,8 +717,9 @@ pub const Surface = opaque {
     }
 
     /// Copies `src_rect` of this surface to fill `dst_rect` of `dst` (each
-    /// the whole surface for null), scaled by `mode`, with no blending and
-    /// no clip rectangle: a raw pixel copy between surfaces of one format.
+    /// the whole surface for null), scaled by `mode`, with no blending, no
+    /// color key and no clip rectangle: a raw pixel copy between surfaces of
+    /// one format.
     ///
     /// An empty rectangle draws nothing. Fails for one outside its surface,
     /// and for a `dst_rect` that is not the whole of a planar YUV surface. In a
@@ -722,8 +740,10 @@ pub const Surface = opaque {
 
     /// Repeats `src_rect` of this surface (the whole of it for null) across
     /// `dst_rect` of `dst` (the whole of it for null), blending as `blit`
-    /// does. A tile keeps its size unless `options` scales it. A surface
-    /// without width or height draws nothing. Fails for a negative scale.
+    /// does. A tile keeps its size unless `options` scales it, and a scaled one
+    /// is drawn as `blitUncheckedScaled` draws: `.linear`, the default, draws the
+    /// pixels of a color key. A surface without width or height draws nothing.
+    /// Fails for a negative scale.
     pub fn blitTiled(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, options: TileOptions) Error!void {
         // SDL divides by the size of the tile (UPSTREAM.md).
         if (self.getWidth() == 0 or self.getHeight() == 0) return;
@@ -752,7 +772,9 @@ pub const Surface = opaque {
     /// Draws `src_rect` of this surface (the whole of it for null) into
     /// `dst_rect` of `dst` (the whole of it for null) as a nine-grid: the
     /// corners `grid` cuts off keep their size, times its scale, the edges
-    /// stretch along their length, and the middle stretches both ways.
+    /// stretch along their length, and the middle stretches both ways. Each
+    /// part is drawn as `blitScaled` draws, so the scaled ones draw the pixels
+    /// of a color key where `grid.mode` is `.linear`, the default.
     pub fn blit9Grid(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, grid: NineGrid) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;

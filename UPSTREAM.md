@@ -254,6 +254,19 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   `SDL_StretchSurface` then reads. Without the conversion it reads the tile's
   first pixels, which is right. `Surface.blitTiled` converts the whole surface
   first when a tiling ends so.
+- **A blit that scales linearly draws the pixels of a color key.** It stretches
+  the pixels as they are, first, into a surface without the key
+  (`src/video/SDL_surface.c:1340`). A source that is not of 4 bytes a pixel, and
+  an ARGB2101010 one, is converted to a format with alpha before that (`:1327`),
+  its key to transparent pixels, but is then drawn with its own blend mode, so
+  that they are left out only if it blends; one of fewer than 8 bits is converted
+  whole, and always blends (`:1291`). Nearest scaling leaves the key to the
+  blitter, which heeds it. `SDL_StretchSurface` knows no key, in either mode. A
+  scaled blit that the destination's clip rectangle cuts draws from a scaled
+  copy (`:1115`), and `SDL_ScaleSurface` marks its copy as having a key and does
+  not copy the key (`:2300`): it is 0, so that value 0 is left out and the key's
+  pixels are drawn, in every mode. The docs of `Surface.setColorKey`, `scale` and
+  the scaled blits say so, and a test pins it, so that a fix shows.
 - **A flip from top to bottom looks at no format.** `SDL_FlipSurfaceVertical`
   (`src/video/SDL_surface.c:1812`) swaps the first and last `h` rows of
   `pitch` bytes: the luma plane alone of a planar YUV surface, and memory far

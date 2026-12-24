@@ -75,6 +75,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   the clip rectangle cuts them, and leave it its pixels.
 - `Surface.savePng` and `savePngIo` save an RLE-encoded surface, and
   `Surface.convert` takes one to a YUV format.
+- The documentation of `Surface.setColorKey`, `scale` and the scaled blits says
+  which of them draw the pixels of a color key.
 - `mouse.createColorCursor`, `createAnimatedCursor` and `Window.setIcon` give
   SDL a copy of a surface with RLE on, and of an alternate image with it, whose
   pixels Windows, X11 and Wayland could not read once a blit had encoded it.

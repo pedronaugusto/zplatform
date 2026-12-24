@@ -383,6 +383,64 @@ test "a color key, modulation and blend mode change what a blit draws" {
     try expectEqual(blue, try dst.readPixel(0, 0));
 }
 
+// SDL's behaviour, which the doc of `blitScaled` gives (UPSTREAM.md).
+test "a linear or a clipped scaled blit draws the pixels of a color key, as every stretch does" {
+    try headless.setUp();
+    const src = try Surface.create(3, 3, .xrgb8888);
+    defer src.destroy();
+    try src.fillRect(null, src.mapRgb(255, 0, 0));
+    try src.setColorKey(src.mapRgb(255, 0, 0));
+    const dst = try Surface.create(6, 6, .xrgb8888);
+    defer dst.destroy();
+    const under = dst.mapRgb(0, 255, 0);
+    const scaled = [_]struct { surface.ScaleMode, Color }{ .{ .nearest, green }, .{ .pixelart, green }, .{ .linear, red } };
+    for (scaled) |case| {
+        const mode, const drawn = case;
+        try dst.fillRect(null, under);
+        try src.blitScaled(null, dst, null, mode);
+        try expectEqual(drawn, try dst.readPixel(3, 3));
+
+        try dst.fillRect(null, under);
+        try src.blitUncheckedScaled(.{ .x = 0, .y = 0, .w = 3, .h = 3 }, dst, .{ .x = 0, .y = 0, .w = 6, .h = 6 }, mode);
+        try expectEqual(drawn, try dst.readPixel(3, 3));
+
+        try dst.fillRect(null, under);
+        try src.blitTiled(null, dst, null, .{ .scale = 2, .mode = mode });
+        try expectEqual(drawn, try dst.readPixel(3, 3));
+
+        // The corners are not scaled.
+        try dst.fillRect(null, under);
+        try src.blit9Grid(null, dst, null, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .mode = mode });
+        try expectEqual(green, try dst.readPixel(0, 0));
+        try expectEqual(drawn, try dst.readPixel(3, 3));
+
+        try dst.fillRect(null, under);
+        try src.stretch(null, dst, null, mode);
+        try expectEqual(red, try dst.readPixel(3, 3));
+
+        // Cut by the edge, the key is 0.
+        try dst.fillRect(null, under);
+        try src.blitScaled(null, dst, .{ .x = -2, .y = -2, .w = 10, .h = 10 }, mode);
+        try expectEqual(red, try dst.readPixel(3, 3));
+        const larger = try src.scale(6, 6, mode);
+        defer larger.destroy();
+        try expectEqual(@as(?u32, 0), larger.getColorKey());
+    }
+
+    // A format not of 4 bytes is converted first, its key to alpha, which only blending heeds.
+    const narrow = try Surface.create(3, 3, .rgb24);
+    defer narrow.destroy();
+    try narrow.fillRect(null, narrow.mapRgb(255, 0, 0));
+    try narrow.setColorKey(narrow.mapRgb(255, 0, 0));
+    try dst.fillRect(null, under);
+    try narrow.blitScaled(null, dst, null, .linear);
+    try expectEqual(red, try dst.readPixel(3, 3));
+    try narrow.setBlendMode(.blend);
+    try dst.fillRect(null, under);
+    try narrow.blitScaled(null, dst, null, .linear);
+    try expectEqual(green, try dst.readPixel(3, 3));
+}
+
 test "convert, duplicate, scale and rotate return new surfaces the caller owns" {
     try headless.setUp();
     const src = try solid(4, 2, red);
