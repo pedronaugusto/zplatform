@@ -44,12 +44,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Properties.getString`, and `get` with a `_STRING` name, give the default for
   a property that holds a number or a float. `getNumber` and `getFloat` read
   those.
-- `Window.setTitle`, `video.createWindow`, `render.createWindowAndRenderer`,
-  `message_box.show` and `showSimple`, and `dialog.showOpenFile`, `showSaveFile`
-  and `showOpenFolder` fail with `error.InvalidUtf8` for a title, a message or a
-  label that is not UTF-8, on every system, and the dialogs on macOS for such a
-  location. AppKit ended the program for it.
-- `clipboard.setText` and `setPrimarySelectionText` fail with
+- `video.Window.setTitle`, `video.createWindow`,
+  `render.createWindowAndRenderer`, `message_box.show` and
+  `message_box.showSimple`, and `dialog.showOpenFile`, `dialog.showSaveFile` and
+  `dialog.showOpenFolder` fail with `error.InvalidUtf8` for a title, a message
+  or a label that is not UTF-8, on every system, and the dialogs on macOS for
+  such a location. `dialog.ShowError` and `dialog.FolderError` hold it. AppKit
+  ended the program for such text.
+- `clipboard.setText` and `clipboard.setPrimarySelectionText` fail with
   `error.InvalidUtf8` for text that is not UTF-8, on every system, and
   `clipboard.setData` on macOS for such text offered alone, and on every system
   for a MIME type that is not UTF-8. Their errors are `clipboard.TextError`. A

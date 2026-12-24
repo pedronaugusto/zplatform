@@ -45,10 +45,14 @@ pub const TooLong = error{TooLong};
 /// `(Error || NotSupported)!T`.
 pub const NotSupported = error{NotSupported};
 
-/// Text for the system that is not UTF-8. SDL was not called. On macOS SDL
-/// makes no string of it, and the system ends the program for the missing one
-/// (UPSTREAM.md), so `utf8` refuses it on every system.
-pub const InvalidUtf8 = error{InvalidUtf8};
+/// Text for the system, which takes UTF-8. A function that can return it has
+/// it in its signature: `(Error || InvalidUtf8)!T`.
+pub const InvalidUtf8 = error{
+    /// The text is not UTF-8. SDL was not called. On macOS SDL makes no string
+    /// of it, and the system ends the program for the missing one
+    /// (UPSTREAM.md), so `utf8` refuses it on every system.
+    InvalidUtf8,
+};
 
 /// A call on a device handle (a gamepad, a joystick) whose device was
 /// unplugged. A wrapper returns it in place of `error.SdlFailed` when SDL's
