@@ -256,6 +256,23 @@ const Doubler = struct {
     }
 };
 
+test "a motion transform needs video, which forgets one when it stops" {
+    try headless.setUp();
+    const baseline = callback.live();
+    var doubler: Doubler = .{};
+    try expectError(error.SdlFailed, mouse.setRelativeTransform(&doubler));
+    try expectMessage("needs video running");
+    try expectEqual(baseline, callback.live());
+
+    try init.init(stop);
+    const held = held: {
+        defer init.quitSubSystem(stop);
+        break :held try mouse.setRelativeTransform(&doubler);
+    };
+    try held.remove();
+    try expectEqual(baseline, callback.live());
+}
+
 test "a motion transform is set and removed, one at a time" {
     try headless.setUp();
     const window = try start();

@@ -62,6 +62,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   after its name, which made SDL read a byte before a memory block.
 - `mouse.createAnimatedCursor` fails for no frames, as its doc says. SDL read a
   first frame through the empty list's pointer.
+- `mouse.setRelativeTransform` fails while video is not running. SDL took the
+  transform and forgot it as video started, so it was never called.
 
 ## [0.2.1] - 2026-12-24
 

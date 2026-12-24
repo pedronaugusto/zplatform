@@ -527,10 +527,17 @@ var transform_set: ?*anyopaque = null;
 ///
 /// SDL keeps one transform. Setting one while another set here is still
 /// set stops the program, in every build: remove the first. Fails while
-/// relative mode is on. Call it on the main thread.
+/// relative mode is on, and while video is not running: SDL forgets the
+/// transform when video starts, and when it stops. A `Transform` still held
+/// when video stops is called no more, and has to be removed all the same.
+/// Call it on the main thread.
 pub fn setRelativeTransform(context: anytype) Error!Transform {
     thread_class.main();
     aegis.assert.invariant(transform_set == null, "zplatform.mouse: a transform is already set; remove it first");
+    if (c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) == 0) {
+        err.setError("a mouse transform needs video running", .{});
+        return error.SdlFailed;
+    }
     const adapter = callback.view(TransformAdapter(@TypeOf(context)), context);
     const pending = callback.stored(c.mouse.SDL_MouseMotionTransformCallback, "transform", adapter);
     try err.ok(c.mouse.SDL_SetRelativeMouseTransform(pending.function, pending.userdata));

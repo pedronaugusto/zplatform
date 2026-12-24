@@ -373,6 +373,11 @@ paths, with the same hashes.
   looks at `frames[0].surface` before the count (`src/events/SDL_mouse.c:1667`,
   `:1672`), and a Zig slice of nothing has a pointer to no frame.
   `mouse.createAnimatedCursor` refuses the empty list itself.
+- **Starting or stopping video forgets the mouse's transform.**
+  `SDL_SetRelativeMouseTransform` takes one with no video running, and
+  `SDL_PreInitMouse` and `SDL_QuitMouse` then empty the whole mouse
+  (`src/events/SDL_mouse.c:236`, `:1211`). `mouse.setRelativeTransform` fails
+  without video, and its doc says what stopping it does.
 - **A software renderer draws points and lines without locking its surface.**
   `src/render/software/SDL_drawpoint.c`, `SDL_drawline.c` and their blending
   twins write from the surface's pixel pointer, which is null once a blit from
