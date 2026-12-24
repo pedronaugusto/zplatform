@@ -502,6 +502,14 @@ pub const Watch = struct {
 /// `*_foreground` events), which on iOS and Android must be handled before
 /// the call that sends them returns.
 ///
+/// While a person drags or resizes a window on Windows, the system keeps the
+/// thread inside the call that takes the events, and a loop gets none until
+/// the mouse is let go. A watch still runs, on that thread, for each of the
+/// window's events (`window_moved`, `window_resized`,
+/// `window_pixel_size_changed`) and for the `window_exposed` that SDL sends on
+/// a timer (`SDL_windowsevents.c:1901-1934`), where a program that owns its
+/// loop can draw. `app.run` keeps iterating by itself.
+///
 /// `context` points to a value whose type has
 /// `pub fn watch(self, event: *const events.Event) void`.
 /// It runs on the thread that pushes the event, with SDL's watch-list lock
