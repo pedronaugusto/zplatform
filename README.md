@@ -39,7 +39,10 @@ CMake, and the desktop targets, all this builds for, take no build option.
 `build.zig.zon` pins SDL's `release-3.4.22` commit by hash, and
 [UPSTREAM.md](UPSTREAM.md) records the pin and every SDL behaviour this
 package works around. The first build compiles SDL's C, a few hundred
-translation units per target, and caches it.
+translation units per target, and caches it. The first one for Linux also
+fetches the headers SDL needs there, from five hosts (gitlab.freedesktop.org,
+gitlab.gnome.org, salsa.debian.org, sndio.org and github.com), and fails while
+one of them is down.
 
 The build compiles every driver SDL supports on the target, since a library
 here takes no options. A driver costs code size, and nothing at run time until
