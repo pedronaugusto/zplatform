@@ -20,7 +20,7 @@
 //!   https://<host>/<group>/<project>/-/archive/<tag>/<project>-<tag>.tar.gz?path=<dir or file>
 //!
 //! one lazy pin per path, named `<upstream>_<part>` when there are several
-//! (mesa_gbm and mesa_gl, for example). Zig strips the archive's top
+//! (wayland_src and wayland_egl, for example). Zig strips the archive's top
 //! directory, so every file keeps its path in the upstream tree, and it
 //! hash-pins the unpacked contents, so the pin stays exact even if GitLab's
 //! gzip bytes for the same path change. These archives are the tag's tree. For
@@ -52,6 +52,9 @@
 //! lines say, and both byte for byte the upstream tag's. GitLab packs these
 //! archives on request; Zig hashes the files they unpack to, not the archive,
 //! so one packed differently still matches its pin.
+//!
+//! mesa's two paths come from there too (the `debian/` tag of the same version,
+//! the same files), because gitlab.freedesktop.org hands out no archive of mesa.
 //!
 //! Where a release archive differs from the tag's tree in a way the build
 //! sees:

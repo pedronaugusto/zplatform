@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### Fixed
+
+- A first build for Linux fetches mesa's headers from Debian's copy of the same
+  version: gitlab.freedesktop.org refuses requests for archives of mesa, so the
+  build stopped there. The files and their hashes are the same.
+
 ## [0.2.0] - 2026-12-24
 
 ### Breaking

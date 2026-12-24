@@ -38,8 +38,6 @@ ships configured. The build configures it from `Xcursor.h.in`.
 
 | Pin | Project, tag | Archive (`https://gitlab.freedesktop.org` unless shown) | Read from it |
 |---|---|---|---|
-| `mesa_gbm` | mesa, `mesa-26.3.2` | `/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=src/gbm/main` | `gbm.h` |
-| `mesa_gl` | mesa, `mesa-26.3.2` | `/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=include/GL` | `*.h` |
 | `libdrm_drm` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=include/drm` | include path |
 | `libdrm_xf86drm` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drm.h` | `xf86drm.h` |
 | `libdrm_xf86drmmode` | libdrm, `libdrm-2.4.134` | `/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drmMode.h` | `xf86drmMode.h` |
@@ -73,15 +71,22 @@ archive, because a path archive would save less than 1 MB. The upstreams
 hosted elsewhere are pinned at their whole archives: IBus, FriBidi,
 libxkbcommon, JACK2, alsa-lib, expat, libthai and sndio.
 
-systemd and libusb are the exceptions. Their own archives cannot be unpacked
-on every host (below), so one path of each is pinned from Debian's GitLab,
-whose `upstream/` tags hold the upstream trees. The header read from each is
-byte for byte the one at the upstream tag, checked on 2026-12-21.
+systemd, libusb and mesa are the exceptions. The archives of the first two
+cannot be unpacked on every host (below), so one path of each is pinned from
+Debian's GitLab, whose `upstream/` tags hold the upstream trees. The header
+read from each is byte for byte the one at the upstream tag, checked on
+2026-12-21.
+
+mesa is the third: gitlab.freedesktop.org answers a request for an archive of
+mesa with 429 (seen 2026-12-24). Debian's `debian/26.3.2-1` holds the same two
+paths, with the same hashes.
 
 | Pin | Project, tag | Archive (`https://salsa.debian.org`) | Read from it |
 |---|---|---|---|
 | `systemd` | systemd, `v263` | `/systemd-team/systemd/-/archive/upstream/263/systemd-upstream-263.tar.gz?path=src/libudev` | `libudev.h` |
 | `libusb` | libusb, `v1.0.30` | `/aurel32/libusb-1.0/-/archive/upstream/1.0.30/libusb-1.0-upstream-1.0.30.tar.gz?path=libusb` | `libusb.h` |
+| `mesa_gbm` | mesa, `mesa-26.3.2` | `/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=src/gbm/main` | `gbm.h` |
+| `mesa_gl` | mesa, `mesa-26.3.2` | `/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=include/GL` | `*.h` |
 
 ## Known upstream behaviour
 

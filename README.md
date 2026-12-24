@@ -8,7 +8,7 @@ it is a Zig API, with errors, slices, typed IDs and flags, ownership and
 thread checks, over all of SDL's groups. What it leaves out, because Zig or
 another function of it does the job, is reachable through `zplatform.c`.
 
-Status: **v0.2.0.** Pre-1.0, so names and shapes can change between minor
+Status: **v0.2.1.** Pre-1.0, so names and shapes can change between minor
 versions. The Zig API covers core, video, events and input with input methods,
 time, 2D (pixels, rectangles, surfaces, the clipboard, the renderer), devices
 (joysticks, gamepads, haptics, sensors, HIDAPI), audio and cameras, the GPU
@@ -25,7 +25,7 @@ count per group).
 Requires Zig 0.17.1.
 
 ```sh
-zig fetch --save git+https://github.com/pedronaugusto/zplatform#v0.2.0
+zig fetch --save git+https://github.com/pedronaugusto/zplatform#v0.2.1
 ```
 
 Add the dependency's module, `zplatform`, to your executable:

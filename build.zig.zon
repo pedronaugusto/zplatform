@@ -1,6 +1,6 @@
 .{
     .name = .zplatform,
-    .version = "0.2.0",
+    .version = "0.2.1",
     .fingerprint = 0xdff45247590e470e,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
@@ -128,12 +128,12 @@
             .lazy = true,
         },
         .mesa_gbm = .{
-            .url = "https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=src/gbm/main",
+            .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=src/gbm/main",
             .hash = "N-V-__8AALBDAQBsQbimcJBmmi9xg2MUsoXphiSQ_SHxd3A7",
             .lazy = true,
         },
         .mesa_gl = .{
-            .url = "https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.3.2/mesa-mesa-26.3.2.tar.gz?path=include/GL",
+            .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=include/GL",
             .hash = "N-V-__8AAPH-FwAjkrSJy25VEns8Z_NAgksODwDuPc8SHkcd",
             .lazy = true,
         },
