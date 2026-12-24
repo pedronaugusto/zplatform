@@ -819,6 +819,14 @@ paths, with the same hashes.
   (`0xFFFF`). The counter also grows on every call, refused or not, and is
   never reset, even by `SDL_Quit`. `events.register` returns null for
   a block that does not fit, and a test pins it.
+- **`SDL_TimeToDateTime` is wrong about a time with a part of a second.** On
+  Windows `utc_offset` is the time the local fields name, cut to milliseconds,
+  less the whole time (`src/time/windows/SDL_systime.c:137-141`), so it is one
+  second short east of UTC, and before 1970 at times west of it. Elsewhere SDL
+  takes a second off a negative time that has such a part
+  (`src/time/unix/SDL_systime.c:165-170`), which overflows in the first second of
+  the range and gives a date in 2262. `time.toDateTime` gives SDL the whole second
+  and adds the nanoseconds itself, and refuses a time before the first whole one.
 - **Asking about an unknown touch device ends touch input on X11, and crashes
   without video.** `SDL_GetTouch` (`src/events/SDL_touch.c:129-141`) calls
   `SDL_GetVideoDevice()->ResetTouch` for an ID it does not know, as one of an

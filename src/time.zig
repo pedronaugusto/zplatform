@@ -81,10 +81,22 @@ pub fn getCurrent() Error!Time {
 }
 
 /// `time` as calendar fields: in UTC, or in the system's time zone when
-/// `local` is true. Fails for a time the system cannot convert.
+/// `local` is true. Fails for a time the system cannot convert, and for one in
+/// the part of a second at the start of `Time`'s range, before its first whole
+/// second. The least time, to which `fromWindows` clamps, is one.
 pub fn toDateTime(time: Time, local: bool) Error!DateTime {
+    // SDL is given a whole second: a part of one makes its offset on Windows a
+    // second short, and overflows its integer near the least time (UPSTREAM.md).
+    const second = time.floor(.literal("1s"));
+    // The least time, where a second that starts before it ends up, is none.
+    if (second.eql(.fromRaw(std.math.minInt(i64)))) {
+        err.setError("the time {d} is before the first whole second of SDL's range", .{time.raw()});
+        return error.SdlFailed;
+    }
     var date_time: DateTime = undefined;
-    try err.ok(c.time.SDL_TimeToDateTime(time.raw(), &date_time, local));
+    try err.ok(c.time.SDL_TimeToDateTime(second.raw(), &date_time, local));
+    // safe: less than a second.
+    date_time.nanosecond = @intCast(second.saturatingDurationTo(time).raw());
     return date_time;
 }
 

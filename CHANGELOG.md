@@ -71,6 +71,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `touch.Id`'s methods never give SDL an ID that names no device. On X11 that
   ended touch input, until the devices changed, and destroyed the lock of SDL's
   touch state. Without video the methods fail, where they stopped the program.
+- `time.toDateTime`'s `utc_offset` is exact on Windows. It was a second short
+  east of UTC for nearly every time, so that `fromDateTime` gave another time
+  back.
+- `time.toDateTime` converts every time from the first whole second of `Time`'s
+  range on, and refuses one before that. On Linux and macOS a time in the first
+  second gave a date in 2262.
 
 ## [0.2.1] - 2026-12-24
 

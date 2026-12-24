@@ -47,8 +47,28 @@ test "a time and its UTC calendar fields convert both ways" {
 
 test "local fields name the same time" {
     try headless.setUp();
-    const local = try time.toDateTime(.fromRaw(leap_day_ns), true);
-    try expectEqual(leap_day_ns, (try time.fromDateTime(&local)).raw());
+    // SDL's offset on Windows was a second short for a part of a second, east of
+    // UTC, and before 1970 west of it.
+    for ([_]i64{ leap_day_ns, leap_day_ns + 999_999_000, -1_000_050, -50, 0 }) |raw| {
+        const local = try time.toDateTime(.fromRaw(raw), true);
+        try expectEqual(raw, (try time.fromDateTime(&local)).raw());
+    }
+}
+
+test "every time from the first whole second on converts, and one before it is refused" {
+    try headless.setUp();
+    const whole: i64 = @divTrunc(std.math.minInt(i64), ns_per_s) * ns_per_s;
+    for ([_]i64{ 0, 1, ns_per_s - 1 }) |past| {
+        const fields = try time.toDateTime(.fromRaw(whole + past), false);
+        try expectEqual(1677, fields.year);
+        try expectEqual(44, fields.second);
+        try expectEqual(past, fields.nanosecond);
+    }
+    try expectEqual(2262, (try time.toDateTime(.fromRaw(std.math.maxInt(i64)), false)).year);
+    for ([_]time.Time{ .fromRaw(whole - 1), .fromRaw(std.math.minInt(i64)), time.fromWindows(0) }) |early| {
+        try expectError(error.SdlFailed, time.toDateTime(early, false));
+        try expectError(error.SdlFailed, time.toDateTime(early, true));
+    }
 }
 
 test "fields out of range are refused with SDL's message" {
