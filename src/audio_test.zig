@@ -904,6 +904,17 @@ test "a WAV file loads from memory and from a path, and a damaged one fails" {
     try expect(truncated.data.items.len < wav.data.items.len);
 }
 
+test "a WAV file of no samples loads as its format and no data" {
+    try headless.setUp();
+    const file = wavFile(&.{});
+    const io = try iostream.IoStream.fromConstMem(&file);
+    defer io.close() catch {};
+    const wav = try audio.loadWavIo(io);
+    defer wav.deinit();
+    try expectEqual(AudioSpec{ .format = .s16le, .channels = 1, .freq = 8000 }, wav.spec);
+    try expectEqual(@as(usize, 0), wav.data.items.len);
+}
+
 test "mixing adds and clips, and conversion makes a new buffer" {
     try headless.setUp();
     var dst = [_]i16{ 100, 32000, -32000, 0 };

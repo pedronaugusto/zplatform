@@ -1151,8 +1151,9 @@ pub const Wav = struct {
 
 /// Loads the WAV file at `path`. SDL reads PCM (8, 16, 24 and 32-bit
 /// integers, 32-bit floats), IMA and MS ADPCM, A-law and mu-law;
-/// `SDL_HINT_WAVE_*` hints say how it treats damaged files. Fails for a
-/// file that cannot be read or is no WAV SDL takes.
+/// `SDL_HINT_WAVE_*` hints say how it treats damaged files. A file of no
+/// samples loads as its format and no data. Fails for a file that cannot be
+/// read or is no WAV SDL takes.
 pub fn loadWav(path: [:0]const u8) Error!Wav {
     var wav: RawWav = .{};
     try err.ok(c.audio.SDL_LoadWAV(path, &wav.spec, &wav.data, &wav.len));
@@ -1174,7 +1175,9 @@ const RawWav = struct {
     len: u32 = 0,
 
     fn adopt(self: *const RawWav) Error!Wav {
-        const data = try err.nonNull(self.data);
+        // A file of no samples is a success with a NULL for them: an empty
+        // block stands for it, for `deinit` to free.
+        const data = self.data orelse ownership.handOver(u8, &.{}, 0) orelse return error.SdlFailed;
         return .{ .spec = mirror.cast(*const Spec, &self.spec).*, .data = .adopt(ownership.writableBytes(data, self.len)) };
     }
 };

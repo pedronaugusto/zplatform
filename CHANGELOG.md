@@ -39,6 +39,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   locked, which stopped the device's thread and every other caller.
 - `audio.Stream.putDataNoCopy` runs the context's `release` also when it fails
   with `error.TooLong`, as it says of every call.
+- `audio.loadWav` and `loadWavIo` load a WAV file of no samples, as its format
+  and an empty `data`, where they failed with no message.
 
 ## [0.2.1] - 2026-12-24
 
