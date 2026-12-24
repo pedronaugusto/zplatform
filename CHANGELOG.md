@@ -27,6 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   whose NV12 texture cannot be locked whole.
 - `render.Texture.lock` and `lockToSurface` of an MJPG texture fail: it has no
   pixels to lock.
+- `surface.Surface.blit9Grid` past the edge of its target leaves a surface its
+  pixels also when its RLE was turned off after a blit had encoded it.
 
 ## [0.2.1] - 2026-12-24
 

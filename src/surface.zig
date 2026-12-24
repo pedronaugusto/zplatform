@@ -908,10 +908,9 @@ pub const Surface = opaque {
         // A corner that is not scaled would encode the surface, and a part that is
         // scaled then find no pixels, as in blitScaled.
         const encodes = src.hasRle();
-        if (encodes) {
-            try src.decode();
-            try src.setRle(false);
-        }
+        // RLE that was turned off leaves the encoding until the next lock.
+        try src.decode();
+        if (encodes) try src.setRle(false);
         defer if (encodes) src.setRle(true) catch aegis.assert.never("SDL takes back the encoding it had");
         return err.ok(c.surface.SDL_BlitSurface9Grid(src.toRaw(), src_ptr, grid.left, grid.right, grid.top, grid.bottom, grid.scale, @backingInt(grid.mode), dst.toRaw(), dst_ptr));
     }

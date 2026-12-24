@@ -777,6 +777,36 @@ test "a scaled blit past the edge leaves an RLE surface its pixels" {
     }
 }
 
+test "a scaled blit reads a surface whose RLE was turned off since it was encoded" {
+    try headless.setUp();
+    const dst = try Surface.create(6, 6, .xrgb8888);
+    defer dst.destroy();
+    for ([_]bool{ false, true }) |nine_grid| {
+        const src = try Surface.create(4, 4, .xrgb8888);
+        defer src.destroy();
+        try src.fillRect(null, src.mapRgb(255, 0, 0));
+        try src.setColorKey(0);
+        try src.setRle(true);
+        try src.blit(null, dst, null);
+        // The encoding stays until something reads the pixels.
+        try src.setRle(false);
+        try expect(!src.hasRle());
+        try expect(src.mustLock());
+
+        try dst.fillRect(null, 0);
+        // The corners and edges miss dst, so the scaled middle comes first.
+        const past: Rect = .{ .x = -2, .y = -2, .w = 10, .h = 10 };
+        if (nine_grid)
+            try src.blit9Grid(null, dst, past, .{ .left = 1, .right = 1, .top = 1, .bottom = 1, .mode = .nearest })
+        else
+            try src.blitScaled(null, dst, past, .nearest);
+        try expectEqual(red, try dst.readPixel(3, 3));
+        try expect(src.getPixels() != null);
+        try expectEqual(red, try src.readPixel(3, 3));
+        try src.blit(null, dst, null);
+    }
+}
+
 test "an RLE surface is saved as PNG with its pixels" {
     try headless.setUp();
     // RGBA32 is the format SDL writes from the surface itself.
