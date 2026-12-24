@@ -37,6 +37,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   draw, and says so of the slot a draw's own texture takes.
 - `audio.unbindStreams` given one stream twice no longer leaves its device
   locked, which stopped the device's thread and every other caller.
+- `audio.Stream.putDataNoCopy` runs the context's `release` also when it fails
+  with `error.TooLong`, as it says of every call.
 
 ## [0.2.1] - 2026-12-24
 

@@ -698,15 +698,17 @@ fn StreamOf(comptime kind: StreamKind) type {
         /// thread that drains, clears or
         /// destroys the stream (SDL's audio thread for a bound stream), with
         /// the stream's lock held. `release` runs exactly once for each call,
-        /// so the context may free itself there: when SDL refuses the data, the
-        /// call runs it before returning the error, and an empty `data` is
-        /// released at once. `context` must stay valid until `release` has run.
+        /// so the context may free itself there: when the call fails, whatever
+        /// the error, it runs `release` before it returns, and an empty `data`
+        /// is released at once. `context` must stay valid until `release` has run.
         /// Fails as `putData` does.
         pub fn putDataNoCopy(self: *Self, data: []const u8, context: anytype) (Error || err.TooLong)!void {
-            const len = aegis.int.cast(c_int, data.len) catch return error.TooLong;
-            if (@TypeOf(context) == @TypeOf(null)) {
-                return err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, null, null));
-            }
+            const kept = @TypeOf(context) == @TypeOf(null);
+            const len = aegis.int.cast(c_int, data.len) catch {
+                if (!kept) context.release(data);
+                return error.TooLong;
+            };
+            if (kept) return err.ok(c.audio.SDL_PutAudioStreamDataNoCopy(self.toRaw(), data.ptr, len, null, null));
             const adapter = callback.view(ReleaseAdapter(@TypeOf(context)), context);
             // SDL may release the data before it returns (an empty buffer, or
             // a device draining it at once), so the count starts first.

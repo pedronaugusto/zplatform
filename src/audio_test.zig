@@ -776,11 +776,15 @@ test "a no-copy put reads the caller's bytes and releases them once" {
     try expectError(error.SdlFailed, stream.putDataNoCopy(bytes[0..3], &releases));
     try expectEqual(@as(u32, 5), releases.count);
     if (live) |before| try expectEqual(before, callback.live().?);
+    // And when there are more bytes than SDL counts, which nothing reads.
+    const past_int = @as([*]const u8, bytes.ptr)[0 .. @as(usize, std.math.maxInt(c_int)) + 1];
+    try expectError(error.TooLong, stream.putDataNoCopy(past_int, &releases));
+    try expectEqual(@as(u32, 6), releases.count);
     // Released when the stream is destroyed.
     const doomed = try audio.createStream(mono16, mono16);
     try doomed.putDataNoCopy(bytes, &releases);
     doomed.destroy();
-    try expectEqual(@as(u32, 6), releases.count);
+    try expectEqual(@as(u32, 7), releases.count);
     if (live) |before| try expectEqual(before, callback.live().?);
 
     // With no context, the bytes outlive the stream.
