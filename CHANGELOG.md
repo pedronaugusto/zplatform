@@ -83,6 +83,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `mouse.createColorCursor`, `createAnimatedCursor` and `Window.setIcon` give
   SDL a copy of a surface with RLE on, and of an alternate image with it, whose
   pixels Windows, X11 and Wayland could not read once a blit had encoded it.
+  An alternate image over the caller's memory is copied too: SDL reads it
+  again after the call.
 - The documentation of `mouse.createColorCursor` says that Windows keeps the
   surface and reads it again, and that of `render.createSoftwareRenderer` that
   its surface must have RLE off.

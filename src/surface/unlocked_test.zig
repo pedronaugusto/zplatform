@@ -79,6 +79,26 @@ test "an alternate image with RLE is copied, and one without is shared" {
     try expect(large.hasRle());
 }
 
+test "an alternate image over the caller's memory is copied, and may lose it" {
+    try headless.setUp();
+    const base = try Surface.create(8, 8, .argb8888);
+    defer base.destroy();
+    var bytes: [16 * 16 * 4]u8 = undefined;
+    const large = try Surface.createFrom(16, 16, .argb8888, &bytes, 16 * 4);
+    defer large.destroy();
+    try large.fillRect(null, large.mapRgb(255, 0, 0));
+    try base.addAlternateImage(large);
+
+    const copy = (try unlocked.copyOf(base)).?;
+    defer copy.destroy();
+    @memset(&bytes, 0);
+    const images = try copy.getImages();
+    defer images.deinit();
+    try expectEqual(@as(usize, 2), images.items.len);
+    try expect(!images.items[1].getFlags().preallocated);
+    try expectEqual(red, try images.items[1].readPixel(15, 15));
+}
+
 test "a surface without RLE is not copied" {
     try headless.requireSeam();
     const image = try Surface.create(8, 8, .argb8888);

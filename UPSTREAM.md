@@ -316,7 +316,8 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   reads unlocked (`src/video/wayland/SDL_waylandwindow.c:3145`), again when the
   window is made anew. `mouse.createColorCursor`, `createAnimatedCursor` and
   `Window.setIcon` give SDL a copy, never encoded, in place of a surface with
-  RLE on or with such an image. The pixels of a color key are transparent in the
+  RLE on, with such an image, or with an alternate image over the caller's
+  memory, which the reference SDL keeps does not keep. The pixels of a color key are transparent in the
   copy, as in a converted surface; the cursor drivers draw them where SDL is
   given the ARGB8888 surface itself.
 - **A software renderer draws points and lines without locking its surface.**

@@ -387,7 +387,8 @@ pub const Window = opaque {
     /// pixel densities gives the window system each of them; SDL shares those
     /// with `icon` and may read them again when it makes the window anew, so
     /// do not turn RLE on for one while the window lives. One that has it on
-    /// already is copied. Fails where the window system has no icons for
+    /// already is copied, as is one over the caller's memory
+    /// (`Surface.createFrom`). Fails where the window system has no icons for
     /// windows.
     pub fn setIcon(self: *Window, icon: *Surface) Error!void {
         thread_class.main();

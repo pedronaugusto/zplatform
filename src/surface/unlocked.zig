@@ -4,40 +4,51 @@
 //! An RLE-encoded surface has put its pixels away, and SDL's cursors and window
 //! icons read them all the same (UPSTREAM.md). SDL may also keep the surface
 //! and read it again later, when another blit has encoded it anew, so that
-//! decoding it first is not enough: SDL gets a copy that is never encoded.
+//! decoding it first is not enough: SDL gets a copy that is never encoded. An
+//! alternate image over the caller's memory is kept in the same way, past the
+//! life of that memory, and is copied too.
 
 const err = @import("../error.zig");
 const Surface = @import("../surface.zig").Surface;
 
 const Error = err.Error;
 
-/// A copy of `surface` and its alternate images, none of them with RLE on, or
-/// null when none of them has it on: SDL may then read them as they are. The
-/// caller destroys the copy, and SDL keeps a reference of its own to what it
-/// goes on reading. `surface` keeps its pixels, its RLE and its images.
+/// A copy of `surface` and its alternate images, none of them with RLE on and
+/// no such image over the caller's memory, or null when that is so of them
+/// already: SDL may then read them as they are. The caller destroys the copy,
+/// and SDL keeps a reference of its own to what it goes on reading. `surface` keeps its pixels, its RLE and its images.
 ///
 /// The copy has the properties of `surface`, a cursor's hot spot among them, and
-/// an alternate image without RLE is shared. Nothing is allocated for a surface
+/// any other alternate image is shared. Nothing is allocated for a surface
 /// without RLE or alternate images; listing the images takes one allocation.
 pub fn copyOf(surface: *Surface) Error!?*Surface {
     if (!surface.hasAlternateImages()) return if (encodes(surface)) try plain(surface) else null;
     const images = try surface.getImages();
     defer images.deinit();
-    for (images.items) |image| {
-        if (encodes(image)) break;
-    } else return null;
+    const shared = for (images.items[1..]) |image| {
+        if (!outlives(image)) break false;
+    } else true;
+    if (shared and !encodes(surface)) return null;
 
     const copy = try plain(surface);
     errdefer copy.destroy();
     copy.removeAlternateImages();
     for (images.items[1..]) |image| {
-        if (encodes(image)) {
-            const decoded = try plain(image);
-            defer decoded.destroy();
-            try copy.addAlternateImage(decoded);
-        } else try copy.addAlternateImage(image);
+        if (outlives(image)) {
+            try copy.addAlternateImage(image);
+        } else {
+            const own = try plain(image);
+            defer own.destroy();
+            try copy.addAlternateImage(own);
+        }
     }
     return copy;
+}
+
+/// Whether SDL may go on reading the alternate image `image` as it is, by the
+/// reference it keeps: no blit encodes it, and its pixels are its own.
+fn outlives(image: *Surface) bool {
+    return !encodes(image) and !image.getFlags().preallocated;
 }
 
 /// Whether `surface` is encoded, or the next blit from it may encode it. RLE
