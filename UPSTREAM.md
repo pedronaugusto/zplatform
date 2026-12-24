@@ -206,6 +206,13 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   userdata is the text, and reads any other caller's userdata as a C string.
   `clipboard.setData` asks the provider for such text at once and gives SDL
   a copy as the userdata.
+- **Clipboard text that is not UTF-8 ends the program on macOS.**
+  `Cocoa_SetClipboardData` boxes the text into an `NSString`
+  (`src/video/cocoa/SDL_cocoaclipboard.m:238`), which is nil then, and AppKit
+  answers a nil string with an exception. `clipboard.setText` and
+  `setPrimarySelectionText` return `error.InvalidUtf8` on every system, though
+  the primary selection stays inside SDL on macOS. `clipboard.setData` does so
+  there, for text offered alone.
 - **On macOS, the pasteboard outlasts an offer's cleanup.** The data provider
   SDL gives it (`src/video/cocoa/SDL_cocoaclipboard.m:246`) keeps the callback
   and the userdata, and video quit calls the cleanup

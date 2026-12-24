@@ -7,6 +7,7 @@ const headless = @import("../testing/headless.zig");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
+const expectError = std.testing.expectError;
 
 /// Offers one list of files, and counts its calls. The list ends where the
 /// next byte is no zero.
@@ -70,7 +71,7 @@ test "text offered alone is its own name" {
     try headless.setUp();
     const before = headless.counts().live;
     var files: Files = .{};
-    const name = offer.Name.beginText(.of(&files), "text/plain;charset=utf-8") orelse return error.SdlFailed;
+    const name = try offer.Name.beginText(.of(&files), "text/plain;charset=utf-8");
     try expectEqual(1, files.asked);
     // safe: what this test checks, the name is a string.
     const text: [*:0]const u8 = @ptrCast(name);
@@ -82,4 +83,32 @@ test "text offered alone is its own name" {
     name.withdraw();
     try expectEqual(1, files.cleaned);
     try expectEqual(before, headless.counts().live);
+}
+
+/// Offers one text.
+const Text = struct {
+    bytes: []const u8,
+    cleaned: usize = 0,
+
+    pub fn data(self: *Text, _: [:0]const u8) ?[]const u8 {
+        return self.bytes;
+    }
+
+    pub fn cleanup(self: *Text) void {
+        self.cleaned += 1;
+    }
+};
+
+test "text offered alone that is not UTF-8 is refused, up to its first zero" {
+    try headless.setUp();
+    const before = headless.counts().live;
+    var cut: Text = .{ .bytes = "cut \xe2\x82" };
+    try expectError(error.InvalidUtf8, offer.Name.beginText(.of(&cut), "text/plain;charset=utf-8"));
+    try expectEqual(0, cut.cleaned);
+    try expectEqual(before, headless.counts().live);
+
+    var ended: Text = .{ .bytes = "whole\x00\xe2\x82" };
+    const name = try offer.Name.beginText(.of(&ended), "text/plain;charset=utf-8");
+    name.withdraw();
+    try expectEqual(1, ended.cleaned);
 }

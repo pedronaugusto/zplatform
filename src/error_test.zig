@@ -29,6 +29,14 @@ test "each return shape turns SDL's failure value into SdlFailed and passes the 
     try expectError(error.SdlFailed, err.nonNegative(@as(c_int, -1)));
 }
 
+test "text is refused unless it is whole UTF-8" {
+    try headless.setUp();
+    try err.utf8("");
+    try err.utf8("na\xc3\xafve");
+    try expectError(error.InvalidUtf8, err.utf8("cut \xe2\x82"));
+    try expectError(error.InvalidUtf8, err.utf8("\xff"));
+}
+
 test "lastError reads the message SDL set, without allocating" {
     try headless.setUp();
     setError("zplatform: a test message");

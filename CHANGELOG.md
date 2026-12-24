@@ -44,6 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `Properties.getString`, and `get` with a `_STRING` name, give the default for
   a property that holds a number or a float. `getNumber` and `getFloat` read
   those.
+- `clipboard.setText` and `setPrimarySelectionText` fail with
+  `error.InvalidUtf8` for text that is not UTF-8, on every system, and
+  `clipboard.setData` on macOS for such text offered alone. Their errors are
+  `clipboard.TextError`. AppKit ended the program for it.
 
 ### Fixed
 

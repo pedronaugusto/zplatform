@@ -26,11 +26,16 @@ const thread_class = @import("thread/class.zig");
 const Error = err.Error;
 const OwnedString = ownership.OwnedString;
 
+/// What a call that puts text on the clipboard can fail with.
+pub const TextError = Error || err.InvalidUtf8;
+
 /// Puts a copy of `text` on the clipboard, in place of what was there. An
 /// empty string clears the clipboard. A provider set with `setData` is
-/// replaced, and SDL calls its `cleanup`.
-pub fn setText(text: [:0]const u8) Error!void {
+/// replaced, and SDL calls its `cleanup`. Text that is not UTF-8 is
+/// `error.InvalidUtf8` on every system, and leaves the clipboard as it was.
+pub fn setText(text: [:0]const u8) TextError!void {
     thread_class.main();
+    try err.utf8(text);
     return err.ok(c.clipboard.SDL_SetClipboardText(text));
 }
 
@@ -52,9 +57,11 @@ pub fn hasText() bool {
 
 /// Puts a copy of `text` in the primary selection: the text that, on X11
 /// and Wayland, a middle click pastes. Where the platform has none, SDL
-/// keeps it inside the process. An empty string clears it.
-pub fn setPrimarySelectionText(text: [:0]const u8) Error!void {
+/// keeps it inside the process. An empty string clears it. Text that is not
+/// UTF-8 is `error.InvalidUtf8`, as in `setText`.
+pub fn setPrimarySelectionText(text: [:0]const u8) TextError!void {
     thread_class.main();
+    try err.utf8(text);
     return err.ok(c.clipboard.SDL_SetPrimarySelectionText(text));
 }
 
@@ -81,7 +88,9 @@ pub fn hasPrimarySelectionText() bool {
 ///
 /// On macOS, text offered alone (one type, `text/plain;charset=utf-8`) is
 /// asked for before `setData` returns, once, and ends at a zero byte: like
-/// that of `setText`, it stays on the clipboard after the program has ended.
+/// that of `setText`, it stays on the clipboard after the program has ended,
+/// and must be UTF-8, or this fails with `error.InvalidUtf8`. Elsewhere, and
+/// among other types, text is handed on as the provider gives it.
 /// Any other data is there only until the offer ends.
 ///
 /// `context` points to a value whose type has
@@ -97,11 +106,12 @@ pub fn hasPrimarySelectionText() bool {
 /// `cleanup` runs exactly once for each call of `setData`, so the context
 /// may free itself there. When SDL refuses the offer outright (video is not
 /// running, `mime_types` is empty), `setData` calls `cleanup` before it
-/// returns the error, as when there is no memory for a text offered alone.
+/// returns the error, as when a text offered alone is not UTF-8 or there is no
+/// memory for it. What the clipboard held then stays there.
 /// When SDL fails after taking the offer (the platform refused it), SDL keeps
 /// it and calls `cleanup` when it ends, as for a success. `context` must stay
 /// valid until `cleanup` has run, and is not used after.
-pub fn setData(mime_types: []const [*:0]const u8, context: anytype) Error!void {
+pub fn setData(mime_types: []const [*:0]const u8, context: anytype) TextError!void {
     thread_class.main();
     const provider: offer.Provider = .of(context);
     if (offer.isEnding()) {
@@ -112,9 +122,9 @@ pub fn setData(mime_types: []const [*:0]const u8, context: anytype) Error!void {
     // SDL takes the offer, and will call cleanup, once video runs and the list is not empty.
     const taken = mime_types.len != 0 and c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) != 0;
     const name = if (taken and isTextAlone(mime_types))
-        offer.Name.beginText(provider, std.mem.span(mime_types[0])) orelse {
+        offer.Name.beginText(provider, std.mem.span(mime_types[0])) catch |failure| {
             offer.end(provider);
-            return error.SdlFailed;
+            return failure;
         }
     else
         offer.Name.begin(provider);

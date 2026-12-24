@@ -59,11 +59,7 @@ const Surface = @import("surface.zig").Surface;
 const Error = err.Error;
 
 /// What a call that takes text can fail with.
-pub const TextError = Error || error{
-    /// The text is not UTF-8, which ends the program inside AppKit on
-    /// macOS. SDL was not called.
-    InvalidUtf8,
-};
+pub const TextError = Error || err.InvalidUtf8;
 
 /// What inserting an entry with text can fail with: `error.NotSupported` is
 /// Windows' alone, for a submenu anywhere but last and for more entries than
@@ -117,7 +113,7 @@ pub fn create(icon: ?*Surface, tooltip: ?[:0]const u8) TextError!*Tray {
         err.setError("Video subsystem has not been initialized", .{});
         return error.SdlFailed;
     }
-    if (tooltip) |text| try checkText(text);
+    if (tooltip) |text| try err.utf8(text);
     const image = try convertIcon(icon);
     defer if (image) |copy| copy.destroy();
     try tray_record.watchQuit();
@@ -202,7 +198,7 @@ pub const Tray = opaque {
     pub fn setTooltip(self: *Tray, tooltip: ?[:0]const u8) TextError!void {
         thread_class.main();
         _ = self.live();
-        if (tooltip) |text| try checkText(text);
+        if (tooltip) |text| try err.utf8(text);
         c.tray.SDL_SetTrayTooltip(self.toRaw(), ownership.cString(tooltip));
     }
 
@@ -353,7 +349,7 @@ pub const Menu = opaque {
 
     fn insert(self: *Menu, position: ?usize, item: Item) InsertError!*Entry {
         const count = self.entries().len;
-        if (item.label) |text| try checkText(text);
+        if (item.label) |text| try err.utf8(text);
         if (builtin.target.os.tag == .windows) {
             // SDL inserts it by command, not by position (SDL_tray.c:562).
             if (item.kind == .submenu and position != null and position.? < count) return error.NotSupported;
@@ -451,7 +447,7 @@ pub const Entry = opaque {
     pub fn setLabel(self: *Entry, label: [:0]const u8) TextError!void {
         thread_class.main();
         _ = self.item();
-        try checkText(label);
+        try err.utf8(label);
         err.clearError();
         c.tray.SDL_SetTrayEntryLabel(self.toRaw(), label.ptr);
         return reported();
@@ -579,12 +575,6 @@ fn removeEntry(raw: *c.tray.SDL_TrayEntry) void {
 /// Ends every entry of `menu`, as `removeEntry`.
 fn removeEntriesOf(menu: *c.tray.SDL_TrayMenu) void {
     while (tray_record.anyEntryOf(menu)) |entry| removeEntry(entry);
-}
-
-/// AppKit throws for a label that is not UTF-8, since the string SDL makes
-/// of it is nil (`src/tray/cocoa/SDL_tray.m:379`, `:403`).
-fn checkText(text: [:0]const u8) error{InvalidUtf8}!void {
-    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
 }
 
 /// `icon` in the format SDL's backends convert it to, so that a surface they

@@ -45,6 +45,11 @@ pub const TooLong = error{TooLong};
 /// `(Error || NotSupported)!T`.
 pub const NotSupported = error{NotSupported};
 
+/// Text for the system that is not UTF-8. SDL was not called. On macOS SDL
+/// makes no string of it, and the system ends the program for the missing one
+/// (UPSTREAM.md), so `utf8` refuses it on every system.
+pub const InvalidUtf8 = error{InvalidUtf8};
+
 /// A call on a device handle (a gamepad, a joystick) whose device was
 /// unplugged. A wrapper returns it in place of `error.SdlFailed` when SDL's
 /// `SDL_*Connected` check on the same handle says the device is gone. That
@@ -153,6 +158,12 @@ pub inline fn nonZero(value: anytype) Error!@TypeOf(value) {
 pub inline fn nonNegative(value: anytype) Error!@TypeOf(value) {
     if (value < 0) return error.SdlFailed;
     return value;
+}
+
+/// Fails with `error.InvalidUtf8` for `text` that is not UTF-8: the check
+/// before a call that hands it to the system.
+pub fn utf8(text: []const u8) InvalidUtf8!void {
+    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
 }
 
 /// The pointer type inside the optional pointer `Optional`.

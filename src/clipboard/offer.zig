@@ -14,6 +14,7 @@ const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
 const callback = @import("../callback.zig");
+const err = @import("../error.zig");
 const ownership = @import("../ownership.zig");
 
 /// The app's context, and its two methods.
@@ -91,10 +92,14 @@ pub const Name = opaque {
     }
 
     /// Records an offer of text alone, which `provider` is asked for now. The
-    /// name is a copy of the text with a zero behind it. Null when there is no
-    /// memory for it, with SDL's message set.
-    pub fn beginText(provider: Provider, mime_type: [:0]const u8) ?*Name {
-        const text = terminated(provider.data(mime_type) orelse "") orelse return null;
+    /// name is a copy of the text with a zero behind it. Fails for text that is
+    /// not UTF-8 up to its first zero, which is where the system reads to, and
+    /// with SDL's message set when there is no memory for the copy. `provider`
+    /// is then not recorded, and still to be told of its end.
+    pub fn beginText(provider: Provider, mime_type: [:0]const u8) (err.Error || err.InvalidUtf8)!*Name {
+        const bytes = provider.data(mime_type) orelse "";
+        try err.utf8(std.mem.sliceTo(bytes, 0));
+        const text = terminated(bytes) orelse return error.SdlFailed;
         const name = callback.view(Name, text.ptr);
         add(.{ .name = name, .provider = provider, .copy = text, .is_text = true });
         return name;

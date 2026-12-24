@@ -190,6 +190,40 @@ test "text offered alone is read as text, and on macOS asked for at once" {
     if (before) |count| try expectEqual(count, callback.live().?);
 }
 
+test "text that is not UTF-8 is refused, and the clipboard stays as it was" {
+    try headless.setUp();
+    try startVideo();
+    defer init.quitSubSystem(video);
+    try clipboard.setText("kept");
+    try clipboard.setPrimarySelectionText("selected");
+    try expectError(error.InvalidUtf8, clipboard.setText("cut \xe2\x82"));
+    try expectError(error.InvalidUtf8, clipboard.setPrimarySelectionText("\xff"));
+
+    // Offered alone it is the provider's bytes, which macOS is given at once.
+    const before = liveBaseline();
+    var offer: TextOffer = .{ .text = "he\xfflo".* };
+    if (builtin.target.os.tag == .macos) {
+        try expectError(error.InvalidUtf8, clipboard.setData(&.{text_mime}, &offer));
+        try expectEqual(@as(usize, 1), offer.cleaned);
+        if (before) |count| try expectEqual(count, callback.live().?);
+    }
+    const kept = try clipboard.getText();
+    defer kept.deinit();
+    try expectEqualStrings("kept", kept.items);
+    const selected = try clipboard.getPrimarySelectionText();
+    defer selected.deinit();
+    try expectEqualStrings("selected", selected.items);
+
+    if (builtin.target.os.tag != .macos) {
+        try clipboard.setData(&.{text_mime}, &offer);
+        const given = try clipboard.getText();
+        defer given.deinit();
+        try expectEqualStrings("he\xfflo", given.items);
+        try clipboard.clearData();
+        try expectEqual(@as(usize, 1), offer.cleaned);
+    }
+}
+
 /// A provider whose `cleanup` offers another, and clears the clipboard.
 const Chain = struct {
     next: *Offer,
