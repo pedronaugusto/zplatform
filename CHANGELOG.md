@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `surface.Surface.getPixels` of a surface over memory that is not SDL's, from
+  `createFrom`, `render.Texture.lockToSurface`, a window or a camera's frame,
+  ends with the last row's own pixels, not a whole pitch after its start.
+- `render.Texture.lockToSurface` fails for an area of a packed YUV texture that
+  ends within its last pair of pixels.
+
+### Fixed
+
+- The pixels of a surface over a part of a locked texture end inside the
+  texture's buffer, and `surface.Surface.flip` from top to bottom moves no pixel
+  beside the surface's own.
+
 ## [0.2.1] - 2026-12-24
 
 ### Fixed

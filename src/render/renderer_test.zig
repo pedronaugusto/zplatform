@@ -714,6 +714,38 @@ test "a lock hands out the area's pixels, and unlock uploads them" {
     try expectEqual(red, try f.at(3, 3));
 }
 
+test "a surface over a part of a texture reads and writes only that part" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const texture = try f.renderer.createTexture(.{ .format = .argb8888, .access = .streaming, .width = 4, .height = 4 });
+    defer texture.destroy();
+    try texture.setScaleMode(.nearest);
+    const whole = try texture.lockToSurface(null);
+    try whole.surface.fillRect(null, whole.surface.mapRgb(255, 0, 0));
+    whole.unlock();
+
+    // The part ends with the texture's last pixel: a slice of 4 whole rows
+    // from its first would go on past the buffer.
+    const part = try texture.lockToSurface(.{ .x = 2, .y = 0, .w = 2, .h = 4 });
+    const pitch: usize = @intCast(part.surface.getPitch()); // safe: a small pitch.
+    try expectEqual(@as(usize, 3 * pitch + 2 * 4), part.surface.getPixels().?.len);
+    try part.surface.fillRect(null, part.surface.mapRgb(0, 0, 255));
+    try part.surface.fillRect(.{ .x = 0, .y = 0, .w = 2, .h = 1 }, part.surface.mapRgb(0, 255, 0));
+    try part.surface.flip(.vertical);
+    part.unlock();
+
+    try f.renderer.renderTexture(texture, null, .{ .x = 0, .y = 0, .w = 4, .h = 4 });
+    for (0..4) |row| {
+        const y: c_int = @intCast(row); // safe: a row of 4.
+        try expectEqual(red, try f.at(0, y));
+        try expectEqual(red, try f.at(1, y));
+        const right = if (y == 3) green else blue;
+        try expectEqual(right, try f.at(2, y));
+        try expectEqual(right, try f.at(3, y));
+    }
+}
+
 test "a lock is refused on a texture that is not streaming" {
     try headless.setUp();
     const f = try Fixture.start();

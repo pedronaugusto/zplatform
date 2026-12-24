@@ -225,9 +225,14 @@ pub const Surface = opaque {
         return c.surface.SDL_MUSTLOCK(self.toRaw());
     }
 
-    /// The surface's pixels, `imageLen` bytes of them, or null when it has
-    /// none: a surface of no pixels, or an RLE-encoded surface that is not
-    /// locked (`mustLock`).
+    /// The surface's pixels, or null when it has none: a surface of no
+    /// pixels, or an RLE-encoded surface that is not locked (`mustLock`).
+    ///
+    /// The slice is `imageLen` bytes long where SDL allocated the pixels.
+    /// Over other memory (`createFrom`, a locked texture, a window, a
+    /// camera's frame), it ends with the last row's own pixels: the surface may
+    /// show a part of a wider image, whose memory need not go on to the end of
+    /// the pitch.
     ///
     /// The bytes are the surface's: valid until it is destroyed, unlocked,
     /// or changed in size or encoding. Writing them is a change to the
@@ -237,7 +242,26 @@ pub const Surface = opaque {
         // SDL leaves an encoded surface over the caller's pixels its pointer (UPSTREAM.md).
         if (self.mustLock() and !self.getFlags().locked) return null;
         const start = surface.pixels orelse return null;
-        return ownership.writableBytes(start, imageLen(self.getFormat(), surface.w, surface.h, surface.pitch));
+        return ownership.writableBytes(start, self.pixelsLen());
+    }
+
+    /// The bytes from the first pixel to the last that are known to be the
+    /// image's.
+    fn pixelsLen(self: *Surface) usize {
+        const surface = self.toRaw();
+        const format = self.getFormat();
+        const len = imageLen(format, surface.w, surface.h, surface.pitch);
+        if (len == 0 or !self.getFlags().preallocated or !isRows(format)) return len;
+        const pitch = aegis.int.cast(usize, surface.pitch) catch aegis.assert.never("an image has a positive pitch");
+        return len - pitch + self.rowBytes();
+    }
+
+    /// The bytes of one row's pixels, without what lies between two rows. For
+    /// an image that is rows alone.
+    fn rowBytes(self: *Surface) usize {
+        const surface = self.toRaw();
+        const len = @min(rowLen(self.getFormat(), surface.w), surface.pitch);
+        return aegis.int.cast(usize, len) catch aegis.assert.never("a surface has no negative size or pitch");
     }
 
     /// The surface's properties, which SDL makes on the first call and
@@ -539,7 +563,28 @@ pub const Surface = opaque {
             return error.SdlFailed;
         }
         try self.decode();
-        return err.ok(c.surface.SDL_FlipSurface(self.toRaw(), @backingInt(mode)));
+        if (mode == .horizontal or !self.getFlags().preallocated) return err.ok(c.surface.SDL_FlipSurface(self.toRaw(), @backingInt(mode)));
+        // Top to bottom SDL swaps the whole pitch, past the pixels of a
+        // surface that shows a part of an image (UPSTREAM.md).
+        if (mode == .horizontal_and_vertical) try err.ok(c.surface.SDL_FlipSurface(self.toRaw(), c.surface.SDL_FLIP_HORIZONTAL));
+        self.swapRows();
+    }
+
+    /// Swaps the first row with the last and so on, each to the end of its
+    /// pixels.
+    fn swapRows(self: *Surface) void {
+        const bytes = self.getPixels() orelse return;
+        if (bytes.len == 0) return;
+        const pitch = aegis.int.cast(usize, self.getPitch()) catch aegis.assert.never("an image has a positive pitch");
+        const len = self.rowBytes();
+        var top: usize = 0;
+        var bottom = bytes.len - len;
+        while (top < bottom) : ({
+            top += pitch;
+            bottom -= pitch;
+        }) {
+            for (bytes[top..][0..len], bytes[bottom..][0..len]) |*upper, *lower| std.mem.swap(u8, upper, lower);
+        }
     }
 
     /// A copy of the surface turned `angle` degrees clockwise, a negative

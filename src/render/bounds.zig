@@ -165,6 +165,15 @@ pub fn lockLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
     return @max(rows, surface.imageLen(format, image_w, image_h, image_pitch));
 }
 
+/// Whether a surface over the pixels `x` to `x + width` of a locked texture's
+/// row, `texture_width` pixels long, reads and writes only that row. One of a
+/// packed YUV format has whole pairs of pixels in a row, and the buffer of a
+/// texture 2 bytes a pixel, for an odd width too (`SDL_render_gl.c:589-590`).
+/// No texture has fewer than 8 bits a pixel (`SDL_render.c:1510`).
+pub fn holdsSurfaceRow(format: PixelFormat, texture_width: u64, x: u64, width: u64) bool {
+    return !isPackedYuv(format) or rowLen(format, width) <= 2 * (texture_width - x);
+}
+
 /// Whether the buffer the renderer SDL calls `renderer` hands out for a
 /// lock of a whole planar YUV texture holds the image, all its planes: what
 /// SDL reads back from it on unlock.

@@ -306,6 +306,16 @@ paths, with the same hashes.
   refuses both, but `SDL_FLIP_HORIZONTAL_AND_VERTICAL` runs the second half
   after the first has failed (`:1857`). `Surface.flip` refuses them before SDL
   is called.
+- **A surface over a part of a texture is treated as whole rows of the pitch.**
+  `SDL_LockTextureToSurface` makes a surface of the area's size with the
+  texture's pitch (`src/render/SDL_render.c:2660`), so from an `x` above 0 its
+  last row ends before a pitch does, and so does the texture's buffer.
+  `SDL_FlipSurfaceVertical` swaps rows of the pitch
+  (`src/video/SDL_surface.c:1812`), which reaches pixels beside the area, and
+  memory past the buffer at its last row. On memory that is not SDL's,
+  `Surface.getPixels` ends with the last row's own pixels, and `Surface.flip`
+  swaps rows only that far. `Texture.lockToSurface` fails for a packed YUV area
+  whose last pair of pixels the texture's buffer cuts.
 - **Some calls change an RLE-encoded surface behind the encoding.** While a
   surface that owns its pixels is encoded it has no pixel pointer
   (`src/video/SDL_RLEaccel.c:1363`): `SDL_FlipSurface` then does nothing and

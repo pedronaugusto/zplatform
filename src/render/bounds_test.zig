@@ -109,6 +109,17 @@ test "a lock hands out the rows, or the whole planar image" {
     try expectEqual(@as(u64, 2 * 6), bounds.lockLen(.uyvy, 3, 2, 6));
 }
 
+test "a surface over a part of a texture has only that part's rows" {
+    try headless.setUp();
+    try expect(bounds.holdsSurfaceRow(.argb8888, 4, 2, 2));
+    try expect(bounds.holdsSurfaceRow(.rgb24, 5, 4, 1));
+    // The last pair of an odd width is 2 bytes past the buffer.
+    try expect(!bounds.holdsSurfaceRow(.uyvy, 5, 0, 5));
+    try expect(!bounds.holdsSurfaceRow(.uyvy, 5, 2, 3));
+    try expect(bounds.holdsSurfaceRow(.uyvy, 5, 0, 3));
+    try expect(bounds.holdsSurfaceRow(.uyvy, 4, 2, 2));
+}
+
 test "a planar lock is taken only from a renderer whose buffer holds the whole image" {
     try headless.setUp();
     const planar = [_]pixels.Format{ .yv12, .iyuv, .nv12, .nv21, .p010 };

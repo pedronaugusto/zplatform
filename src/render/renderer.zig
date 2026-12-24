@@ -1300,12 +1300,19 @@ pub const Texture = opaque {
     /// Locks `area` of a streaming texture (all of it for null), cut to the
     /// texture, as `lock` does, and hands it out as a surface to draw into
     /// with the surface API (blits, fills). Fails as `lock` does, and for an
-    /// area that misses the texture.
+    /// area that misses the texture. Fails too for an area of a packed YUV
+    /// texture that ends within its last pair of pixels, which a surface holds
+    /// whole.
     pub fn lockToSurface(self: *Texture, area: ?Rect) Error!SurfaceLock {
         thread_class.main();
         const raw = self.toRaw();
         const region = clipped(raw, area) orelse return refuseEmptyLock();
         try self.expectLockable(region);
+        const texture_format = self.getFormat();
+        if (!bounds.holdsSurfaceRow(texture_format, dim(raw.w), dim(region.x), dim(region.w))) {
+            err.setError("the pixels {d} to {d} of a {t} texture's row cannot be a surface's", .{ region.x, region.x + region.w - 1, texture_format });
+            return error.SdlFailed;
+        }
         var locked: ?*c.surface.SDL_Surface = null;
         try err.ok(c.render.SDL_LockTextureToSurface(raw, &region, &locked));
         return .{ .texture = self, .surface = Surface.fromRaw(locked orelse aegis.assert.never("SDL_LockTextureToSurface succeeds with a surface")) };

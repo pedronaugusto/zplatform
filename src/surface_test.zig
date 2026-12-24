@@ -857,6 +857,19 @@ test "a flip moves every row of a surface that is rows alone, or no pixel" {
     try expectEqualSlices(u8, before[32..], bytes[32..]);
 }
 
+test "a flip of a surface over a part of an image leaves the rest of its rows" {
+    try headless.setUp();
+    // 3 rows of 4 bytes, of which the surface shows the first 2.
+    var bytes: [12]u8 = .{ 1, 2, 91, 92, 3, 4, 93, 94, 5, 6, 95, 96 };
+    const s = try Surface.createFrom(2, 3, .index8, &bytes, 4);
+    defer s.destroy();
+    try expectEqual(@as(usize, 2 * 4 + 2), s.getPixels().?.len);
+    try s.flip(.vertical);
+    try expectEqualSlices(u8, &.{ 5, 6, 91, 92, 3, 4, 93, 94, 1, 2, 95, 96 }, &bytes);
+    try s.flip(.horizontal_and_vertical);
+    try expectEqualSlices(u8, &.{ 2, 1, 91, 92, 4, 3, 93, 94, 6, 5, 95, 96 }, &bytes);
+}
+
 test "an image round-trips through BMP and PNG, in memory and on disk" {
     try headless.setUp();
     const src = try solid(3, 2, red);
