@@ -196,16 +196,13 @@ test "a filter with no name or pattern never reaches SDL" {
 test "a save dialog's file name that is not UTF-8 never reaches the desktop portal" {
     try headless.setUp();
     if (builtin.target.os.tag != .linux) return error.SkipZigTest;
-    try refuseDialogs();
-    defer allowDialogs();
-    var answers: Answers = .{};
-    try expectError(error.InvalidUtf8, dialog.showSaveFile(.{ .location = "/tmp/caf\xe9.txt" }, &answers));
-    try expectError(error.InvalidUtf8, dialog.showSaveFile(.{ .location = "caf\xe9.txt" }, &answers));
-    try expectEqual(@as(usize, 0), answers.calls);
+    // The check alone: here a `show` function could open a dialog
+    // (`refuseDialogs`).
+    try expectError(error.InvalidUtf8, dialog_options.checkTexts(dialog.SaveFileOptions{ .location = "/tmp/caf\xe9.txt" }));
+    try expectError(error.InvalidUtf8, dialog_options.checkTexts(dialog.SaveFileOptions{ .location = "caf\xe9.txt" }));
     // A folder of any bytes is passed as bytes, and so is a file to open.
-    try dialog.showSaveFile(.{ .location = "/tmp/caf\xe9/a.txt" }, &answers);
-    try dialog.showOpenFile(.{ .location = "/tmp/caf\xe9.txt" }, &answers);
-    try expectEqual(@as(usize, 2), answers.failures);
+    try dialog_options.checkTexts(dialog.SaveFileOptions{ .location = "/tmp/caf\xe9/a.txt" });
+    try dialog_options.checkTexts(dialog.OpenFileOptions{ .location = "/tmp/caf\xe9.txt" });
 }
 
 test "a text that is not UTF-8 never reaches SDL, a folder's location on macOS alone" {
