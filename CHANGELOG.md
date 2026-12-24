@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Breaking
 
 - `Texture.lock` and `lockToSurface` hand out a planar YUV image only when the
