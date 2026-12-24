@@ -99,7 +99,7 @@ pub const Name = opaque {
     pub fn beginText(provider: Provider, mime_type: [:0]const u8) (err.Error || err.InvalidUtf8)!*Name {
         const bytes = provider.data(mime_type) orelse "";
         try err.utf8(std.mem.sliceTo(bytes, 0));
-        const text = terminated(bytes) orelse return error.SdlFailed;
+        const text = ownership.handOverText(bytes) orelse return error.SdlFailed;
         const name = callback.view(Name, text.ptr);
         add(.{ .name = name, .provider = provider, .copy = text, .is_text = true });
         return name;
@@ -124,7 +124,7 @@ pub const Name = opaque {
             out.* = bytes.len;
             return bytes.ptr;
         }
-        const list = terminated(bytes) orelse return null;
+        const list = ownership.handOverText(bytes) orelse return null;
         // The provider may have ended the offer meanwhile.
         const asked = find(self) orelse {
             c.stdinc.SDL_free(list.ptr);
@@ -186,11 +186,4 @@ fn take(name: *const Name) ?Provider {
         return offer.provider;
     }
     return null;
-}
-
-/// A copy of `bytes` with a zero behind it, in SDL's memory, or null when
-/// there is none.
-fn terminated(bytes: []const u8) ?[:0]u8 {
-    const copy = ownership.handOver(u8, bytes, 0) orelse return null;
-    return copy[0..bytes.len :0];
 }

@@ -330,6 +330,13 @@ pub fn handOver(comptime T: type, items: []const T, terminator: T) ?[*]T {
     return list;
 }
 
+/// `handOver` for a text: a copy of `text` with a zero behind it, as the slice
+/// that ends there. Null when the memory cannot be had.
+pub fn handOverText(text: []const u8) ?[:0]u8 {
+    const copy = handOver(u8, text, 0) orelse return null;
+    return copy[0..text.len :0];
+}
+
 /// A copy of `string` for the caller to free, from SDL's allocator, or null
 /// when the memory cannot be had: for a string of SDL's that another call may
 /// free.

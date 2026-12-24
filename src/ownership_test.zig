@@ -212,3 +212,15 @@ test "an index past int is the largest int, and a count comes back as it is" {
     try expectEqual(@as(c_int, most), ownership.toIndex(std.math.maxInt(usize)));
     try expectEqual(@as(usize, 3), ownership.fromCount(3));
 }
+
+test "a text handed over is a copy with a zero behind it, for SDL to free" {
+    try headless.requireSeam();
+    const before = headless.counts().live;
+    for ([_][]const u8{ "", "text", "a\x00b" }) |text| {
+        const copy = ownership.handOverText(text).?;
+        defer c.stdinc.SDL_free(copy.ptr);
+        try expectEqualStrings(text, copy);
+        try expectEqual(@as(u8, 0), copy[copy.len]);
+    }
+    try expectEqual(before, headless.counts().live);
+}
