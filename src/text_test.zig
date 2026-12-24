@@ -160,6 +160,16 @@ test "a text whose end SDL would read past is refused" {
     try expect(try text.eqlIgnoreCase("\xFF", "\u{FFFD}"));
 }
 
+test "SDL's bounded searches give a place in a text that may have no 0" {
+    try headless.setUp();
+    // The result is in the haystack, whose type does not promise a 0 either.
+    comptime std.debug.assert(@TypeOf(c.stdinc.SDL_strnstr("", "", 0)) == ?[*]u8);
+    comptime std.debug.assert(@TypeOf(c.stdinc.SDL_wcsnstr(null, null, 0)) == ?[*]std.c.wchar_t);
+    const haystack = [_]u8{ 'h', 'e', 'l', 'l', 'o' };
+    const found = c.stdinc.SDL_strnstr(&haystack, "lo", haystack.len).?;
+    try expectEqualStrings("lo", found[0..2]);
+}
+
 test "a text that a 0 ends is not refused for what follows" {
     try headless.setUp();
     // As a buffer that held a longer text before.

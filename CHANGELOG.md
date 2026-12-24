@@ -20,6 +20,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - `events.Watch.token` holds a number of the watch's own as its userdata, not
   the context's address, and a second `events.Watch.remove` of one watch stops
   the program, in every build.
+- `zplatform.c.stdinc.SDL_strnstr` and `zplatform.c.stdinc.SDL_wcsnstr` return
+  `?[*]u8` and `?[*]std.c.wchar_t`: the text they search need not end with a 0,
+  so what they return in it need not either.
 
 ### Fixed
 

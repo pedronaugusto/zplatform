@@ -106,7 +106,7 @@ pub extern fn SDL_wcslcpy(dst: ?[*]std.c.wchar_t, src: ?[*:0]const std.c.wchar_t
 pub extern fn SDL_wcslcat(dst: ?[*]std.c.wchar_t, src: ?[*:0]const std.c.wchar_t, maxlen: usize) usize;
 pub extern fn SDL_wcsdup(wstr: ?[*:0]const std.c.wchar_t) ?[*:0]std.c.wchar_t;
 pub extern fn SDL_wcsstr(haystack: ?[*:0]const std.c.wchar_t, needle: ?[*:0]const std.c.wchar_t) ?[*:0]std.c.wchar_t;
-pub extern fn SDL_wcsnstr(haystack: ?[*]const std.c.wchar_t, needle: ?[*:0]const std.c.wchar_t, maxlen: usize) ?[*:0]std.c.wchar_t;
+pub extern fn SDL_wcsnstr(haystack: ?[*]const std.c.wchar_t, needle: ?[*:0]const std.c.wchar_t, maxlen: usize) ?[*]std.c.wchar_t;
 pub extern fn SDL_wcscmp(str1: ?[*:0]const std.c.wchar_t, str2: ?[*:0]const std.c.wchar_t) c_int;
 pub extern fn SDL_wcsncmp(str1: ?[*]const std.c.wchar_t, str2: ?[*]const std.c.wchar_t, maxlen: usize) c_int;
 pub extern fn SDL_wcscasecmp(str1: ?[*:0]const std.c.wchar_t, str2: ?[*:0]const std.c.wchar_t) c_int;
@@ -125,7 +125,7 @@ pub extern fn SDL_strlwr(str: ?[*:0]u8) ?[*:0]u8;
 pub extern fn SDL_strchr(str: ?[*:0]const u8, c: c_int) ?[*:0]u8;
 pub extern fn SDL_strrchr(str: ?[*:0]const u8, c: c_int) ?[*:0]u8;
 pub extern fn SDL_strstr(haystack: ?[*:0]const u8, needle: ?[*:0]const u8) ?[*:0]u8;
-pub extern fn SDL_strnstr(haystack: ?[*]const u8, needle: ?[*:0]const u8, maxlen: usize) ?[*:0]u8;
+pub extern fn SDL_strnstr(haystack: ?[*]const u8, needle: ?[*:0]const u8, maxlen: usize) ?[*]u8;
 pub extern fn SDL_strcasestr(haystack: ?[*:0]const u8, needle: ?[*:0]const u8) ?[*:0]u8;
 pub extern fn SDL_strtok_r(str: ?[*:0]u8, delim: ?[*:0]const u8, saveptr: ?*?[*:0]u8) ?[*:0]u8;
 pub extern fn SDL_utf8strlen(str: ?[*:0]const u8) usize;
