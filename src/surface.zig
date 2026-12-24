@@ -562,7 +562,10 @@ pub const Surface = opaque {
     /// every pixel, and 0 for a key, whatever the surface's was (UPSTREAM.md):
     /// set the copy's own.
     pub fn scale(self: *Surface, width: c_int, height: c_int, mode: ScaleMode) Error!*Surface {
-        return fromRaw(try err.nonNull(c.surface.SDL_ScaleSurface(self.toRaw(), width, height, @backingInt(mode))));
+        const copy = if (self.scalesPast(self.whole(), mode)) try self.copyToScale() else null;
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return fromRaw(try err.nonNull(c.surface.SDL_ScaleSurface(src.toRaw(), width, height, @backingInt(mode))));
     }
 
     /// A copy of the surface in `format`, with the source's properties,
@@ -638,6 +641,39 @@ pub const Surface = opaque {
         return copy;
     }
 
+    /// Whether SDL's linear scaler would read outside this surface's pixels for
+    /// `part` of it. Beside a part one pixel wide it reads the pixels left and
+    /// right as well, and gives them no weight (UPSTREAM.md). A buffer SDL
+    /// aligned has room for that on both sides, and formats not of 4 bytes are
+    /// converted to one.
+    fn scalesPast(self: *Surface, part: Rect, mode: ScaleMode) bool {
+        const format = self.getFormat();
+        if (mode != .linear or self.getFlags().simd_aligned) return false;
+        if (format.bytesPerPixel() != 4 or format == .argb2101010) return false;
+        // SDL takes a part without width or height for one of a pixel.
+        const wanted: Rect = .{ .x = part.x, .y = part.y, .w = @max(part.w, 1), .h = @max(part.h, 1) };
+        const read = rect.getIntersection(wanted, self.whole()) orelse return false;
+        if (read.w != 1) return false;
+        const row_len = rowLen(format, self.getWidth());
+        const before = read.x == 0 and read.y == 0;
+        const after = read.x == self.getWidth() - 1 and read.y + read.h == self.getHeight() and self.getPitch() - row_len < 4;
+        return before or after;
+    }
+
+    /// A copy whose pixels SDL aligned, that scales and blits as this surface
+    /// does, its color key included.
+    fn copyToScale(self: *Surface) Error!*Surface {
+        // With the key set, SDL would make its pixels transparent in the copy.
+        const key = if (self.hasColorKey()) self.getColorKey() else null;
+        if (key != null) try self.setColorKey(null);
+        defer if (key != null) self.setColorKey(key) catch aegis.assert.never("SDL takes back the color key it had");
+        const copy = try self.duplicate();
+        errdefer copy.destroy();
+        try copy.setBlendMode(try self.getBlendMode());
+        try copy.setColorKey(key);
+        return copy;
+    }
+
     /// Copies `src_rect` of this surface (the whole of it for null) to `dst`
     /// at `dst_rect`'s corner (its size is ignored; null is the corner
     /// 0, 0), blending by this surface's modes, both cut to their clip
@@ -693,8 +729,9 @@ pub const Surface = opaque {
         const from = src_rect orelse self.whole();
         const to = dst_rect orelse dst.whole();
         // SDL scales from the pixels, which an encoded surface has put away (UPSTREAM.md).
-        if (from.w != to.w or from.h != to.h) try self.decode();
-        const copy = try self.blitCopy();
+        const scales = from.w != to.w or from.h != to.h;
+        if (scales) try self.decode();
+        const copy = if (scales and self.scalesPast(from, mode)) try self.copyToScale() else try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
         return err.ok(c.surface.SDL_BlitSurfaceScaled(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
@@ -710,7 +747,7 @@ pub const Surface = opaque {
         expectInside(dst_rect, dst);
         // SDL divides by the destination's size (UPSTREAM.md).
         if (rect.empty(src_rect) or rect.empty(dst_rect)) return;
-        const copy = try self.blitCopy();
+        const copy = if (self.scalesPast(src_rect, mode)) try self.copyToScale() else try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
         return err.ok(c.surface.SDL_BlitSurfaceUncheckedScaled(src.toRaw(), &src_rect, dst.toRaw(), &dst_rect, @backingInt(mode)));
@@ -735,7 +772,12 @@ pub const Surface = opaque {
             err.setError("Invalid destination blit rectangle", .{});
             return error.SdlFailed;
         };
-        return err.ok(c.surface.SDL_StretchSurface(self.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
+        // Of two formats, SDL scales a converted copy of its own.
+        const in_place = self.getFormat() == dst.getFormat();
+        const copy = if (in_place and self.scalesPast(src_rect orelse self.whole(), mode)) try self.copyToScale() else null;
+        defer if (copy) |made| made.destroy();
+        const src = copy orelse self;
+        return err.ok(c.surface.SDL_StretchSurface(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr, @backingInt(mode)));
     }
 
     /// Repeats `src_rect` of this surface (the whole of it for null) across
@@ -749,7 +791,12 @@ pub const Surface = opaque {
         if (self.getWidth() == 0 or self.getHeight() == 0) return;
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        const copy: ?*Surface = if (try self.tilesWithinPixel(src_rect, dst, dst_rect, options)) try self.copyToBlit() else try self.blitCopy();
+        const copy: ?*Surface = if (try self.tilesWithinPixel(src_rect, dst, dst_rect, options))
+            try self.copyToBlit()
+        else if (try self.tilesPast(src_rect, dst, dst_rect, options))
+            try self.copyToScale()
+        else
+            try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
         if (options.scale == 1) return err.ok(c.surface.SDL_BlitSurfaceTiled(src.toRaw(), src_ptr, dst.toRaw(), dst_ptr));
@@ -766,7 +813,39 @@ pub const Surface = opaque {
         if (options.scale == 1 or options.mode != .linear or !by_tile) return false;
         const tile = rect.getIntersection(src_rect orelse self.whole(), self.whole()) orelse return false;
         const area = rect.getIntersection(dst_rect orelse dst.whole(), try dst.getClipRect()) orelse return false;
-        return endsWithinPixel(area.w, tile.w, options.scale) or endsWithinPixel(area.h, tile.h, options.scale);
+        for ([_]?f32{ restOfTile(area.w, tile.w, options.scale), restOfTile(area.h, tile.h, options.scale) }) |rest| {
+            if (rest) |shown| if (shown < 1) return true;
+        }
+        return false;
+    }
+
+    /// `scalesPast` for the tiles `blitTiled` draws, of which the last in a row
+    /// may show a single pixel's width.
+    fn tilesPast(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, options: TileOptions) Error!bool {
+        if (options.scale == 1) return false;
+        const tile = rect.getIntersection(src_rect orelse self.whole(), self.whole()) orelse return false;
+        if (self.scalesPast(tile, options.mode)) return true;
+        if (!self.scalesPast(.{ .x = tile.x, .y = tile.y, .w = 1, .h = tile.h }, options.mode)) return false;
+        const area = rect.getIntersection(dst_rect orelse dst.whole(), try dst.getClipRect()) orelse return false;
+        const shown = restOfTile(area.w, tile.w, options.scale) orelse return false;
+        return shown >= 1 and shown < 2;
+    }
+
+    /// `scalesPast` for the columns `blit9Grid` cuts `src_rect` into, in rows
+    /// anywhere in the surface.
+    fn gridPast(self: *Surface, src_rect: ?Rect, grid: NineGrid) bool {
+        const part = src_rect orelse self.whole();
+        // SDL adds these up in an `int`, unchecked.
+        const columns = [_]struct { c_int, c_int }{
+            .{ part.x, grid.left },
+            .{ part.x +% grid.left, part.w -% grid.left -% grid.right },
+            .{ part.x +% part.w -% grid.right, grid.right },
+        };
+        for (columns) |column| {
+            const x, const w = column;
+            if (self.scalesPast(.{ .x = x, .y = 0, .w = w, .h = self.getHeight() }, grid.mode)) return true;
+        }
+        return false;
     }
 
     /// Draws `src_rect` of this surface (the whole of it for null) into
@@ -778,7 +857,7 @@ pub const Surface = opaque {
     pub fn blit9Grid(self: *Surface, src_rect: ?Rect, dst: *Surface, dst_rect: ?Rect, grid: NineGrid) Error!void {
         const src_ptr: ?*const Rect = if (src_rect) |*r| r else null;
         const dst_ptr: ?*const Rect = if (dst_rect) |*r| r else null;
-        const copy = try self.blitCopy();
+        const copy = if (self.gridPast(src_rect, grid)) try self.copyToScale() else try self.blitCopy();
         defer if (copy) |made| made.destroy();
         const src = copy orelse self;
         // A corner that is not scaled would encode the surface, and a part that is
@@ -996,15 +1075,15 @@ fn rowLen(format: PixelFormat, width: c_int) i64 {
     };
 }
 
-/// Whether tiles of `tile` pixels, drawn at `scale` along `length`, leave a
-/// rest that shows less than one of their pixels, counted as SDL counts it
-/// (SDL_BlitSurfaceTiledWithScale, src/video/SDL_surface.c).
-fn endsWithinPixel(length: c_int, tile: c_int, scale: f32) bool {
+/// How many of their pixels the rest shows that tiles of `tile` pixels, drawn
+/// at `scale` along `length`, leave, counted as SDL counts it
+/// (SDL_BlitSurfaceTiledWithScale, src/video/SDL_surface.c). Null for no rest.
+fn restOfTile(length: c_int, tile: c_int, scale: f32) ?f32 {
     const pixels_wide: f32 = @floatFromInt(tile);
     const drawn = std.math.lossyCast(c_int, @round(pixels_wide * scale));
-    if (drawn <= 0) return false;
+    if (drawn <= 0) return null;
     const rest: f32 = @floatFromInt(@rem(length, drawn));
-    return rest > 0 and rest / scale < 1;
+    return if (rest > 0) rest / scale else null;
 }
 
 /// Whether `r` lies in `surface`.

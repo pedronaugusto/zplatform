@@ -267,6 +267,17 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   not copy the key (`:2300`): it is 0, so that value 0 is left out and the key's
   pixels are drawn, in every mode. The docs of `Surface.setColorKey`, `scale` and
   the scaled blits say so, and a test pins it, so that a fix shows.
+- **Linear scaling reads a pixel beside a source one pixel wide.** Every pixel
+  of a row is then a border (`src/video/SDL_stretch.c:271`), interpolated from
+  two neighbours with one of them at no weight: the pixel right of the source at
+  the left border (`:339`), and the one left of it at the right border (`:370`),
+  in the SSE and NEON code as well. At the first pixel of a surface that is 4
+  bytes before its memory, and at the last, 4 bytes behind it. A source one pixel
+  high reads its one row twice. SDL's own allocation has room on both sides
+  (`src/stdlib/SDL_stdlib.c:526`), but not the caller's memory, a locked
+  texture's, a window's or a loaded PNG's. The scaled blits, `stretch` and `scale`
+  of `Surface` then scale a copy in SDL's memory; nearest scaling would not blend
+  its rows. The undocumented hint `SDL_SURFACE_MALLOC` takes that room away.
 - **A flip from top to bottom looks at no format.** `SDL_FlipSurfaceVertical`
   (`src/video/SDL_surface.c:1812`) swaps the first and last `h` rows of
   `pitch` bytes: the luma plane alone of a planar YUV surface, and memory far

@@ -269,6 +269,98 @@ fn reddish(color: Color) bool {
     return color.r > 240 and color.g < 16 and color.b < 16 and color.a == 255;
 }
 
+/// Memory of the caller's between two pages that nobody may read.
+const Guarded = struct {
+    block: []align(std.heap.page_size_min) u8,
+    page: usize,
+
+    const open: std.process.MemoryProtection = .{ .read = true, .write = true };
+
+    fn create() !Guarded {
+        const page = std.heap.pageSize();
+        const block = try std.heap.page_allocator.alignedAlloc(u8, .fromByteUnits(std.heap.page_size_min), 3 * page);
+        errdefer std.heap.page_allocator.free(block);
+        const self: Guarded = .{ .block = block, .page = page };
+        try self.protect(.{});
+        return self;
+    }
+
+    fn protect(self: Guarded, protection: std.process.MemoryProtection) !void {
+        try std.process.protectMemory(self.block[0..self.page], protection);
+        // safe: the block starts at a page, and so does each of its pages.
+        try std.process.protectMemory(@alignCast(self.block[2 * self.page ..]), protection);
+    }
+
+    /// The bytes between the two pages.
+    fn bytes(self: Guarded) []u8 {
+        return self.block[self.page..][0..self.page];
+    }
+
+    fn destroy(self: Guarded) void {
+        self.protect(open) catch @panic("the pages cannot be opened again");
+        std.heap.page_allocator.free(self.block);
+    }
+};
+
+/// The ways to scale a part of a surface linearly.
+const Scaling = enum { scaled, unchecked, stretched, tiled, tiled_whole, grid, scale };
+
+fn scaleLinearly(way: Scaling, src: *Surface, part: Rect, dst: *Surface) !void {
+    const all: Rect = .{ .x = 0, .y = 0, .w = dst.getWidth(), .h = dst.getHeight() };
+    switch (way) {
+        .scaled => try src.blitScaled(part, dst, null, .linear),
+        .unchecked => try src.blitUncheckedScaled(part, dst, all, .linear),
+        .stretched => try src.stretch(part, dst, null, .linear),
+        .tiled => try src.blitTiled(part, dst, null, .{ .scale = 2 }),
+        .tiled_whole => try src.blitTiled(null, dst, null, .{ .scale = 2 }),
+        .grid => try src.blit9Grid(part, dst, null, .{ .left = 0, .right = 0, .top = 1, .bottom = 1 }),
+        .scale => {
+            const scaled = try src.scale(dst.getWidth(), dst.getHeight(), .linear);
+            defer scaled.destroy();
+            try scaled.blit(null, dst, null);
+        },
+    }
+}
+
+test "scaling a part one pixel wide linearly reads nothing outside the caller's pixels" {
+    try headless.setUp();
+    const guarded = try Guarded.create();
+    defer guarded.destroy();
+    const dst = try Surface.create(8, 9, .argb8888);
+    defer dst.destroy();
+    const expected = try Surface.create(8, 9, .argb8888);
+    defer expected.destroy();
+    for ([_]c_int{ 1, 3 }) |width| {
+        const len = surface.imageLen(.argb8888, width, 4, width * 4);
+        for ([_]bool{ false, true }) |at_end| {
+            const bytes = if (at_end) guarded.bytes()[guarded.page - len ..] else guarded.bytes()[0..len];
+            const src = try Surface.createFrom(width, 4, .argb8888, bytes, width * 4);
+            defer src.destroy();
+            const own = try Surface.create(width, 4, .argb8888);
+            defer own.destroy();
+            for ([_]*Surface{ src, own }) |s| {
+                try s.setBlendMode(.none);
+                for (0..4) |y| {
+                    const shade: u8 = @intCast(y * 80);
+                    for (0..@intCast(width)) |x| try s.writePixel(@intCast(x), @intCast(y), .{ .r = shade, .g = 255 - shade, .b = 7, .a = 255 });
+                }
+            }
+            const part: Rect = .{ .x = if (at_end) width - 1 else 0, .y = 0, .w = 1, .h = 4 };
+            for ([_]?u32{ null, src.mapRgb(0, 255, 7) }) |key| {
+                for ([_]*Surface{ src, own }) |s| try s.setColorKey(key);
+                for (std.enums.values(Scaling)) |way| {
+                    try dst.fillRect(null, 0);
+                    try expected.fillRect(null, 0);
+                    try scaleLinearly(way, src, part, dst);
+                    try scaleLinearly(way, own, part, expected);
+                    try expectEqualSlices(u8, expected.getPixels().?, dst.getPixels().?);
+                    try expectEqual(key, src.getColorKey());
+                }
+            }
+        }
+    }
+}
+
 test "every blit draws a YUV surface's picture, by its modes" {
     try headless.setUp();
     const picture = try solid(4, 2, red);

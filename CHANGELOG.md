@@ -75,6 +75,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   the clip rectangle cuts them, and leave it its pixels.
 - `Surface.savePng` and `savePngIo` save an RLE-encoded surface, and
   `Surface.convert` takes one to a YUV format.
+- `Surface.blitScaled`, `blitUncheckedScaled`, `blitTiled`, `blit9Grid`,
+  `stretch` and `scale` read nothing outside the caller's pixels where they
+  scale a part one pixel wide linearly.
 - The documentation of `Surface.setColorKey`, `scale` and the scaled blits says
   which of them draw the pixels of a color key.
 - `mouse.createColorCursor`, `createAnimatedCursor` and `Window.setIcon` give
