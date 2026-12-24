@@ -224,6 +224,24 @@ test "text that is not UTF-8 is refused, and the clipboard stays as it was" {
     }
 }
 
+test "a MIME type that is not UTF-8 is refused, and the clipboard stays as it was" {
+    try headless.setUp();
+    try startVideo();
+    defer init.quitSubSystem(video);
+    try clipboard.setText("kept");
+    const before = liveBaseline();
+    var offer: TextOffer = .{};
+    try expectError(error.InvalidUtf8, clipboard.setData(&.{ text_mime, "text/\xff" }, &offer));
+    try expectEqual(@as(usize, 1), offer.cleaned);
+    try expectEqual(@as(usize, 0), offer.asked);
+    if (before) |count| try expectEqual(count, callback.live().?);
+    try expect(!clipboard.hasData("text/\xff"));
+    try expectEqual(@as(?ownership.Owned([]const u8), null), clipboard.getData("text/\xff"));
+    const kept = try clipboard.getText();
+    defer kept.deinit();
+    try expectEqualStrings("kept", kept.items);
+}
+
 /// A provider whose `cleanup` offers another, and clears the clipboard.
 const Chain = struct {
     next: *Offer,

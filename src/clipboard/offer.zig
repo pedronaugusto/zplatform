@@ -10,6 +10,7 @@
 //!
 //! The offers are the main thread's, as every call on the clipboard is.
 
+const builtin = @import("builtin");
 const std = @import("std");
 const aegis = @import("aegis");
 const c = @import("../c.zig");
@@ -123,6 +124,8 @@ pub const Name = opaque {
             out.* = bytes.len;
             return bytes.ptr;
         }
+        // Each line of it becomes a string there, and AppKit ends the program for a missing one (UPSTREAM.md).
+        if (builtin.target.os.tag == .macos) err.utf8(bytes) catch return null;
         const list = ownership.handOverText(bytes) orelse return null;
         // The provider may have ended the offer meanwhile.
         const asked = find(self) orelse {

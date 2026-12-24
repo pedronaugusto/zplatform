@@ -1,3 +1,4 @@
+const builtin = @import("builtin");
 const std = @import("std");
 const c = @import("../c.zig");
 const callback = @import("../callback.zig");
@@ -111,4 +112,19 @@ test "text offered alone that is not UTF-8 is refused, up to its first zero" {
     const name = try offer.Name.beginText(.of(&ended), "text/plain;charset=utf-8");
     name.withdraw();
     try expectEqual(1, ended.cleaned);
+}
+
+test "a list of URIs that is not UTF-8 is not given on macOS" {
+    try headless.setUp();
+    const before = headless.counts().live;
+    var cut: Text = .{ .bytes = "file:///\xe2\x82" };
+    const name = offer.Name.begin(.of(&cut));
+    var size: usize = 1;
+    const given = name.data("text/uri-list", &size);
+    const macos = builtin.target.os.tag == .macos;
+    try expectEqual(macos, given == null);
+    try expectEqual(if (macos) 0 else cut.bytes.len, size);
+    name.withdraw();
+    try expectEqual(1, cut.cleaned);
+    try expectEqual(before, headless.counts().live);
 }

@@ -223,7 +223,14 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
 - **On macOS, a `text/uri-list` is read as a C string.**
   `SetURLsFromTextURIs` duplicates what the callback returned up to a zero and
   ignores the size (`src/video/cocoa/SDL_cocoaclipboard.m:103`).
-  `clipboard.setData` gives that type with a zero behind it.
+  `clipboard.setData` gives that type with a zero behind it. Each line becomes
+  an `NSString` (`:111`), nil where it is not UTF-8, which `NSURL` answers with
+  an exception: a list that is not UTF-8 is not given on macOS.
+- **A MIME type that is not UTF-8 ends the program on macOS.**
+  `Cocoa_SetClipboardData` makes a string of each type and releases it unchecked
+  (`src/video/cocoa/SDL_cocoaclipboard.m:253`), and so does the lookup of a type
+  to read (`:305`). `clipboard.setData` returns `error.InvalidUtf8` for one, on
+  every system; `hasData` and `getData` find nothing under it.
 - **An offer made in a clipboard cleanup is dropped.** `SDL_CancelClipboardData`
   (`src/video/SDL_clipboard.c:41`) calls the cleanup before it clears the
   fields: a call that sets the clipboard inside it runs the same cleanup again,
@@ -317,9 +324,9 @@ byte for byte the one at the upstream tag, checked on 2026-12-21.
   window is made anew. `mouse.createColorCursor`, `createAnimatedCursor` and
   `Window.setIcon` give SDL a copy, never encoded, in place of a surface with
   RLE on, with such an image, or with an alternate image over the caller's
-  memory, which the reference SDL keeps does not keep. The pixels of a color key are transparent in the
-  copy, as in a converted surface; the cursor drivers draw them where SDL is
-  given the ARGB8888 surface itself.
+  memory, which the reference SDL keeps does not keep. The pixels of a color key
+  are transparent in the copy, as in a converted surface; the cursor drivers draw
+  them where SDL is given the ARGB8888 surface itself.
 - **A software renderer draws points and lines without locking its surface.**
   `src/render/software/SDL_drawpoint.c`, `SDL_drawline.c` and their blending
   twins write from the surface's pixel pointer, which is null once a blit from

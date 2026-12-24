@@ -98,7 +98,8 @@ pub fn hasPrimarySelectionText() bool {
 /// - `pub fn data(self, mime_type: [:0]const u8) ?[]const u8`, the bytes
 ///   for one of the offered types, or null for none. They must stay valid
 ///   until `data` or `cleanup` is next called. Text is given without a
-///   terminator.
+///   terminator. On macOS a `text/uri-list` that is not UTF-8 counts as none:
+///   a file's name is percent-encoded in one.
 /// - `pub fn cleanup(self) void`, called once when the offer ends: when
 ///   the clipboard is set or cleared again, or video quits. It must not
 ///   itself set the clipboard: `setData` fails there.
@@ -107,7 +108,8 @@ pub fn hasPrimarySelectionText() bool {
 /// may free itself there. When SDL refuses the offer outright (video is not
 /// running, `mime_types` is empty), `setData` calls `cleanup` before it
 /// returns the error, as when a text offered alone is not UTF-8 or there is no
-/// memory for it. What the clipboard held then stays there.
+/// memory for it, and with `error.InvalidUtf8` for a MIME type that is not
+/// UTF-8. What the clipboard held then stays there.
 /// When SDL fails after taking the offer (the platform refused it), SDL keeps
 /// it and calls `cleanup` when it ends, as for a success. `context` must stay
 /// valid until `cleanup` has run, and is not used after.
@@ -119,6 +121,10 @@ pub fn setData(mime_types: []const [*:0]const u8, context: anytype) TextError!vo
         err.setError("The clipboard takes no offer while another is cleaned up", .{});
         return error.SdlFailed;
     }
+    for (mime_types) |mime_type| err.utf8(std.mem.span(mime_type)) catch |failure| {
+        offer.end(provider);
+        return failure;
+    };
     // SDL takes the offer, and will call cleanup, once video runs and the list is not empty.
     const taken = mime_types.len != 0 and c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) != 0;
     const name = if (taken and isTextAlone(mime_types))
@@ -160,6 +166,8 @@ pub fn clearData() Error!void {
 /// terminator.
 pub fn getData(mime_type: [:0]const u8) ?ownership.Owned([]const u8) {
     thread_class.main();
+    // Nothing has such a type, and macOS ends the program for the question (UPSTREAM.md).
+    err.utf8(mime_type) catch return null;
     var size: usize = 0;
     const data = c.clipboard.SDL_GetClipboardData(mime_type, &size) orelse return null;
     return .adopt(ownership.bytes(data, size));
@@ -169,6 +177,8 @@ pub fn getData(mime_type: [:0]const u8) ?ownership.Owned([]const u8) {
 /// is not running.
 pub fn hasData(mime_type: [:0]const u8) bool {
     thread_class.main();
+    // As in `getData`.
+    err.utf8(mime_type) catch return false;
     return c.clipboard.SDL_HasClipboardData(mime_type);
 }
 
