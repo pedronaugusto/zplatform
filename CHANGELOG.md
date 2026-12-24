@@ -60,6 +60,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   and `gamepad.addMapping` say that a mapping of the user's stays.
 - `gamepad.addMapping` and `gamepad.setMapping` refuse a mapping with nothing
   after its name, which made SDL read a byte before a memory block.
+- `mouse.createAnimatedCursor` fails for no frames, as its doc says. SDL read a
+  first frame through the empty list's pointer.
 
 ## [0.2.1] - 2026-12-24
 

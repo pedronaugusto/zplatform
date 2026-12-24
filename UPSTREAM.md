@@ -369,6 +369,10 @@ paths, with the same hashes.
   memory, which the reference SDL keeps does not keep. The pixels of a color key
   are transparent in the copy, as in a converted surface; the cursor drivers draw
   them where SDL is given the ARGB8888 surface itself.
+- **`SDL_CreateAnimatedCursor` reads the first frame of an empty list.** It
+  looks at `frames[0].surface` before the count (`src/events/SDL_mouse.c:1667`,
+  `:1672`), and a Zig slice of nothing has a pointer to no frame.
+  `mouse.createAnimatedCursor` refuses the empty list itself.
 - **A software renderer draws points and lines without locking its surface.**
   `src/render/software/SDL_drawpoint.c`, `SDL_drawline.c` and their blending
   twins write from the surface's pixel pointer, which is null once a blit from

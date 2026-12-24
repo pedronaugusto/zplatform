@@ -286,6 +286,11 @@ pub fn createColorCursor(surface: *Surface, hot_x: c_int, hot_y: c_int) Error!*C
 /// for more than an `int` counts. Call it on the main thread.
 pub fn createAnimatedCursor(frames: []CursorFrameInfo, hot_x: c_int, hot_y: c_int) (Error || err.TooLong)!*Cursor {
     thread_class.main();
+    // SDL reads the first frame before it looks at the count (UPSTREAM.md).
+    if (frames.len == 0) {
+        err.setError("an animated cursor needs a frame", .{});
+        return error.SdlFailed;
+    }
     const count = aegis.int.cast(c_int, frames.len) catch return error.TooLong;
     const copies = try unlockedFrames(frames);
     defer if (copies) |made| destroyFrames(made, frames);

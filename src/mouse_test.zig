@@ -158,7 +158,9 @@ test "a color cursor comes from a surface, and an animated one from frames" {
     try expectEqual(animated, mouse.getCursor().?);
     const single = try mouse.createAnimatedCursor(frames[0..1], 0, 0);
     single.destroy();
-    try expectError(error.SdlFailed, mouse.createAnimatedCursor(frames[0..0], 0, 0));
+    // An empty list's pointer is to no frame, and is not read.
+    try expectError(error.SdlFailed, mouse.createAnimatedCursor(&.{}, 0, 0));
+    try expectMessage("needs a frame");
     try mouse.setCursor(mouse.getDefaultCursor());
 }
 
