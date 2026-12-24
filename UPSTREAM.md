@@ -601,6 +601,16 @@ paths, with the same hashes.
   (`src/render/SDL_render.c:6153`, `src/render/gpu/SDL_render_gpu.c:1055`).
   zplatform's pushes assert 32,768, in every build, and
   `GpuRenderState.setFragmentUniforms` fails past it.
+- **A GPU render state reads its renderer, and binds all of a list or none.**
+  `SDL_SetGPURenderStateFragmentUniforms` and `SDL_DestroyGPURenderState` read
+  the renderer the state was created on (`src/render/SDL_render.c:365`), which
+  `SDL_DestroyRenderer` frees without a word to its states: both wrappers ask
+  SDL's table of live objects for the renderer first, and stop the program when
+  it is not there. `SDL_HINT_INVALID_PARAM_CHECKS` at "0" or "1" turns that
+  table off (`src/SDL_utils.c`, `SDL_ObjectValid`). A state takes lists of any
+  length, but a draw binds each with one call, which SDL refuses whole past the
+  stage's slots (`src/gpu/SDL_gpu.c:2236`), and the draw goes on without it.
+  `Renderer.createGpuRenderState` fails for a longer list.
 - **SDL's GPU debug checks are release assertions.** With debug mode on,
   a misuse (a missing binding, a pass recorded out of order, a pipeline
   with more vertex buffers, attributes or color targets than SDL's limits)

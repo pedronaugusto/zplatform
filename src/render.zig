@@ -35,8 +35,8 @@
 //!   contents are gone: create each texture again from its source, and
 //!   draw the render targets again. The renderer stays.
 //! - `SDL_EVENT_RENDER_DEVICE_LOST`: the device was lost and SDL could not
-//!   make a new one. The renderer cannot draw again: destroy it, with its
-//!   textures, and create a new one.
+//!   make a new one. The renderer cannot draw again: destroy its GPU render
+//!   states, then the renderer, with its textures, and create a new one.
 //!
 //! The events API reports them (`error.Recoverable` names them too).
 //!

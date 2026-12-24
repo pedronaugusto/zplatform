@@ -10,6 +10,7 @@ const properties = @import("properties.zig");
 const PropertyGroup = @import("property_group.zig").PropertyGroup;
 const render = @import("render.zig");
 const creation = @import("render/options.zig");
+const gpu_state = @import("render/gpu_state.zig");
 const surface = @import("surface.zig");
 const video = @import("video.zig");
 const allocation = @import("testing/allocation.zig");
@@ -485,13 +486,38 @@ test "a GPU render state is refused on a renderer that is not over the GPU API, 
     const one = [_]*gpu.Texture{texture};
     const too_many = @as([*]const *gpu.Texture, &one)[0 .. @as(usize, std.math.maxInt(i32)) + 1];
     try expectError(error.TooLong, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_textures = too_many }));
+
+    // As many as a shader has slots reach SDL, which refuses the renderer.
+    const buffer = fakeGpu(gpu.Buffer);
+    const pairs: [gpu.texture_samplers_per_stage + 1]gpu.TextureSamplerBinding = @splat(.{ .texture = texture, .sampler = fakeGpu(gpu.Sampler) });
+    const textures: [gpu.storage_textures_per_stage + 1]*gpu.Texture = @splat(texture);
+    const buffers: [gpu.storage_buffers_per_stage + 1]*gpu.Buffer = @splat(buffer);
+    try expectError(error.TooLong, renderer.createGpuRenderState(.{ .fragment_shader = shader, .sampler_bindings = &pairs }));
+    try expectError(error.SdlFailed, renderer.createGpuRenderState(.{ .fragment_shader = shader, .sampler_bindings = pairs[1..] }));
+    try expectError(error.TooLong, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_textures = &textures }));
+    try expectError(error.SdlFailed, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_textures = textures[1..] }));
+    try expectError(error.TooLong, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_buffers = &buffers }));
+    try expectError(error.SdlFailed, renderer.createGpuRenderState(.{ .fragment_shader = shader, .storage_buffers = buffers[1..] }));
     // A null state puts SDL's own shaders back.
     try renderer.setGpuRenderState(null);
 }
 
+test "a renderer is freed by its destroy, not by the end of its window" {
+    try headless.setUp();
+    try init.init(stop);
+    defer init.quitSubSystem(stop);
+    const pair = try render.createWindowAndRenderer(.{ .title = "states", .width = 16, .height = 16, .flags = .{ .hidden = true }, .external_graphics_context = true }, .{ .name = render.software_renderer });
+    const raw = pair.renderer.toRaw();
+    try expect(!gpu_state.rendererFreed(raw));
+    pair.window.destroy();
+    try expect(!gpu_state.rendererFreed(raw));
+    pair.renderer.destroy();
+    try expect(gpu_state.rendererFreed(raw));
+}
+
 test "a GPU render state's uniform push fits the uniform buffer SDL copies it into, in a slot there is" {
     try headless.setUp();
-    const state: render.GpuRenderState = .{ .handle = fakeGpu(c.render.SDL_GPURenderState), .owner = .current() };
+    const state: render.GpuRenderState = .{ .handle = fakeGpu(c.render.SDL_GPURenderState), .renderer = fakeGpu(c.render.SDL_Renderer), .owner = .current() };
     const bytes: [gpu.uniform_buffer_size + 1]u8 = @splat(0);
     try expectError(error.TooLong, state.setFragmentUniforms(0, &bytes));
     try expectError(error.SdlFailed, state.setFragmentUniforms(gpu.uniform_buffers_per_stage, bytes[0..16]));

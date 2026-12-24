@@ -263,7 +263,8 @@ pub const Renderer = opaque {
     }
 
     /// Destroys the renderer and every texture it made. The pointers are
-    /// invalid afterwards.
+    /// invalid afterwards. Its GPU render states are not destroyed with it:
+    /// each ends before it, by `GpuRenderState.destroy`.
     ///
     /// The end of its window destroys the textures and all the renderer
     /// drew with, but does not free the renderer: every other call on it
@@ -911,12 +912,14 @@ pub const Renderer = opaque {
     /// A GPU render state of `info`: a fragment shader of the caller's,
     /// with its resources, for the draws after `setGpuRenderState`. Fails
     /// for a renderer not made over the GPU API, and with `error.TooLong`
-    /// for a list longer than SDL counts. Call it on the thread that
-    /// created the renderer: the state records it (`gpu_state.zig`).
+    /// for a list longer than a shader has slots
+    /// (`gpu.texture_samplers_per_stage` and the others). Destroy it before
+    /// the renderer. Call it on the thread that created the renderer: the
+    /// state records it (`gpu_state.zig`).
     pub fn createGpuRenderState(self: *Renderer, info: gpu_state.CreateInfo) (Error || err.TooLong)!GpuRenderState {
         const raw_info = try info.toRaw();
         const handle = try err.nonNull(c.render.SDL_CreateGPURenderState(self.toRaw(), &raw_info));
-        return .{ .handle = handle, .owner = .current() };
+        return .{ .handle = handle, .renderer = self.toRaw(), .owner = .current() };
     }
 
     /// Draws with `state`'s shader from now on, or with SDL's own again for

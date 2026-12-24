@@ -62,6 +62,7 @@ const bad_shape = "zplatform.surface: an image was given a negative size or pitc
 const outside_blit = "an unchecked blit was given a rectangle outside its surface";
 const short_rows = "a pixel buffer is shorter than the rows SDL reads from it (render.updateLen)";
 const outside_lock = "Texture.lock was given an area outside the texture";
+const freed_renderer = "zplatform.render: a GPU render state was used after its renderer's destroy";
 const short_attribute = "a vertex attribute holds fewer values than the vertices drawn";
 const empty_events = "zplatform.events: drain was given a buffer that holds no event";
 const empty_string_buffer = "a string buffer must hold at least its terminator";
@@ -117,6 +118,8 @@ const cases = [_]Case{
     .{ .name = "texture-lock-outside", .message = outside_lock },
     .{ .name = "texture-lock-negative", .message = outside_lock },
     .{ .name = "texture-lock-inside", .message = null },
+    .{ .name = "gpu-render-state-destroy-after-renderer", .message = freed_renderer },
+    .{ .name = "gpu-render-state-uniforms-after-renderer", .message = freed_renderer },
     .{ .name = "geometry-raw-short-positions", .message = short_attribute },
     .{ .name = "geometry-raw-short-colors", .message = short_attribute },
     .{ .name = "geometry-raw-texture-without-uv", .message = "renderGeometryRaw with a texture takes texture coordinates (uv)" },
@@ -227,6 +230,19 @@ fn child(name: []const u8) !void {
 const side = 4;
 const pitch = side * 4;
 const image_len = side * pitch;
+
+/// A GPU render state whose renderer is gone. The state itself is no
+/// object of SDL's, since the check comes before SDL is given it: a renderer
+/// that takes one needs a GPU.
+fn stateOfFreedRenderer() !render.GpuRenderState {
+    const target = try Surface.create(side, side, .argb8888);
+    defer target.destroy();
+    const renderer = try render.createSoftwareRenderer(target);
+    const raw = renderer.toRaw();
+    renderer.destroy();
+    // safe: never read, as above.
+    return .{ .handle = @ptrFromInt(@alignOf(usize)), .renderer = raw, .owner = .current() };
+}
 
 /// One function per case, named as the case.
 const Cases = struct {
@@ -361,6 +377,15 @@ const Cases = struct {
         const lock = try fixture.texture.lock(.{ .x = 2, .y = 2, .w = 2, .h = 2 });
         defer lock.unlock();
         @memset(lock.pixels, 0xff);
+    }
+
+    pub fn @"gpu-render-state-destroy-after-renderer"() !void {
+        (try stateOfFreedRenderer()).destroy();
+    }
+
+    pub fn @"gpu-render-state-uniforms-after-renderer"() !void {
+        const bytes: [16]u8 = @splat(0);
+        try (try stateOfFreedRenderer()).setFragmentUniforms(0, &bytes);
     }
 
     pub fn @"geometry-raw-short-positions"() !void {

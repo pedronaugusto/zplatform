@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   ends with the last row's own pixels, not a whole pitch after its start.
 - `render.Texture.lockToSurface` fails for an area of a packed YUV texture that
   ends within its last pair of pixels.
+- `render.GpuRenderState` has a field `renderer`, the one it was created on.
+- `render.GpuRenderState.destroy` and `setFragmentUniforms` stop the program, in
+  every build, once the state's renderer was destroyed: SDL would read it.
 
 ### Fixed
 
@@ -29,6 +32,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   pixels to lock.
 - `surface.Surface.blit9Grid` past the edge of its target leaves a surface its
   pixels also when its RLE was turned off after a blit had encoded it.
+- `render.Renderer.createGpuRenderState` fails with `error.TooLong` for a list
+  longer than a fragment shader has slots, of which SDL bound nothing at any
+  draw, and says so of the slot a draw's own texture takes.
 
 ## [0.2.1] - 2026-12-24
 
