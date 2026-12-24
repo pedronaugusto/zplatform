@@ -52,6 +52,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   after `remove` returns, also where a watch or the filter pushed an event.
 - `events.add`, `peek`, `count` and `take` say that events are not running when
   they fail for that; the first three left the message of an earlier call.
+- SDL's Wayland driver starts on Linux with libxkbcommon from 1.0 on. The build
+  had SDL require a function of 1.10, so on an older one, as in Ubuntu 24.04 and
+  Debian 13, SDL took X11 or no video driver.
 
 ## [0.2.1] - 2026-12-24
 

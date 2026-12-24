@@ -146,6 +146,14 @@ fn atTag(file: []const u8, line: u32, text: []const u8) Quote {
 pub const xkbcommon_version = .{ 1, 13, 3 };
 pub const libdecor_version = .{ 0, 2, 5 };
 
+/// The oldest libxkbcommon a program runs with, which SDL is told in place of
+/// the pinned version. SDL makes the functions of the version it is told
+/// required, and one missing at run time turns its Wayland driver off: from
+/// 1.10 on, `xkb_keymap_mod_get_mask`. Below it SDL compiles code that older
+/// and newer libraries have the functions for. libdecor's own version makes
+/// nothing required that 0.1 lacks: SDL looks those up as optional.
+pub const xkbcommon_floor = .{ 1, 0, 0 };
+
 fn dotted(comptime version: anytype) []const u8 {
     return std.fmt.comptimePrint("{d}.{d}.{d}", version);
 }
@@ -1147,21 +1155,21 @@ pub const groups = [_]Group{
     },
     .{
         .keys = &.{"SDL_XKBCOMMON_VERSION_MAJOR"},
-        .value = .{ .int = xkbcommon_version[0] },
+        .value = .{ .int = xkbcommon_floor[0] },
         .how = .{ .package = &.{"libxkbcommon"} },
-        .why = the_version,
+        .why = the_floor,
     },
     .{
         .keys = &.{"SDL_XKBCOMMON_VERSION_MINOR"},
-        .value = .{ .int = xkbcommon_version[1] },
+        .value = .{ .int = xkbcommon_floor[1] },
         .how = .{ .package = &.{"libxkbcommon"} },
-        .why = the_version,
+        .why = the_floor,
     },
     .{
         .keys = &.{"SDL_XKBCOMMON_VERSION_PATCH"},
-        .value = .{ .int = xkbcommon_version[2] },
+        .value = .{ .int = xkbcommon_floor[2] },
         .how = .{ .package = &.{"libxkbcommon"} },
-        .why = the_version,
+        .why = the_floor,
     },
     .{
         .keys = &.{"HAVE_LIBDECOR_H"},
@@ -1341,6 +1349,7 @@ const nowhere = "No Linux libc has it.";
 const kernel = "Zig ships the kernel's headers with both libcs.";
 const pinned = "The headers are pinned.";
 const the_version = "The pinned version. SDL compares it with the features it uses.";
+const the_floor = "The oldest version a program runs with, not the pinned one: SDL's Wayland driver requires at run time every function of the version it is told.";
 const xinput = "The pinned libXi has it.";
 const khronos = "SDL carries the Khronos headers, and opens the library at run time.";
 const opengl = "Mesa's headers are pinned. SDL opens the library at run time.";

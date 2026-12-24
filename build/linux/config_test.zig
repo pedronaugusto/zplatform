@@ -89,6 +89,56 @@ test "a version is not found inside a longer one" {
     try std.testing.expect(!config.pinnedAt(manifest, "pipewire", "1.6.1"));
 }
 
+test "the version SDL is told makes no newer function of libxkbcommon or libdecor required" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var sdl = try open("ZPLATFORM_SDL", arena);
+    defer sdl.close(std.testing.io);
+    const text = try sdl.readFileAlloc(std.testing.io, "src/video/wayland/SDL_waylandsym.h", arena, .limited(1 << 20));
+    // SDL's Wayland driver looks up what follows a check that holds, and is
+    // off when a function that is not `_OPT` is missing.
+    const libraries = [_]struct { name: []const u8, oldest: std.SemanticVersion }{
+        .{ .name = "SDL_XKBCOMMON", .oldest = .{ .major = 1, .minor = 0, .patch = 0 } },
+        .{ .name = "SDL_LIBDECOR", .oldest = .{ .major = 0, .minor = 1, .patch = 0 } },
+    };
+    for (libraries) |l| {
+        const told: std.SemanticVersion = .{
+            .major = try versionPart(arena, l.name, "MAJOR"),
+            .minor = try versionPart(arena, l.name, "MINOR"),
+            .patch = try versionPart(arena, l.name, "PATCH"),
+        };
+        const check = try arena.print("{s}_CHECK_VERSION(", .{l.name});
+        var checks: usize = 0;
+        var lines = std.mem.splitScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            const start = std.mem.find(u8, line, check) orelse continue;
+            checks += 1;
+            const from = line[start + check.len ..];
+            var numbers = std.mem.tokenizeAny(u8, from[0 .. std.mem.findScalar(u8, from, ')') orelse return error.NoVersion], ", ");
+            var needed: std.SemanticVersion = .{ .major = 0, .minor = 0, .patch = 0 };
+            inline for (.{ "major", "minor", "patch" }) |part| @field(needed, part) = try std.fmt.parseInt(usize, numbers.next() orelse return error.NoVersion, 10);
+            if (told.order(needed) == .lt or needed.order(l.oldest) != .gt) continue;
+            while (lines.next()) |inside| {
+                if (std.mem.startsWith(u8, inside, "#e")) break;
+                errdefer std.debug.print("{s} is {f}, which requires `{s}`\n", .{ l.name, told, inside });
+                try std.testing.expect(!std.mem.startsWith(u8, inside, "SDL_WAYLAND_SYM("));
+            }
+        }
+        errdefer std.debug.print("SDL_waylandsym.h has no {s}\n", .{check});
+        try std.testing.expect(checks != 0);
+    }
+}
+
+/// The number the table writes for one part of a library's version.
+fn versionPart(arena: std.mem.Allocator, library: []const u8, part: []const u8) !usize {
+    const group = config.find(try arena.print("{s}_VERSION_{s}", .{ library, part })) orelse return error.NoKey;
+    return switch (group.value) {
+        .int => |int| std.math.cast(usize, int) orelse error.NoVersion,
+        else => error.NoVersion,
+    };
+}
+
 // Where the pin holds only the headers' directory, the line was read at the
 // same tag and nothing reads it here (docs/linux-config.md marks those).
 test "each soname's source is as quoted" {

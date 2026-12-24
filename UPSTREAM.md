@@ -501,8 +501,16 @@ paths, with the same hashes.
   `HAVE_STRLCPY`, `HAVE_STRLCAT`, `HAVE_WCSLCPY` and `HAVE_WCSLCAT` keys come
   from the build machine's glibc, and those functions arrived in glibc 2.38. A
   CMake build on Debian 13 therefore needs glibc 2.38 at run time. zplatform
-  takes the versions from its pins and these keys from the target's glibc
-  version (2.31 unless the target names one).
+  takes these keys from the target's glibc version (2.31 unless the target names
+  one), and libdecor's version from its pin. For libxkbcommon it writes 1.0.0
+  (`xkbcommon_floor` in `build/linux/config.zig`) and not the pinned version: from
+  1.10 SDL requires `xkb_keymap_mod_get_mask`
+  (`src/video/wayland/SDL_waylandsym.h:171`), and its Wayland driver is off on a
+  machine with an older library (`src/video/wayland/SDL_waylanddyn.c`,
+  `WAYLAND_GetSym`). Told an older version, it finds the modifiers by
+  `xkb_keymap_mod_get_index`, which every version has. libwayland-client has to be
+  1.20 or newer: the protocol code of the pinned scanner calls
+  `wl_proxy_marshal_flags`, which came with it.
 - **Vulkan's `vulkan.h` includes `<xcb/xcb.h>` in SDL's X11 build.**
   `src/video/SDL_vulkan_internal.h:47-48` defines `VK_USE_PLATFORM_XCB_KHR`
   whenever X11 is enabled, and `src/video/khronos/vulkan/vulkan.h:51-53` then
