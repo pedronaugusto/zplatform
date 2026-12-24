@@ -194,6 +194,16 @@ pub fn mapped(comptime T: type, data: *anyopaque, len: usize) []T {
     return many[0..len];
 }
 
+/// The numbers at `list` up to its first zero one: a list an SDL property
+/// holds as `void *` and SDL documents as ended by a 0 (a renderer's texture
+/// formats). The slice views SDL's list and copies nothing.
+pub fn zeroEnded(comptime T: type, list: *anyopaque) [:0]const T {
+    if (@typeInfo(T) != .int) @compileError("zeroEnded takes SDL's integer type, not " ++ @typeName(T));
+    // safe: SDL documents the property as an array of T with a 0 behind it, which has T's alignment.
+    const items: [*:0]const T = @ptrCast(@alignCast(list));
+    return std.mem.span(items);
+}
+
 /// The `count` items at `array`, an array SDL keeps beside its own count of
 /// them (a palette's colors). The slice views SDL's array and copies
 /// nothing.

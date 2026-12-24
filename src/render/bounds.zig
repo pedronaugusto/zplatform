@@ -122,9 +122,12 @@ pub fn chromaPlanes(height: u64, pitch: u64) struct { first: u64, second: u64, p
 ///   each chroma plane's rows from where the pitch puts them
 ///   (`SDL_yuv_sw.c:141-161`, `:206-214`), an interleaved one's as
 ///   `uvPlaneLen` counts them.
+/// - `mjpg`, whose data has no rows: `pitch`, which SDL takes as the length
+///   of the whole image (`SDL_stb.c:90`, `:155`).
 ///
 /// `pitch` is not negative.
 pub fn updateLen(format: PixelFormat, width: u64, height: u64, pitch: u64) u64 {
+    if (format == .mjpg) return if (width == 0 or height == 0) 0 else pitch;
     var len = steppedLen(height, rowLen(format, width), pitch, format.bytesPerPixel());
     if (!isPlanarYuv(format) or width == 0 or height == 0) return len;
     const image_w = aegis.int.cast(c_int, width) catch return std.math.maxInt(u64);

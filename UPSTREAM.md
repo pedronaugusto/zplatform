@@ -147,6 +147,17 @@ paths, with the same hashes.
   as the software renderer does. `Texture.lock` and `lockToSurface` take a
   planar texture only whole, and fail where the buffer is short;
   `Texture.update` works everywhere.
+- **An MJPG texture is decoded into memory without room for its chroma.** An
+  MJPG texture keeps its pixels as NV12 on a renderer that has it, and an update
+  of a static one decodes into a block of `h * pitch` bytes, the Y plane alone
+  (`src/render/SDL_render.c:2305`), while the decoder writes the chroma plane
+  behind it (`src/video/SDL_stb.c:103`). One of a streaming texture decodes into
+  a lock of the NV12 one, which can be as short as the bullet above says. The
+  decoder's failure is not reported (`SDL_render.c:2298`, `:2311`), and the texture has no
+  pixels of its own: a lock gives a NULL and a pitch of 0, plus the area's
+  offset (`:2612`). `Texture.update` fails there for a static texture, a part of
+  one, and a size whose lock is short; `lock` and `lockToSurface` fail for any
+  MJPG texture.
 - **A YUV update from an odd pixel writes past the texture.** SDL copies
   whole chroma pairs, `(w + 1) / 2` by `(h + 1) / 2` rows for NV12 and NV21,
   from the odd `x` or `y` itself or the row after it, not from where the

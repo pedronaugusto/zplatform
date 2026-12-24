@@ -20,6 +20,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - The pixels of a surface over a part of a locked texture end inside the
   texture's buffer, and `surface.Surface.flip` from top to bottom moves no pixel
   beside the surface's own.
+- `render.Texture.update` of an MJPG texture asks for one image of `pitch` bytes,
+  as SDL reads it, not for rows, which no image was long enough for. It fails
+  where SDL would decode into memory too short for the image: on a renderer with
+  NV12 textures, for one without streaming access, a part of one, and a size
+  whose NV12 texture cannot be locked whole.
+- `render.Texture.lock` and `lockToSurface` of an MJPG texture fail: it has no
+  pixels to lock.
 
 ## [0.2.1] - 2026-12-24
 

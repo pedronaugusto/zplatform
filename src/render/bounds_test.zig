@@ -67,6 +67,12 @@ test "an update of planar YUV reads the whole image, as the software reader copi
     try expectEqual(@as(u64, 16 + 8), bounds.updateLen(.nv12, 4, 4, 4));
 }
 
+test "an MJPG update is one image, as long as its pitch says" {
+    try headless.setUp();
+    try expectEqual(@as(u64, 1000), bounds.updateLen(.mjpg, 64, 64, 1000));
+    try expectEqual(@as(u64, 0), bounds.updateLen(.mjpg, 0, 64, 1000));
+}
+
 test "a UV plane is read at its pitch rounded up to a whole pair" {
     try headless.setUp();
     try expectEqual(@as(u64, 2 * 8 + 8), bounds.uvPlaneLen(.p010, 4, 6, 8));

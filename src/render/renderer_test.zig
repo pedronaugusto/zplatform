@@ -2,6 +2,7 @@ const std = @import("std");
 const c = @import("../c.zig");
 const err = @import("../error.zig");
 const init = @import("../init.zig");
+const IoStream = @import("../iostream.zig").IoStream;
 const pixels = @import("../pixels.zig");
 const properties = @import("../properties.zig");
 const render = @import("../render.zig");
@@ -776,6 +777,38 @@ test "a planar YUV texture locks whole, its chroma planes after the Y plane" {
     const as_surface = try texture.lockToSurface(.{ .x = 0, .y = 0, .w = 9, .h = 9 });
     try expectEqual(@as(c_int, 4), as_surface.surface.getHeight());
     as_surface.unlock();
+}
+
+test "an MJPG texture takes an image as long as its pitch, and has no pixels to lock" {
+    try headless.setUp();
+    const f = try Fixture.start();
+    defer f.finish();
+    const image = try Surface.create(4, 4, .rgba32);
+    defer image.destroy();
+    try image.fillRect(null, image.mapRgb(255, 0, 0));
+    // Where the renderer has no NV12 textures, SDL's decoder takes PNG too,
+    // which SDL also writes.
+    const memory = try IoStream.fromDynamicMem();
+    defer memory.close() catch {};
+    try image.savePngIo(memory.stream);
+    const bytes = try memory.getMemory();
+
+    for ([_]render.TextureAccess{ .static, .streaming }) |access| {
+        const texture = try f.renderer.createTexture(.{ .format = .mjpg, .access = access, .width = 4, .height = 4 });
+        defer texture.destroy();
+        const pitch: c_int = @intCast(bytes.len); // safe: an image of 4 by 4.
+        try texture.update(null, bytes, pitch);
+        try f.renderer.clear();
+        try f.renderer.renderTexture(texture, null, .{ .x = 0, .y = 0, .w = 4, .h = 4 });
+        try expectEqual(red, try f.at(3, 3));
+
+        for ([_]?Rect{ null, .{ .x = 2, .y = 0, .w = 2, .h = 1 } }) |area| {
+            try expectError(error.SdlFailed, texture.lock(area));
+            try expectMessage("no pixels to lock");
+            try expectError(error.SdlFailed, texture.lockToSurface(area));
+            try expectMessage("no pixels to lock");
+        }
+    }
 }
 
 test "a lock of no pixels is refused, and a surface over an area that misses the texture" {

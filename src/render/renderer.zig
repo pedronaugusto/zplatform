@@ -274,6 +274,14 @@ pub const Renderer = opaque {
         c.render.SDL_DestroyRenderer(self.toRaw());
     }
 
+    /// Whether the renderer has textures of `texture_format` itself, rather
+    /// than converting them.
+    fn hasTextureFormat(self: *Renderer, texture_format: PixelFormat) Error!bool {
+        const props = try self.getProperties();
+        const list = props.get(.SDL_PROP_RENDERER_TEXTURE_FORMATS_POINTER, null) orelse return false;
+        return std.mem.findScalar(c.pixels.SDL_PixelFormat, ownership.zeroEnded(c.pixels.SDL_PixelFormat, list), @backingInt(texture_format)) != null;
+    }
+
     /// The window the renderer draws to, or null for a renderer of a
     /// surface or of no window. Safe on any thread.
     pub fn getWindow(self: *Renderer) ?*Window {
@@ -1115,11 +1123,20 @@ pub const Texture = opaque {
     /// A YUV format that stores its chroma in pairs updates from where a
     /// pair starts, or fails: an even `x` and `y` of the cut area for
     /// `nv12`, `nv21` and `p010`, an even `x` for `yuy2`, `uyvy` and `yvyu`.
+    ///
+    /// An `mjpg` texture takes one JPEG image, of the area's size, its length
+    /// in bytes as `pitch`. SDL decodes it, and leaves the texture as it was,
+    /// without failing, when it cannot. Most GPU renderers keep the pixels as
+    /// NV12, and there it fails for a texture of `.static` access, for a part
+    /// of one, and where the renderer does not lock a whole `nv12` texture of
+    /// its size (`lock`): on Vulkan always, on Direct3D 11 and 12 for an odd
+    /// width or height.
     pub fn update(self: *Texture, area: ?Rect, bytes: []const u8, pitch: c_int) Error!void {
         thread_class.main();
         const raw = self.toRaw();
         if (clipped(raw, area)) |region| {
             try self.expectPairStart(region);
+            try self.expectDecodable(region);
             aegis.assert.invariant(pitch >= 0, "zplatform.render: Texture.update takes a pitch of 0 or more");
             expectHolds(bytes.len, bounds.updateLen(self.getFormat(), dim(region.w), dim(region.h), dim(pitch)));
             if (pitch > 0 and @rem(region.y, 2) != 0) switch (self.getFormat()) {
@@ -1225,6 +1242,33 @@ pub const Texture = opaque {
         return error.SdlFailed;
     }
 
+    /// Fails for an update of `region` of an `mjpg` texture whose pixels SDL
+    /// would decode as NV12 into memory without room for the chroma plane
+    /// (UPSTREAM.md).
+    fn expectDecodable(self: *Texture, region: Rect) Error!void {
+        if (self.getFormat() != .mjpg) return;
+        const props = try self.getProperties();
+        const access = props.get(.SDL_PROP_TEXTURE_ACCESS_NUMBER, c.render.SDL_TEXTUREACCESS_STATIC);
+        // A render target is kept in the renderer's first format, never NV12.
+        if (access == c.render.SDL_TEXTUREACCESS_TARGET) return;
+        const renderer = try self.getRenderer();
+        if (!try renderer.hasTextureFormat(.nv12)) return;
+        const raw = self.toRaw();
+        if (access != c.render.SDL_TEXTUREACCESS_STREAMING) {
+            err.setError("an mjpg texture of this renderer is updated only with streaming access", .{});
+            return error.SdlFailed;
+        }
+        if (region.w != raw.w or region.h != raw.h) {
+            err.setError("an mjpg texture of this renderer is updated only whole", .{});
+            return error.SdlFailed;
+        }
+        const name = try renderer.getName();
+        if (!bounds.holdsPlanarLock(name, .nv12, dim(raw.w), dim(raw.h))) {
+            err.setError("the {s} renderer has no room to decode a {d}x{d} mjpg image", .{ name, raw.w, raw.h });
+            return error.SdlFailed;
+        }
+    }
+
     /// The pixels of a locked texture, from `Texture.lock`, until
     /// `unlock`. Write only: they need not hold the texture's old pixels.
     pub const Lock = struct {
@@ -1260,7 +1304,8 @@ pub const Texture = opaque {
     /// Direct3D 11 and 12 for `p010` and for an odd width or height, on
     /// Direct3D 9 for a `yv12` or `iyuv` of one, and anywhere for a `p010`
     /// of an odd width. `update`, `updateYuv` and `updateNv` take such an
-    /// image on every renderer.
+    /// image on every renderer. An `mjpg` texture has no pixels to lock, and
+    /// fails: `update` writes it.
     pub fn lock(self: *Texture, area: ?Rect) Error!Lock {
         thread_class.main();
         const raw = self.toRaw();
@@ -1323,6 +1368,10 @@ pub const Texture = opaque {
     fn expectLockable(self: *Texture, region: Rect) Error!void {
         if (region.w == 0 or region.h == 0) return refuseEmptyLock();
         const texture_format = self.getFormat();
+        if (texture_format == .mjpg) {
+            err.setError("an mjpg texture has no pixels to lock: Texture.update writes it", .{});
+            return error.SdlFailed;
+        }
         if (!bounds.isPlanarYuv(texture_format)) return;
         const raw = self.toRaw();
         if (region.w != raw.w or region.h != raw.h) {
