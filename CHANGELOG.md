@@ -68,6 +68,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   macOS SDL read the ID of a button that was not there.
 - `message_box.show` fails for a button whose label is null, which ended the
   program on macOS.
+- `touch.Id`'s methods never give SDL an ID that names no device. On X11 that
+  ended touch input, until the devices changed, and destroyed the lock of SDL's
+  touch state. Without video the methods fail, where they stopped the program.
 
 ## [0.2.1] - 2026-12-24
 

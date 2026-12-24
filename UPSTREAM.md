@@ -819,13 +819,18 @@ paths, with the same hashes.
   (`0xFFFF`). The counter also grows on every call, refused or not, and is
   never reset, even by `SDL_Quit`. `events.register` returns null for
   a block that does not fit, and a test pins it.
-- **Asking about an unknown touch device without video crashes.**
-  `SDL_GetTouch` (`src/events/SDL_touch.c:129-141`) calls
-  `SDL_GetVideoDevice()->ResetTouch` for an ID it does not know, with no
-  NULL check, and `SDL_GetVideoDevice()` is NULL until video starts. The
-  public functions that reach it are `SDL_GetTouchDeviceName`,
-  `SDL_GetTouchDeviceType` and `SDL_GetTouchFingers`. zplatform's
-  `touch.Id` methods assert that video is running.
+- **Asking about an unknown touch device ends touch input on X11, and crashes
+  without video.** `SDL_GetTouch` (`src/events/SDL_touch.c:129-141`) calls
+  `SDL_GetVideoDevice()->ResetTouch` for an ID it does not know, as one of an
+  unplugged device. Only X11 has the function, and it calls `SDL_QuitTouch`
+  (`src/video/x11/SDL_x11touch.c:40-44`), which forgets every device and
+  destroys the lock of the touch state (`src/events/SDL_touch.c:602-620`).
+  The devices come back at the next change of the X server's, and the lock when
+  video starts again. Without video `SDL_GetVideoDevice()` is NULL, and it is
+  not checked. The public functions that reach it are `SDL_GetTouchDeviceName`,
+  `SDL_GetTouchDeviceType` and `SDL_GetTouchFingers`. zplatform's `touch.Id`
+  methods look the ID up in `SDL_GetTouchDevices` first, and fail for one that
+  is not there.
 - **The Windows and GDK entry calls fail elsewhere rather than doing
   nothing.** `SDL_RegisterApp`, `SDL_UnregisterApp` and
   `SDL_GDKSuspendComplete` set "That operation is not supported" on every

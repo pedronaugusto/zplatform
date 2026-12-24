@@ -7,14 +7,12 @@
 //! the touch ID `mouse_touch_id`, as SDL's hints set.
 //!
 //! The video driver adds and removes the devices, so these functions report
-//! none without video. Those that take a device's ID need video running:
-//! SDL 3.4.22 asks the video driver to reset its touch devices when it is
-//! given an ID it does not know, and reads a driver that is not there
-//! without video. They check it, and stop the program, in every build. Any
-//! thread may call them; SDL locks its touch state for each call.
+//! none without video. Any thread may call them; SDL locks its touch state
+//! for each call. Those that take a device's ID look it up in the list of
+//! devices first and fail for one that is not there: given it, SDL has the
+//! video driver reset every touch device (UPSTREAM.md).
 
 const std = @import("std");
-const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
@@ -37,13 +35,13 @@ pub const Id = enum(c.touch.SDL_TouchID) {
     /// distinct name. It stays valid until the thread exits or SDL quits on
     /// it.
     pub fn getName(self: Id) Error![:0]const u8 {
-        requireVideo();
+        try self.expectDevice();
         return std.mem.span(try err.nonNull(c.touch.SDL_GetTouchDeviceName(@backingInt(self))));
     }
 
     /// The kind of device. Fails for an ID that names no device.
     pub fn getType(self: Id) Error!DeviceType {
-        requireVideo();
+        try self.expectDevice();
         const kind = c.touch.SDL_GetTouchDeviceType(@backingInt(self));
         if (kind == c.touch.SDL_TOUCH_DEVICE_INVALID) return error.SdlFailed;
         return @fromBackingInt(kind);
@@ -54,10 +52,19 @@ pub const Id = enum(c.touch.SDL_TouchID) {
     /// free it with `deinit`, after which the fingers are gone too. Fails
     /// for an ID that names no device.
     pub fn getFingers(self: Id) Error!ownership.Owned([]const *const Finger) {
-        requireVideo();
+        try self.expectDevice();
         var count: c_int = 0;
         const array = try err.nonNull(c.touch.SDL_GetTouchFingers(@backingInt(self), &count));
         return .adopt(mirror.cast([]const *const Finger, ownership.pointerSlice(array, count)));
+    }
+
+    /// Fails for an ID that names no device, which SDL must not be given.
+    fn expectDevice(self: Id) Error!void {
+        const devices = try getDevices();
+        defer devices.deinit();
+        if (std.mem.findScalar(Id, devices.items, self) != null) return;
+        err.setError("ID {d} names no touch device", .{@backingInt(self)});
+        return error.SdlFailed;
     }
 };
 
@@ -116,13 +123,4 @@ pub fn getDevices() Error!ownership.Owned([]const Id) {
     var count: c_int = 0;
     const array = try err.nonNull(c.touch.SDL_GetTouchDevices(&count));
     return .adopt(ownership.idSlice(Id, array, count));
-}
-
-/// Stops the program unless video is running, before a call SDL 3.4.22
-/// would crash in without it (the file's doc comment).
-fn requireVideo() void {
-    aegis.assert.invariant(
-        c.init.SDL_WasInit(c.init.SDL_INIT_VIDEO) != 0,
-        "zplatform.touch: a touch device was named with video not running; SDL reads the video driver for an unknown ID",
-    );
 }

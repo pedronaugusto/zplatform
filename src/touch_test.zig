@@ -30,16 +30,30 @@ test "the offscreen driver has no touch devices, and an unknown ID fails each lo
         const fingers = try id.getFingers();
         fingers.deinit();
     }
-    const unknown: touch.Id = @fromBackingInt(0x5eed);
-    try expectError(error.SdlFailed, unknown.getName());
-    try expectError(error.SdlFailed, unknown.getType());
-    try expectError(error.SdlFailed, unknown.getFingers());
-    try expect(std.mem.find(u8, err.lastError(), "touch") != null);
+    try expectUnknown();
 }
 
-test "the device list is empty without video" {
+/// Each lookup of an ID that names no device fails, and the message is the
+/// wrapper's: SDL, whose own begins "Unknown touch", was not given the ID.
+fn expectUnknown() !void {
+    const message = "names no touch device";
+    for ([_]touch.Id{ @fromBackingInt(0x5eed), touch.mouse_touch_id }) |unknown| {
+        err.clearError();
+        try expectError(error.SdlFailed, unknown.getName());
+        try expect(std.mem.find(u8, err.lastError(), message) != null);
+        err.clearError();
+        try expectError(error.SdlFailed, unknown.getType());
+        try expect(std.mem.find(u8, err.lastError(), message) != null);
+        err.clearError();
+        try expectError(error.SdlFailed, unknown.getFingers());
+        try expect(std.mem.find(u8, err.lastError(), message) != null);
+    }
+}
+
+test "without video the device list is empty, and an ID fails each lookup" {
     try headless.setUp();
     const devices = try touch.getDevices();
     defer devices.deinit();
     try expectEqual(@as(usize, 0), devices.items.len);
+    try expectUnknown();
 }
