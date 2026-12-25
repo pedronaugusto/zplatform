@@ -38,9 +38,9 @@ pub const configured = [_]Header{
         .name = "alsa-lib/include/version.h",
         .upstream = "include/Makefile.am, the rule of stamp-vh",
         .ours = generator ++ ", which runs that rule",
-        .proof = version ++ " SND_LIB_EXTRAVER is the number in acinclude.m4.",
+        .proof = version ++ " SND_LIB_EXTRAVER is the number in acinclude.m4 (*).",
     },
-    .{ .name = "pulseaudio/src/pulse/version.h", .upstream = "meson, a template", .ours = template, .proof = version ++ " The API and protocol numbers are those of its meson.build." },
+    .{ .name = "pulseaudio/src/pulse/version.h", .upstream = "meson, a template", .ours = template, .proof = version ++ " The API and protocol numbers are those of its meson.build (*)." },
     .{ .name = "pipewire/src/pipewire/version.h", .upstream = "meson, a template", .ours = template, .proof = version ++ " The API version is the one in the pkg-config name SDL's CMake looks for." },
     .{ .name = "dbus/dbus/dbus-arch-deps.h", .upstream = "meson, a template", .ours = template, .proof = facts ++ " " ++ version },
     .{
@@ -68,7 +68,7 @@ pub const configured = [_]Header{
         .ours = "Used as the release archive ships it",
         .proof = "Upstream's own output.",
     },
-    .{ .name = "fribidi/lib/fribidi-config.h", .upstream = "meson, a template", .ours = template, .proof = facts ++ " " ++ version ++ " The interface version is the one in meson.build." },
+    .{ .name = "fribidi/lib/fribidi-config.h", .upstream = "meson, a template", .ours = template, .proof = facts ++ " " ++ version ++ " The interface version is the one in meson.build (*)." },
     .{
         .name = "fribidi/gen.tab/fribidi-unicode-version.h",
         .upstream = "gen.tab/gen-unicode-version.c",
@@ -78,12 +78,15 @@ pub const configured = [_]Header{
     .{ .name = "wayland/src/wayland-version.h", .upstream = "meson, a template", .ours = template, .proof = version },
 };
 
-const enums = "The same generator writes IBus's ibusenumtypes.h, from IBus's template and headers, and the test compares it with the one the IBus archive ships. Each public enumeration of the headers has its type function.";
+const enums = "Each public enumeration of the headers has its type function. The same generator writes IBus's ibusenumtypes.h, from IBus's template and headers, as the IBus archive ships it (*).";
 
 pub fn render(w: *std.Io.Writer) !void {
     try w.writeAll(
         \\
         \\## The system headers
+        \\
+        \\What is marked (*) needs a file `third_party/` does not have: the comparison
+        \\with upstream checks it, and no test does.
         \\
         \\| Header | How upstream makes it | How this build does | What a test compares |
         \\|---|---|---|---|

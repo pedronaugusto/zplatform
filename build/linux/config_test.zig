@@ -1,7 +1,8 @@
 //! build/linux/config.zig against the pinned SDL's template and CMake files, its
-//! packages against build.zig.zon and the pinned upstreams, and
-//! docs/linux-config.md against both. What a target has is for the compiler to
-//! say (build/linux/probes.zig).
+//! packages against the pins of tools/linux-headers, and docs/linux-config.md
+//! against the table. What a target has is for the compiler to say
+//! (build/linux/probes.zig), and what the upstreams' own build files say, for
+//! the comparison with them (tools/linux-headers).
 const std = @import("std");
 const config = @import("config.zig");
 const page = @import("page.zig");
@@ -65,9 +66,9 @@ test "each check said to find something is a probe, or is named as left out" {
 test "each package is pinned at its version" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
-    const manifest = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "build.zig.zon", arena_state.allocator(), .limited(1 << 20));
+    const manifest = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, config.manifest_path, arena_state.allocator(), .limited(1 << 20));
     for (config.packages) |p| for (p.pins) |pin| {
-        errdefer std.debug.print("{s}: build.zig.zon does not pin {s} at {s}\n", .{ p.name, pin, p.version });
+        errdefer std.debug.print("{s}: {s} does not pin {s} at {s}\n", .{ p.name, config.manifest_path, pin, p.version });
         try std.testing.expect(config.pinnedAt(manifest, pin, p.version));
     };
 }
@@ -136,30 +137,6 @@ fn versionPart(arena: std.mem.Allocator, library: []const u8, part: []const u8) 
     return switch (group.value) {
         .int => |int| std.math.cast(usize, int) orelse error.NoVersion,
         else => error.NoVersion,
-    };
-}
-
-// Where the pin holds only the headers' directory, the line was read at the
-// same tag and nothing reads it here (docs/linux-config.md marks those).
-test "each soname's source is as quoted" {
-    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var dir = try open("ZPLATFORM_LINUX_INPUTS", arena);
-    defer dir.close(std.testing.io);
-    for (config.packages) |p| for (p.libraries) |l| for (l.source) |q| {
-        const path = try arena.print("sources/{s}/{s}", .{ p.pins[0], q.file });
-        const text = dir.readFileAlloc(std.testing.io, path, arena, .limited(16 << 20)) catch |err| {
-            if (err == error.FileNotFound and !q.pinned) continue;
-            std.debug.print("{s}: {s}: {t}\n", .{ p.name, q.file, err });
-            return err;
-        };
-        errdefer std.debug.print("{s}: line {d} of {s} is not `{s}`\n", .{ p.name, q.line, q.file, q.text });
-        // The pin holds it after all.
-        try std.testing.expect(q.pinned);
-        var lines = std.mem.splitScalar(u8, text, '\n');
-        for (1..q.line) |_| _ = lines.next();
-        try std.testing.expect(std.mem.find(u8, lines.next() orelse "", q.text) != null);
     };
 }
 

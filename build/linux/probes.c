@@ -44,7 +44,7 @@
 #include <unistd.h>
 #include <wchar.h>
 
-/* The pinned headers. */
+/* The headers of third_party/. */
 #include <libudev.h>
 #include <X11/Xlib.h>
 #include <X11/Xproto.h>
@@ -243,7 +243,7 @@ int main(void) {
   number += EVIOCGNAME(1) + KDGKBENT + KG_CTRL + VIDIOC_QUERYCAP;
   number += sizeof(struct kbentry);
 
-  /* -- The pinned headers. Their libraries are not linked. ------------------ */
+  /* -- The headers of third_party/. Their libraries are not linked. --------- */
   IS_SET(HAVE_LIBUDEV_H); IS_SET(SDL_VIDEO_DRIVER_X11_HAS_XKBLIB);
   IS_SET(SDL_VIDEO_DRIVER_X11_SUPPORTS_GENERIC_EVENTS);
   IS_SET(SDL_VIDEO_DRIVER_X11_XINPUT2_SUPPORTS_SCROLLINFO);

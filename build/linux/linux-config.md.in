@@ -38,8 +38,7 @@ the rest of a long list.
   that program with Zig's compiler and libc for x86_64 and aarch64 with glibc
   2.31 (Zig's default) and musl, and for x86_64 with glibc 2.17, 2.27, 2.29,
   2.30 and 2.38. It does not run the program.
-- Each package is pinned at the release given, and a soname's line is as quoted
-  where the pin holds it.
+- Each package is pinned at the release given.
 - Each system header the build configures passes what the last table says.
 
 No test checks these:
@@ -48,7 +47,7 @@ No test checks these:
   CMake files and from upstream's sources.
 - The values against a CMake run on a Linux machine.
 - `SDL_VIDEO_OPENGL_ES`, whose header SDL needs only in a build without desktop
-  OpenGL. It is not pinned.
+  OpenGL. `third_party/` does not have it.
 - A define that is left out though a check would find it. SDL then uses code of
   its own.
 - A build for the machine it runs on, without `-Dtarget`. Zig then compiles with

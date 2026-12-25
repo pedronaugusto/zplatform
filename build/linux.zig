@@ -4,70 +4,17 @@
 //! build/linux/config.zig.
 //!
 //! Every driver SDL's CMake builds on Linux by default is compiled, each one
-//! against the headers of its own upstream, pinned in build.zig.zon. SDL opens
-//! every one of those libraries with dlopen() at run time, so the library
-//! needs only libc, libm, libdl and libpthread to load.
+//! against the headers of its own upstream. SDL opens every one of those
+//! libraries with dlopen() at run time, so the library needs only libc, libm,
+//! libdl and libpthread to load.
 //!
-//! Every pin is lazy, and a Linux consumer fetches all of them, so their
-//! unpacked size is the size of that fetch. Most of each upstream's tree is
-//! never read: mesa's release archive is 414 MB for gbm.h and GL/, glib's
-//! 57 MB for its headers and three generator inputs.
-//!
-//! An upstream hosted on GitLab (gitlab.freedesktop.org, gitlab.gnome.org) is
-//! therefore pinned at GitLab's archive of only the paths of its tag that this
-//! build reads:
-//!
-//!   https://<host>/<group>/<project>/-/archive/<tag>/<project>-<tag>.tar.gz?path=<dir or file>
-//!
-//! one lazy pin per path, named `<upstream>_<part>` when there are several
-//! (wayland_src and wayland_egl, for example). Zig strips the archive's top
-//! directory, so every file keeps its path in the upstream tree, and it
-//! hash-pins the unpacked contents, so the pin stays exact even if GitLab's
-//! gzip bytes for the same path change. These archives are the tag's tree. For
-//! the paths read here they are byte for byte the release archives they
-//! replaced, except libXcursor's Xcursor.h, which only the release archive
-//! ships configured. It is configured here from the tag's Xcursor.h.in.
-//!
-//! An upstream on GitLab keeps its whole archive where the paths it needs
-//! would save under 1 MB or take more than four pins. libdecor is the one
-//! case (384 KB). glib is the one exception to the four-pin limit: it takes
-//! five, because SDL's include path needs its glib/, gobject/ and gio/
-//! directories, gmodule/gmodule.h, and tools/gen-visibility-macros.py for the
-//! generators. Together they are 35 MB, against 57 MB for the release archive.
-//!
-//! An upstream hosted elsewhere (GitHub, or its own server) is pinned whole,
-//! at the release archive it publishes for its tag, where Zig's package fetch
-//! can unpack it (.tar.gz, .tar.xz or .tar.zst). The others are pinned at the
-//! archive their forge makes of the tag, which is the tag's tree:
-//!
-//! - libxkbcommon and JACK2 publish no release archive.
-//! - alsa-lib publishes its own only as .tar.bz2, which Zig's package fetch
-//!   cannot unpack.
-//!
-//! systemd and libusb are pinned at one path of Debian's GitLab copy of their
-//! tags (salsa.debian.org, the `upstream/` tags): the tags' own archives hold
-//! names or a link that cannot be unpacked on every Windows host
-//! (UPSTREAM.md). One header is read from each, `libudev.h` of systemd 263 and
-//! `libusb.h` of libusb 1.0.30, both under LGPL-2.1-or-later as their first
-//! lines say, and both byte for byte the upstream tag's. GitLab packs these
-//! archives on request; Zig hashes the files they unpack to, not the archive,
-//! so one packed differently still matches its pin.
-//!
-//! mesa's two paths come from there too (the `debian/` tag of the same version,
-//! the same files), because gitlab.freedesktop.org hands out no archive of mesa.
-//!
-//! Where a release archive differs from the tag's tree in a way the build
-//! sees:
-//!
-//! - expat's archive is the repository's expat/ directory, so its paths have
-//!   no expat/ prefix. It also ships an expat_config.h configured on the
-//!   release machine; the host tools configure their own.
-//! - IBus's archive (made by `make dist`, with no meson.build) ships
-//!   ibusversion.h and ibusenumtypes.h. Both are the same for every target and
-//!   are used as shipped.
-//! - FriBidi's archive ships a stale lib/fribidi-unicode-version.h (Unicode
-//!   14.0.0, from fribidi 1.0.12). It is left out, and the header is generated
-//!   from the archive's Unicode data, as FriBidi's own meson build does.
+//! The headers, the templates of the configured ones and the sources of the
+//! host tools stand in third_party/, one directory for each project with
+//! upstream's paths inside it, so a build fetches none of them.
+//! third_party/files.zon lists them, third_party/README.md names their licences,
+//! and tools/linux-headers copies them from upstream (UPSTREAM.md). Only the
+//! files a build reads are there: an SDL that includes another header does not
+//! compile until that header is in the list.
 //!
 //! Left out, and why:
 //!
@@ -79,8 +26,9 @@
 //!   directory (brick.kernel.dk/snaps/liburing-2.15.tar.gz) hold the same two
 //!   paths. The Zig package manager cannot unpack any of them on a
 //!   case-insensitive file system (macOS, Windows), so liburing cannot be
-//!   pinned. SDL falls back to its generic asynchronous I/O, which it also
-//!   uses when the kernel refuses io_uring.
+//!   pinned, and tools/linux-headers cannot copy from it. SDL falls back to
+//!   its generic asynchronous I/O, which it also uses when the kernel refuses
+//!   io_uring.
 //! - OSS (/dev/dsp). Off by default on Linux in SDL's CMake
 //!   (CMakeLists.txt:208-212, SDL_OSS_DEFAULT is OFF for Linux, NetBSD and
 //!   OpenBSD); ALSA, PulseAudio and PipeWire cover the same devices.
@@ -88,7 +36,7 @@
 //!   (cmake/sdlchecks.cmake CheckOpenVR, `sdl_link_dependency(egl LIBS EGL)`),
 //!   which would add a load-time dependency beyond libc.
 //! - Raspberry Pi and Rockchip video. Both need vendor headers and libraries
-//!   that are not part of any upstream SDL's Linux build pins (the Broadcom
+//!   that are not part of any upstream third_party/ holds (the Broadcom
 //!   VideoCore SDK; Rockchip's mali/libmali).
 //! - Vivante video. ARM32 i.MX only, and needs the vendor's gc_vdk.h.
 //! - QNX Screen video and QNX audio. QNX only.
@@ -99,124 +47,31 @@
 //! video, dummy and disk audio, evdev and hidraw input, V4L2.
 const std = @import("std");
 const config = @import("linux/config.zig");
+const third_party = @import("linux/third_party.zig");
+
+/// The files of third_party/.
+const carried: []const third_party.Project = @import("../third_party/files.zon");
 
 // ---------------------------------------------------------------------------
-// Versions of the pinned upstreams that the generated headers need. They
-// match the versions pinned in build.zig.zon; a new pin updates its row here.
+// Versions of the upstreams that the generated headers need. They match the
+// versions tools/linux-headers/build.zig.zon pins; a new pin updates its row
+// here.
 
 const glib_version = "2.90.3";
 const dbus_version = .{ 1, 16, 6 };
 const wayland_version = .{ 1, 26, 0 };
 const pulseaudio_version = .{ 17, 0 };
-/// pulseaudio meson.build:25-26, which build/linux/configured_test.zig reads.
-const pulseaudio_api_version = 12;
-const pulseaudio_protocol_version = 35;
 const pipewire_version = .{ 1, 6, 12 };
 /// pipewire meson.build:24.
 const pipewire_api_version = "0.3";
 const fribidi_version = .{ 1, 0, 18 };
-/// fribidi meson.build, `interface_version`.
-const fribidi_interface_version = 4;
 const alsa_version = "1.2.16.1";
 const expat_version = "2.11.0";
 const xcursor_version = .{ 1, 2, 3 };
 
-/// The lazy dependencies, each kept for the SDL source that includes it.
-const Deps = struct {
-    /// <X11/Xlib.h> and friends: src/video/x11/SDL_x11video.h.
-    libx11: *std.Build.Dependency,
-    /// <X11/X.h>, <X11/Xproto.h>, the extension protocol headers: via Xlib.h.
-    xorgproto: *std.Build.Dependency,
-    /// <X11/extensions/Xext.h>, XShm.h, shape.h, sync.h, Xdbe.h: SDL_x11video.h.
-    libxext: *std.Build.Dependency,
-    /// <X11/extensions/Xrandr.h>: SDL_x11video.h.
-    libxrandr: *std.Build.Dependency,
-    /// <X11/extensions/Xrender.h>: included by Xrandr.h.
-    libxrender: *std.Build.Dependency,
-    /// <X11/extensions/XInput2.h>: SDL_x11video.h.
-    libxi: *std.Build.Dependency,
-    /// <X11/extensions/Xfixes.h>: SDL_x11video.h.
-    libxfixes: *std.Build.Dependency,
-    /// <X11/Xcursor/Xcursor.h>: SDL_x11video.h.
-    libxcursor: *std.Build.Dependency,
-    /// <X11/extensions/scrnsaver.h>: SDL_x11video.h.
-    libxscrnsaver: *std.Build.Dependency,
-    /// <X11/extensions/XTest.h>: SDL_x11video.h.
-    libxtst: *std.Build.Dependency,
-    /// <xkbcommon/xkbcommon.h>: src/video/wayland/SDL_waylanddyn.h, SDL_x11video.h.
-    libxkbcommon: *std.Build.Dependency,
-    /// wayland's src/: wayland-client.h, wayland-version.h.in and the
-    /// scanner's sources: src/video/wayland.
-    wayland_src: *std.Build.Dependency,
-    /// wayland's cursor/: wayland-cursor.h.
-    wayland_cursor: *std.Build.Dependency,
-    /// wayland's egl/: wayland-egl.h.
-    wayland_egl: *std.Build.Dependency,
-    /// wayland's protocol/: wayland.xml.
-    wayland_protocol: *std.Build.Dependency,
-    /// The XML parser wayland-scanner is built with.
-    expat: *std.Build.Dependency,
-    /// <libdecor.h>: SDL_waylanddyn.h.
-    libdecor: *std.Build.Dependency,
-    /// <alsa/asoundlib.h>: src/audio/alsa/SDL_alsa_audio.h.
-    alsa_lib: *std.Build.Dependency,
-    /// <pulse/pulseaudio.h>: src/audio/pulseaudio/SDL_pulseaudio.c.
-    pulseaudio: *std.Build.Dependency,
-    /// pipewire's src/pipewire/: <pipewire/pipewire.h>: src/audio/pipewire,
-    /// src/camera/pipewire.
-    pipewire_src: *std.Build.Dependency,
-    /// pipewire's spa/include/: <spa/...>, through <pipewire/pipewire.h>.
-    pipewire_spa: *std.Build.Dependency,
-    /// <jack/jack.h>: src/audio/jack/SDL_jackaudio.c.
-    jack2: *std.Build.Dependency,
-    /// <sndio.h>: src/audio/sndio/SDL_sndioaudio.c.
-    sndio: *std.Build.Dependency,
-    /// <dbus/dbus.h>: src/core/linux/SDL_dbus.h.
-    dbus: *std.Build.Dependency,
-    /// glib's glib/: <glib.h> and <glib/...>, through <ibus.h>;
-    /// glibconfig.h.in, gversionmacros.h.in and gunicode.h for the generators.
-    glib_glib: *std.Build.Dependency,
-    /// glib's gobject/: <glib-object.h> and <gobject/...>;
-    /// glib-enumtypes.h.template.
-    glib_gobject: *std.Build.Dependency,
-    /// glib's gio/: <gio/gio.h> and <gio/...>; gioenumtypes.h.template and
-    /// the meson.build that lists the headers glib-mkenums reads.
-    glib_gio: *std.Build.Dependency,
-    /// glib's gmodule/gmodule.h, which gio/giomodule.h includes.
-    glib_gmodule: *std.Build.Dependency,
-    /// glib's tools/gen-visibility-macros.py.
-    glib_tools: *std.Build.Dependency,
-    /// <ibus.h>: src/core/linux/SDL_ibus.c.
-    ibus: *std.Build.Dependency,
-    /// <libudev.h> (systemd's src/libudev): src/core/linux/SDL_udev.h.
-    systemd: *std.Build.Dependency,
-    /// <libusb.h>: src/misc/SDL_libusb.h, src/hidapi/libusb/hid.c.
-    libusb: *std.Build.Dependency,
-    /// libdrm's include/drm/: <drm.h>, through xf86drm.h.
-    libdrm_drm: *std.Build.Dependency,
-    /// libdrm's xf86drm.h: src/video/kmsdrm/SDL_kmsdrmvideo.h.
-    libdrm_xf86drm: *std.Build.Dependency,
-    /// libdrm's xf86drmMode.h: SDL_kmsdrmvideo.h.
-    libdrm_xf86drmmode: *std.Build.Dependency,
-    /// mesa's src/gbm/main/: <gbm.h>: SDL_kmsdrmvideo.h.
-    mesa_gbm: *std.Build.Dependency,
-    /// mesa's include/GL/: <GL/glx.h>: src/video/x11/SDL_x11opengl.h.
-    mesa_gl: *std.Build.Dependency,
-    /// <fribidi.h>: src/core/unix/SDL_fribidi.h.
-    fribidi: *std.Build.Dependency,
-    /// <thai/thcell.h>: src/core/unix/SDL_libthai.h.
-    libthai: *std.Build.Dependency,
-};
-
-fn lazyDeps(b: *std.Build) ?Deps {
-    var deps: Deps = undefined;
-    var complete = true;
-    inline for (@typeInfo(Deps).@"struct".field_names) |name| {
-        if (b.dependencyLazy(name, .{})) |dep| {
-            @field(deps, name) = dep;
-        } else |_| complete = false;
-    }
-    return if (complete) deps else null;
+/// A file or directory of third_party/, by its project and path in it.
+fn upstream(b: *std.Build, path: []const u8) std.Build.LazyPath {
+    return b.path(b.fmt("third_party/{s}", .{path}));
 }
 
 /// The generated parts of the build for one target. sdl.zig calls `configure`
@@ -282,8 +137,7 @@ pub fn configure(
         ),
     }
 
-    const deps = lazyDeps(b) orelse return;
-    const generated = generate(b, sdl, deps, target);
+    const generated = generate(b, sdl, target);
 
     config.apply(config_h, t);
 
@@ -291,7 +145,7 @@ pub fn configure(
     // -pthread at link time, which Zig's libc linking already covers.
     module.addCMacro("_REENTRANT", "1");
 
-    addIncludePaths(b, deps, generated, module);
+    addIncludePaths(b, generated, module);
 
     const src = sdl.path("src");
     module.addCSourceFiles(.{ .root = src, .files = &linux_sources, .flags = &c_flags });
@@ -300,7 +154,7 @@ pub fn configure(
     }
 }
 
-fn addIncludePaths(b: *std.Build, deps: Deps, generated: Generated, module: *std.Build.Module) void {
+fn addIncludePaths(b: *std.Build, generated: Generated, module: *std.Build.Module) void {
     // Include order: the Wayland protocol headers, the generated and staged
     // headers, then each upstream's own include directory where its layout is
     // the installed one. All are system include directories, as SDL's CMake
@@ -310,42 +164,51 @@ fn addIncludePaths(b: *std.Build, deps: Deps, generated: Generated, module: *std
     module.addSystemIncludePath(generated.include);
     // pkg-config's -I for fribidi is <includedir>/fribidi.
     module.addSystemIncludePath(generated.include.path(b, "fribidi"));
-    const plain_includes = [_]struct { *std.Build.Dependency, []const u8 }{
-        .{ deps.libx11, "include" },
-        .{ deps.xorgproto, "include" },
-        .{ deps.libxext, "include" },
-        .{ deps.libxrandr, "include" },
-        .{ deps.libxrender, "include" },
-        .{ deps.libxi, "include" },
-        .{ deps.libxfixes, "include" },
-        .{ deps.libxscrnsaver, "include" },
-        .{ deps.libxtst, "include" },
-        .{ deps.libxkbcommon, "include" },
-        .{ deps.wayland_src, "src" },
-        .{ deps.wayland_cursor, "cursor" },
-        .{ deps.wayland_egl, "egl" },
-        .{ deps.pipewire_spa, "spa/include" },
-        // glib's root, as <glib/...>, <gobject/...>, <gio/...>, <gmodule/...>:
-        // one pin per directory, each unpacked under its own name.
-        .{ deps.glib_glib, "." },
-        .{ deps.glib_gobject, "." },
-        .{ deps.glib_gio, "." },
-        .{ deps.glib_gmodule, "." },
-        .{ deps.ibus, "src" },
-        .{ deps.libdrm_drm, "include/drm" },
-        .{ deps.libthai, "include" },
-    };
-    for (plain_includes) |inc| module.addSystemIncludePath(inc[0].path(inc[1]));
+    // Each beside the SDL source that includes it, or the header that does.
+    for ([_][]const u8{
+        // <X11/Xlib.h> and friends: src/video/x11/SDL_x11video.h.
+        "libx11/include",
+        // <X11/X.h>, <X11/Xproto.h>, the extension protocol headers: via Xlib.h.
+        "xorgproto/include",
+        // <X11/extensions/Xext.h>, XShm.h, shape.h, sync.h, Xdbe.h: SDL_x11video.h.
+        "libxext/include",
+        // <X11/extensions/Xrandr.h>: SDL_x11video.h.
+        "libxrandr/include",
+        // <X11/extensions/Xrender.h>: included by Xrandr.h.
+        "libxrender/include",
+        // <X11/extensions/XInput2.h>: SDL_x11video.h.
+        "libxi/include",
+        // <X11/extensions/Xfixes.h>: SDL_x11video.h.
+        "libxfixes/include",
+        // <X11/extensions/scrnsaver.h>: SDL_x11video.h.
+        "libxscrnsaver/include",
+        // <X11/extensions/XTest.h>: SDL_x11video.h.
+        "libxtst/include",
+        // <xkbcommon/xkbcommon.h>: src/video/wayland/SDL_waylanddyn.h, SDL_x11video.h.
+        "libxkbcommon/include",
+        // wayland-client.h, wayland-cursor.h, wayland-egl.h: src/video/wayland.
+        "wayland/src",
+        "wayland/cursor",
+        "wayland/egl",
+        // <spa/...>, through <pipewire/pipewire.h>.
+        "pipewire/spa/include",
+        // glib's root, as <glib/...>, <gobject/...>, <gio/...>, <gmodule/...>,
+        // through <ibus.h>.
+        "glib",
+        // <ibus.h>: src/core/linux/SDL_ibus.c.
+        "ibus/src",
+        // <drm.h>, through xf86drm.h.
+        "libdrm/include/drm",
+        // <thai/thcell.h>: src/core/unix/SDL_libthai.h.
+        "libthai/include",
+    }) |path| module.addSystemIncludePath(upstream(b, path));
 }
 
 /// Puts the include directories SDL's own sources are compiled with on `module`,
-/// for the programs of build/linux/probes.zig. False while a
-/// lazy dependency is still to be fetched.
-pub fn addHeaders(b: *std.Build, sdl: *std.Build.Dependency, module: *std.Build.Module, target: std.Build.ResolvedTarget) bool {
-    const deps = lazyDeps(b) orelse return false;
-    addIncludePaths(b, deps, generate(b, sdl, deps, target), module);
+/// for the programs of build/linux/probes.zig.
+pub fn addHeaders(b: *std.Build, sdl: *std.Build.Dependency, module: *std.Build.Module, target: std.Build.ResolvedTarget) void {
+    addIncludePaths(b, generate(b, sdl, target), module);
     module.addAfterIncludePath(sdl.path("src/video/khronos"));
-    return true;
 }
 
 /// SDL_AddCommonCompilerFlags for clang, as sdl.zig compiles SDL's other
@@ -353,33 +216,29 @@ pub fn addHeaders(b: *std.Build, sdl: *std.Build.Dependency, module: *std.Build.
 const c_flags = @import("sdl.zig").c_flags;
 
 /// Every header the Linux build configures for `target`, in one directory with
-/// one directory for each project, for build/linux/configured_test.zig. Null
-/// while a lazy dependency is still to be fetched: the build is configured
-/// again once it is.
-pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
-    const deps = lazyDeps(b) orelse return null;
-    const generated = generate(b, sdl, deps, target);
+/// one directory for each project, for build/linux/configured_test.zig.
+pub fn configuredHeaders(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) std.Build.LazyPath {
+    const generated = generate(b, sdl, target);
     const dir = b.addWriteFiles();
     for (generated.configured) |c| _ = dir.addCopyFile(c.file, c.name);
     return dir.getDirectory();
 }
 
 /// Every file wayland-scanner writes for `target`, headers and code, in one
-/// directory, for the same test. Null as `configuredHeaders` is.
-pub fn protocolFiles(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) ?std.Build.LazyPath {
-    const deps = lazyDeps(b) orelse return null;
-    const generated = generate(b, sdl, deps, target);
+/// directory, for the same test.
+pub fn protocolFiles(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) std.Build.LazyPath {
+    const generated = generate(b, sdl, target);
     const dir = b.addWriteFiles();
     for (generated.protocol_files) |f| _ = dir.addCopyFile(f.file, f.name);
     return dir.getDirectory();
 }
 
-fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.Build.ResolvedTarget) Generated {
+fn generate(b: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget) Generated {
     const triple = target.result.zigTriple(b.allocator) catch @panic("OOM");
     for (memo.items) |m| {
         if (m.b == b and std.mem.eql(u8, m.triple, triple)) return m.generated;
     }
-    const tools = hostTools(b, deps);
+    const tools = hostTools(b);
     const t = target.result;
     var configured: std.ArrayList(Configured) = .empty;
     const inc = b.addWriteFiles();
@@ -388,14 +247,14 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // libX11 configure.ac: XTHREADS and XUSE_MTSAFE_API are set whenever
     // threads are enabled, the default.
     const xlibconf = b.addConfigHeader(.{
-        .style = .{ .autoconf_undef = deps.libx11.path("include/X11/XlibConf.h.in") },
+        .style = .{ .autoconf_undef = upstream(b, "libx11/include/X11/XlibConf.h.in") },
         .include_path = "X11/XlibConf.h",
     }, .{ .XTHREADS = 1, .XUSE_MTSAFE_API = 1 });
     stage(b, inc, &configured, xlibconf.getOutputFile(), "X11/XlibConf.h", "libx11/include/X11/XlibConf.h");
     // libXcursor configure.ac: AC_CONFIG_HEADERS substitutes only the
     // library version, so Xcursor.h is the same for every target.
     const xcursor_h = b.addConfigHeader(.{
-        .style = .{ .autoconf_undef = deps.libxcursor.path("include/X11/Xcursor/Xcursor.h.in") },
+        .style = .{ .autoconf_undef = upstream(b, "libxcursor/include/X11/Xcursor/Xcursor.h.in") },
         .include_path = "X11/Xcursor/Xcursor.h",
     }, .{
         .XCURSOR_LIB_MAJOR = xcursor_version[0],
@@ -403,6 +262,13 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         .XCURSOR_LIB_REVISION = xcursor_version[2],
     });
     stage(b, inc, &configured, xcursor_h.getOutputFile(), "X11/Xcursor/Xcursor.h", "libxcursor/include/X11/Xcursor/Xcursor.h");
+
+    // xorgproto's Xdefs.h is not in third_party/: its notice grants no
+    // permission. Only <X11/extensions/render.h> includes it, through
+    // Xrender.h, which includes Xlib.h first. render.h uses its XID, which X.h
+    // has declared by then. X.h and Xlib.h have its Atom, Mask, Font and Bool
+    // too, and nothing SDL compiles uses the rest, so an empty one stands in.
+    _ = inc.add("X11/Xdefs.h", "");
 
     // khronos vulkan.h includes <xcb/xcb.h> when VK_USE_PLATFORM_XCB_KHR is
     // defined (src/video/SDL_vulkan_internal.h), and vulkan_xcb.h needs three
@@ -423,55 +289,59 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         \\
     );
 
-    // -- libdecor, libudev, libusb, sndio, libdrm, mesa: plain headers whose
-    // installed name differs from the source path.
-    _ = inc.addCopyFile(deps.libdecor.path("src/libdecor.h"), "libdecor.h");
-    _ = inc.addCopyFile(deps.systemd.path("src/libudev/libudev.h"), "libudev.h");
-    _ = inc.addCopyFile(deps.libusb.path("libusb/libusb.h"), "libusb.h");
-    _ = inc.addCopyFile(deps.sndio.path("libsndio/sndio.h"), "sndio.h");
-    _ = inc.addCopyFile(deps.libdrm_xf86drm.path("xf86drm.h"), "xf86drm.h");
-    _ = inc.addCopyFile(deps.libdrm_xf86drmmode.path("xf86drmMode.h"), "xf86drmMode.h");
-    _ = inc.addCopyFile(deps.mesa_gbm.path("src/gbm/main/gbm.h"), "gbm.h");
-    // Only GL/: mesa's include/ also has EGL/, GLES2/ and KHR/, which must
-    // not shadow SDL's own Khronos headers.
-    _ = inc.addCopyDirectory(deps.mesa_gl.path("include/GL"), "GL", .{ .include_extensions = &.{".h"} });
-    _ = inc.addCopyDirectory(deps.jack2.path("common/jack"), "jack", .{ .include_extensions = &.{".h"} });
+    // -- libdecor, libudev, libusb, sndio, libdrm, mesa, jack: plain headers
+    // whose installed name differs from the source path. SDL includes them in
+    // SDL_waylanddyn.h, core/linux/SDL_udev.h, misc/SDL_libusb.h,
+    // audio/sndio/SDL_sndioaudio.c, video/kmsdrm/SDL_kmsdrmvideo.h (libdrm's
+    // and gbm.h), video/x11/SDL_x11opengl.h and audio/jack/SDL_jackaudio.c.
+    _ = inc.addCopyFile(upstream(b, "libdecor/src/libdecor.h"), "libdecor.h");
+    _ = inc.addCopyFile(upstream(b, "systemd/src/libudev/libudev.h"), "libudev.h");
+    _ = inc.addCopyFile(upstream(b, "libusb/libusb/libusb.h"), "libusb.h");
+    _ = inc.addCopyFile(upstream(b, "sndio/libsndio/sndio.h"), "sndio.h");
+    _ = inc.addCopyFile(upstream(b, "libdrm/xf86drm.h"), "xf86drm.h");
+    _ = inc.addCopyFile(upstream(b, "libdrm/xf86drmMode.h"), "xf86drmMode.h");
+    _ = inc.addCopyFile(upstream(b, "mesa/src/gbm/main/gbm.h"), "gbm.h");
+    // Of mesa's include/, GL/ alone: its EGL/, GLES2/ and KHR/ would shadow
+    // SDL's own Khronos headers.
+    _ = inc.addCopyDirectory(upstream(b, "mesa/include/GL"), "GL", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(upstream(b, "jack2/common/jack"), "jack", .{ .include_extensions = &.{".h"} });
 
     // -- ALSA ---------------------------------------------------------------
-    _ = inc.addCopyDirectory(deps.alsa_lib.path("include"), "alsa", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(upstream(b, "alsa-lib/include"), "alsa", .{ .include_extensions = &.{".h"} });
     {
         const run = b.addRunArtifact(tools.gen);
         run.addArg("alsa-asoundlib");
-        run.addFileArg(deps.alsa_lib.path("configure.ac"));
-        run.addDirectoryArg2(deps.alsa_lib.path("include"), .{});
+        run.addFileArg(upstream(b, "alsa-lib/configure.ac"));
+        run.addDirectoryArg2(upstream(b, "alsa-lib/include"), .{});
+        addInputs(b, run, "alsa-lib", "include");
         const out = run.addOutputFileArg2("asoundlib.h", .{});
         stage(b, inc, &configured, out, "alsa/asoundlib.h", "alsa-lib/include/asoundlib.h");
     }
     {
         const run = b.addRunArtifact(tools.gen);
         run.addArg("alsa-version");
-        run.addFileArg(deps.alsa_lib.path("include/Makefile.am"));
+        run.addFileArg(upstream(b, "alsa-lib/include/Makefile.am"));
         run.addArg(alsa_version);
         const out = run.addOutputFileArg2("version.h", .{});
         stage(b, inc, &configured, out, "alsa/version.h", "alsa-lib/include/version.h");
     }
 
     // -- PulseAudio, PipeWire -----------------------------------------------
-    _ = inc.addCopyDirectory(deps.pulseaudio.path("src/pulse"), "pulse", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(upstream(b, "pulseaudio/src/pulse"), "pulse", .{ .include_extensions = &.{".h"} });
     const pulse_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.pulseaudio.path("src/pulse/version.h.in") },
+        .style = .{ .meson = upstream(b, "pulseaudio/src/pulse/version.h.in") },
         .include_path = "pulse/version.h",
     }, .{
         .PA_MAJOR = pulseaudio_version[0],
         .PA_MINOR = pulseaudio_version[1],
-        .PA_API_VERSION = pulseaudio_api_version,
-        .PA_PROTOCOL_VERSION = pulseaudio_protocol_version,
+        .PA_API_VERSION = config.pulseaudio_api_version,
+        .PA_PROTOCOL_VERSION = config.pulseaudio_protocol_version,
     });
     stage(b, inc, &configured, pulse_version_h.getOutputFile(), "pulse/version.h", "pulseaudio/src/pulse/version.h");
 
-    _ = inc.addCopyDirectory(deps.pipewire_src.path("src/pipewire"), "pipewire", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(upstream(b, "pipewire/src/pipewire"), "pipewire", .{ .include_extensions = &.{".h"} });
     const pipewire_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.pipewire_src.path("src/pipewire/version.h.in") },
+        .style = .{ .meson = upstream(b, "pipewire/src/pipewire/version.h.in") },
         .include_path = "pipewire/version.h",
     }, .{
         .PIPEWIRE_VERSION_MAJOR = pipewire_version[0],
@@ -483,9 +353,9 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     stage(b, inc, &configured, pipewire_version_h.getOutputFile(), "pipewire/version.h", "pipewire/src/pipewire/version.h");
 
     // -- D-Bus ----------------------------------------------------------------
-    _ = inc.addCopyDirectory(deps.dbus.path("dbus"), "dbus", .{ .include_extensions = &.{".h"} });
+    _ = inc.addCopyDirectory(upstream(b, "dbus/dbus"), "dbus", .{ .include_extensions = &.{".h"} });
     const dbus_arch_deps = b.addConfigHeader(.{
-        .style = .{ .meson = deps.dbus.path("dbus/dbus-arch-deps.h.in") },
+        .style = .{ .meson = upstream(b, "dbus/dbus/dbus-arch-deps.h.in") },
         .include_path = "dbus/dbus-arch-deps.h",
     }, dbusArchDeps(t));
     stage(b, inc, &configured, dbus_arch_deps.getOutputFile(), "dbus/dbus-arch-deps.h", "dbus/dbus/dbus-arch-deps.h");
@@ -494,20 +364,20 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // The headers stay where they are (include path: glib's root, as
     // <glib/...>, <gobject/...>, <gio/...>, <gmodule/...>); the top-level
     // ones and the generated ones are staged.
-    _ = inc.addCopyFile(deps.glib_glib.path("glib/glib.h"), "glib.h");
-    _ = inc.addCopyFile(deps.glib_glib.path("glib/glib-object.h"), "glib-object.h");
-    _ = inc.addCopyFile(deps.glib_gmodule.path("gmodule/gmodule.h"), "gmodule.h");
+    _ = inc.addCopyFile(upstream(b, "glib/glib/glib.h"), "glib.h");
+    _ = inc.addCopyFile(upstream(b, "glib/glib/glib-object.h"), "glib-object.h");
+    _ = inc.addCopyFile(upstream(b, "glib/gmodule/gmodule.h"), "gmodule.h");
     const glibconfig = b.addConfigHeader(.{
-        .style = .{ .meson = deps.glib_glib.path("glib/glibconfig.h.in") },
+        .style = .{ .meson = upstream(b, "glib/glib/glibconfig.h.in") },
         .include_path = "glibconfig.h",
     }, glibConfig(t));
     stage(b, inc, &configured, glibconfig.getOutputFile(), "glibconfig.h", "glib/glib/glibconfig.h");
     {
-        const script = deps.glib_tools.path("tools/gen-visibility-macros.py");
+        const script = upstream(b, "glib/tools/gen-visibility-macros.py");
         const run = b.addRunArtifact(tools.gen);
         run.addArg("glib-versions");
         run.addFileArg(script);
-        run.addFileArg(deps.glib_glib.path("glib/gversionmacros.h.in"));
+        run.addFileArg(upstream(b, "glib/glib/gversionmacros.h.in"));
         run.addArg(glib_version);
         const out = run.addOutputFileArg2("gversionmacros.h", .{});
         stage(b, inc, &configured, out, "glib/gversionmacros.h", "glib/glib/gversionmacros.h");
@@ -531,8 +401,8 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         const run = b.addRunArtifact(tools.gen);
         run.addArg("mkenums");
         const out = run.addOutputFileArg2("glib-enumtypes.h", .{});
-        run.addFileArg(deps.glib_gobject.path("gobject/glib-enumtypes.h.template"));
-        run.addFileArg(deps.glib_glib.path("glib/gunicode.h"));
+        run.addFileArg(upstream(b, "glib/gobject/glib-enumtypes.h.template"));
+        run.addFileArg(upstream(b, "glib/glib/gunicode.h"));
         stage(b, inc, &configured, out, "gobject/glib-enumtypes.h", "glib/gobject/glib-enumtypes.h");
     }
     {
@@ -543,11 +413,11 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         const run = b.addRunArtifact(tools.gen);
         run.addArg("mkenums");
         const out = run.addOutputFileArg2("gioenumtypes.h", .{});
-        run.addFileArg(deps.glib_gio.path("gio/gioenumtypes.h.template"));
+        run.addFileArg(upstream(b, "glib/gio/gioenumtypes.h.template"));
         run.addArg("--meson-files");
-        run.addFileArg(deps.glib_gio.path("gio/meson.build"));
+        run.addFileArg(upstream(b, "glib/gio/meson.build"));
         run.addArg("gio_headers,application_headers,settings_headers,gdbus_headers");
-        addDirectoryInput(run, deps.glib_gio.path("gio"));
+        addInputs(b, run, "glib", "gio");
         stage(b, inc, &configured, out, "gio/gioenumtypes.h", "glib/gio/gioenumtypes.h");
     }
 
@@ -557,20 +427,17 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // (glib-mkenums over the public headers). Neither depends on the target.
     // The archive has no meson.build, which generating ibusenumtypes.h here
     // would read for its list of headers.
-    stage(b, inc, &configured, deps.ibus.path("src/ibusversion.h"), "ibusversion.h", "ibus/src/ibusversion.h");
-    stage(b, inc, &configured, deps.ibus.path("src/ibusenumtypes.h"), "ibusenumtypes.h", "ibus/src/ibusenumtypes.h");
+    stage(b, inc, &configured, upstream(b, "ibus/src/ibusversion.h"), "ibusversion.h", "ibus/src/ibusversion.h");
+    stage(b, inc, &configured, upstream(b, "ibus/src/ibusenumtypes.h"), "ibusenumtypes.h", "ibus/src/ibusenumtypes.h");
 
     // -- FriBidi ----------------------------------------------------------------
     // SDL includes <fribidi.h>; pkg-config's -I is <includedir>/fribidi.
     // The release archive's lib/ also holds a fribidi-unicode-version.h left
-    // over from an older release (Unicode 14.0.0, fribidi 1.0.12); the one
-    // generated below, from the archive's own Unicode data, replaces it.
-    _ = inc.addCopyDirectory(deps.fribidi.path("lib"), "fribidi", .{
-        .include_extensions = &.{".h"},
-        .exclude_extensions = &.{"fribidi-unicode-version.h"},
-    });
+    // over from an older release (UPSTREAM.md), which third_party/ leaves out:
+    // the one generated below, from the archive's own Unicode data, replaces it.
+    _ = inc.addCopyDirectory(upstream(b, "fribidi/lib"), "fribidi", .{ .include_extensions = &.{".h"} });
     const fribidi_config = b.addConfigHeader(.{
-        .style = .{ .meson = deps.fribidi.path("lib/fribidi-config.h.in") },
+        .style = .{ .meson = upstream(b, "fribidi/lib/fribidi-config.h.in") },
         .include_path = "fribidi-config.h",
     }, .{
         // fribidi lib/meson.build.
@@ -582,7 +449,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         .FRIBIDI_MAJOR_VERSION = fribidi_version[0],
         .FRIBIDI_MINOR_VERSION = fribidi_version[1],
         .FRIBIDI_MICRO_VERSION = fribidi_version[2],
-        .FRIBIDI_INTERFACE_VERSION = fribidi_interface_version,
+        .FRIBIDI_INTERFACE_VERSION = config.fribidi_interface_version,
         .SIZEOF_INT = t.cTypeByteSize(.int),
         .FRIBIDI_MSVC_BUILD_PLACEHOLDER = "#undef FRIBIDI_BUILT_WITH_MSVC",
     });
@@ -591,8 +458,8 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
         // gen.tab/meson.build: gen-unicode-version ReadMe.txt BidiMirroring.txt,
         // standard output captured.
         const run = b.addRunArtifact(tools.fribidi_gen_unicode_version);
-        run.addFileArg(deps.fribidi.path("gen.tab/unidata/ReadMe.txt"));
-        run.addFileArg(deps.fribidi.path("gen.tab/unidata/BidiMirroring.txt"));
+        run.addFileArg(upstream(b, "fribidi/gen.tab/unidata/ReadMe.txt"));
+        run.addFileArg(upstream(b, "fribidi/gen.tab/unidata/BidiMirroring.txt"));
         run.addArg("gen-unicode-version");
         const out = run.captureStdOut(.{ .basename = "fribidi-unicode-version.h" });
         stage(b, inc, &configured, out, "fribidi/fribidi-unicode-version.h", "fribidi/gen.tab/fribidi-unicode-version.h");
@@ -600,7 +467,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
 
     // -- Wayland ----------------------------------------------------------------
     const wayland_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.wayland_src.path("src/wayland-version.h.in") },
+        .style = .{ .meson = upstream(b, "wayland/src/wayland-version.h.in") },
         .include_path = "wayland-version.h",
     }, waylandVersion());
     stage(b, inc, &configured, wayland_version_h.getOutputFile(), "wayland-version.h", "wayland/src/wayland-version.h");
@@ -611,7 +478,7 @@ fn generate(b: *std.Build, sdl: *std.Build.Dependency, deps: Deps, target: std.B
     // The core protocol from wayland itself (SDL's wayland-protocols/wayland.xml
     // is the same file), then every protocol SDL carries, as SDL's CMake
     // globs them (cmake/sdlchecks.cmake WaylandProtocolGen).
-    scanProtocol(b, tools, protocols, &protocol_sources, &protocol_files, deps.wayland_protocol.path("protocol/wayland.xml"), "wayland");
+    scanProtocol(b, tools, protocols, &protocol_sources, &protocol_files, upstream(b, "wayland/protocol/wayland.xml"), "wayland");
     for (sdlProtocols(b, sdl)) |name| {
         if (std.mem.eql(u8, name, "wayland")) continue;
         const xml = sdl.path(b.fmt("wayland-protocols/{s}.xml", .{name}));
@@ -643,10 +510,17 @@ fn stage(
     configured.append(b.allocator, .{ .name = test_name, .file = file }) catch @panic("OOM");
 }
 
-/// A run step that reads files of `dir` it learns about only at run time
-/// (the headers a meson.build lists) depends on the whole directory.
-fn addDirectoryInput(run: *std.Build.Step.Run, dir: std.Build.LazyPath) void {
-    run.addDirectoryArg2(dir, .{ .prefix = "--input-dir=" });
+/// Runs `run` again when a file under `dir` of a project in third_party/
+/// changes. A directory argument is only its path to the build system, and a
+/// meson.build's list of headers is read at run time.
+fn addInputs(b: *std.Build, run: *std.Build.Step.Run, project: []const u8, dir: []const u8) void {
+    for (carried) |p| {
+        if (!std.mem.eql(u8, p.dir, project)) continue;
+        for (p.pins) |pin| for (pin.files) |file| {
+            if (!std.mem.startsWith(u8, file.path, b.fmt("{s}/", .{dir}))) continue;
+            run.addFileInput(upstream(b, b.fmt("{s}/{s}", .{ project, file.path })));
+        };
+    }
 }
 
 fn scanProtocol(
@@ -707,7 +581,7 @@ fn cTool(b: *std.Build, name: []const u8, module: *std.Build.Module) *std.Build.
     return b.addExecutable(.{ .name = name, .root_module = module });
 }
 
-fn hostTools(b: *std.Build, deps: Deps) Tools {
+fn hostTools(b: *std.Build) Tools {
     if (tools_memo) |m| if (m.b == b) return m.tools;
     const host = b.graph.host;
 
@@ -725,33 +599,32 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
     // when libxml2 is absent). The config.h it force-includes holds only
     // HAVE_* checks; scanner.c reads HAVE_STRNDUP, which every POSIX libc has.
     const expat_config = b.addConfigHeader(.{
-        .style = .{ .cmake = deps.expat.path("expat_config.h.cmake") },
+        .style = .{ .cmake = upstream(b, "expat/expat_config.h.cmake") },
         .include_path = "expat_config.h",
     }, expatConfig(host.result));
     const scanner_module = b.createModule(.{ .target = host, .optimize = .safe, .link_libc = true });
     scanner_module.addConfigHeader(expat_config);
-    scanner_module.addIncludePath(deps.expat.path("lib"));
-    scanner_module.addIncludePath(deps.wayland_src.path("src"));
-    scanner_module.addIncludePath(deps.wayland_protocol.path("protocol"));
+    scanner_module.addIncludePath(upstream(b, "expat/lib"));
+    scanner_module.addIncludePath(upstream(b, "wayland/src"));
     const wayland_version_h = b.addConfigHeader(.{
-        .style = .{ .meson = deps.wayland_src.path("src/wayland-version.h.in") },
+        .style = .{ .meson = upstream(b, "wayland/src/wayland-version.h.in") },
         .include_path = "wayland-version.h",
     }, waylandVersion());
     scanner_module.addConfigHeader(wayland_version_h);
     scanner_module.addCMacro("HAVE_EXPAT_CONFIG_H", "1");
     if (host.result.os.tag != .windows) scanner_module.addCMacro("HAVE_STRNDUP", "1");
     scanner_module.addCSourceFiles(.{
-        .root = deps.expat.path("lib"),
+        .root = upstream(b, "expat/lib"),
         .files = &.{ "xcs.c", "xmlparse.c", "xmlrole.c", "xmltok.c" },
     });
     scanner_module.addCSourceFile(.{
-        .file = deps.expat.path(if (host.result.os.tag == .windows)
-            "lib/random_rand_s.c"
+        .file = upstream(b, if (host.result.os.tag == .windows)
+            "expat/lib/random_rand_s.c"
         else
-            "lib/random_dev_urandom.c"),
+            "expat/lib/random_dev_urandom.c"),
     });
     scanner_module.addCSourceFiles(.{
-        .root = deps.wayland_src.path("src"),
+        .root = upstream(b, "wayland/src"),
         .files = &.{ "scanner.c", "wayland-util.c" },
     });
     const wayland_scanner = cTool(b, "wayland-scanner", scanner_module);
@@ -759,7 +632,7 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
     // fribidi gen.tab/meson.build, gen-unicode-version: built without
     // fribidi's config.h, with the few defines it passes on the command line.
     const fribidi_module = b.createModule(.{ .target = host, .optimize = .safe, .link_libc = true });
-    for ([_][]const u8{ ".", "lib", "gen.tab" }) |p| fribidi_module.addIncludePath(deps.fribidi.path(p));
+    for ([_][]const u8{ "fribidi", "fribidi/lib", "fribidi/gen.tab" }) |path| fribidi_module.addIncludePath(upstream(b, path));
     fribidi_module.addCMacro("HAVE_STRINGIZE", "1");
     fribidi_module.addCMacro("DONT_HAVE_FRIBIDI_CONFIG_H", "1");
     fribidi_module.addCMacro("HAVE_STDLIB_H", "1");
@@ -768,7 +641,7 @@ fn hostTools(b: *std.Build, deps: Deps) Tools {
         fribidi_module.addCMacro("HAVE_STRINGS_H", "1");
         fribidi_module.addCMacro("STDC_HEADERS", "1");
     }
-    fribidi_module.addCSourceFile(.{ .file = deps.fribidi.path("gen.tab/gen-unicode-version.c") });
+    fribidi_module.addCSourceFile(.{ .file = upstream(b, "fribidi/gen.tab/gen-unicode-version.c") });
     const fribidi_gen = cTool(b, "fribidi-gen-unicode-version", fribidi_module);
 
     const tools: Tools = .{

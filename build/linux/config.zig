@@ -108,15 +108,18 @@ pub fn apply(config_h: *std.Build.Step.ConfigHeader, target: std.Target) void {
 }
 
 // ---------------------------------------------------------------------------
-// The pinned upstreams SDL's CMake finds as packages
+// The upstreams SDL's CMake finds as packages
 
 pub const Package = struct {
     name: []const u8,
-    /// The version pinned in build.zig.zon.
+    /// The version tools/linux-headers/build.zig.zon pins.
     version: []const u8,
-    /// The pins of build.zig.zon.
+    /// Its pins there.
     pins: []const []const u8,
     libraries: []const Library = &.{},
+    /// Lines of the upstream's own build files, at the pinned tag, that give a
+    /// number a configured header has.
+    numbers: []const Quote = &.{},
 };
 
 /// A library SDL opens at run time, and where its own build names it.
@@ -127,8 +130,9 @@ pub const Library = struct {
     source: []const Quote,
 };
 
-/// A line of an upstream's build files. `pinned` is false where the pin holds
-/// only the headers' directory, and the line was read at the same tag.
+/// A line of an upstream's build files, which tools/linux-headers finds there.
+/// `pinned` is false where the pin holds only the headers' directory, and the
+/// line was read at the same tag.
 pub const Quote = struct { file: []const u8, line: u32, text: []const u8, pinned: bool = true };
 
 fn library(name: []const u8, file: []const u8, source: []const Quote) Library {
@@ -153,6 +157,19 @@ pub const libdecor_version = .{ 0, 2, 5 };
 /// and newer libraries have the functions for. libdecor's own version makes
 /// nothing required that 0.1 lacks: SDL looks those up as optional.
 pub const xkbcommon_floor = .{ 1, 0, 0 };
+
+/// The numbers build/linux.zig writes into PulseAudio's version.h.
+pub const pulseaudio_api_version = 12;
+pub const pulseaudio_protocol_version = 35;
+/// The number build/linux.zig writes into FriBidi's fribidi-config.h.
+pub const fribidi_interface_version = 4;
+/// SND_LIB_EXTRAVER of a release that is no pre-release, whose third part would
+/// have a letter. build/linux/gen.zig writes it into alsa-lib's version.h.
+pub const alsa_extraver = 1000000;
+
+fn numbered(comptime file: []const u8, line: u32, comptime text: []const u8, comptime number: comptime_int) Quote {
+    return quote(file, line, std.fmt.comptimePrint(text, .{number}));
+}
 
 fn dotted(comptime version: anytype) []const u8 {
     return std.fmt.comptimePrint("{d}.{d}.{d}", version);
@@ -285,6 +302,7 @@ pub const packages = [_]Package{
         .libraries = &.{library("asound", "libasound.so.2", &.{
             quote("configure.ac", 17, "eval LIBTOOL_VERSION_INFO=\"2:0:0\""),
         })},
+        .numbers = &.{numbered("acinclude.m4", 20, "  *)     SND_LIB_EXTRAVER={d} ;;", alsa_extraver)},
     },
     .{
         .name = "PipeWire",
@@ -297,11 +315,15 @@ pub const packages = [_]Package{
     .{
         .name = "PulseAudio",
         .version = "17.0",
-        .pins = &.{"pulseaudio"},
+        .pins = &.{ "pulseaudio", "pulseaudio_meson" },
         // The major is the first number less the third.
         .libraries = &.{library("pulse", "libpulse.so.0", &.{
             quote("meson.build", 30, "libpulse_version_info = [24, 3, 24]"),
         })},
+        .numbers = &.{
+            numbered("meson.build", 25, "pa_api_version = {d}", pulseaudio_api_version),
+            numbered("meson.build", 26, "pa_protocol_version = {d}", pulseaudio_protocol_version),
+        },
     },
     .{
         .name = "JACK2",
@@ -338,6 +360,7 @@ pub const packages = [_]Package{
         .libraries = &.{library("fribidi", "libfribidi.so.0", &.{
             quote("meson.build", 18, "soversion = 0"),
         })},
+        .numbers = &.{numbered("meson.build", 16, "interface_version = {d}", fribidi_interface_version)},
     },
     .{
         .name = "libthai",
@@ -369,7 +392,10 @@ pub const packages = [_]Package{
     },
 };
 
-/// Whether `manifest`, the text of build.zig.zon, pins `pin` at an archive
+/// The manifest of the pins, from the repository's root.
+pub const manifest_path = "tools/linux-headers/build.zig.zon";
+
+/// Whether `manifest`, the text of `manifest_path`, pins `pin` at an archive
 /// named for `version`.
 pub fn pinnedAt(manifest: []const u8, pin: []const u8, version: []const u8) bool {
     var lines = std.mem.splitScalar(u8, manifest, '\n');
@@ -990,12 +1016,12 @@ pub const groups = [_]Group{
     .{
         .keys = &.{ "HAVE_DBUS_DBUS_H", "HAVE_FCITX" },
         .how = .{ .package = &.{"D-Bus"} },
-        .why = "The headers are pinned. SDL opens libdbus-1 at run time, and Fcitx needs only D-Bus.",
+        .why = "The headers are in `third_party/`. SDL opens libdbus-1 at run time, and Fcitx needs only D-Bus.",
     },
     .{
         .keys = &.{"HAVE_IBUS_IBUS_H"},
         .how = .{ .package = &.{"IBus"} },
-        .why = "The headers are pinned. SDL speaks to IBus over D-Bus.",
+        .why = "The headers are in `third_party/`. SDL speaks to IBus over D-Bus.",
     },
     .{
         .keys = &.{"SDL_USE_IME"},
@@ -1005,7 +1031,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"HAVE_LIBUDEV_H"},
         .how = .{ .probe = &.{"HAVE_LIBUDEV_HEADER"} },
-        .why = "The header is pinned.",
+        .why = "The header is in `third_party/`.",
     },
     .{
         .keys = &.{"SDL_UDEV_DYNAMIC"},
@@ -1016,7 +1042,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"HAVE_LIBUSB"},
         .how = .{ .package = &.{"libusb"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_LIBUSB_DYNAMIC"},
@@ -1027,7 +1053,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"HAVE_FRIBIDI_H"},
         .how = .{ .package = &.{"FriBidi"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_FRIBIDI_DYNAMIC"},
@@ -1038,7 +1064,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"HAVE_LIBTHAI_H"},
         .how = .{ .package = &.{"libthai"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_LIBTHAI_DYNAMIC"},
@@ -1051,7 +1077,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_ALSA"},
         .how = .{ .package = &.{"alsa-lib"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_ALSA_DYNAMIC"},
@@ -1062,7 +1088,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_JACK"},
         .how = .{ .package = &.{"JACK2"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_JACK_DYNAMIC"},
@@ -1073,7 +1099,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{ "SDL_AUDIO_DRIVER_PIPEWIRE", "SDL_CAMERA_DRIVER_PIPEWIRE" },
         .how = .{ .package = &.{"PipeWire"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{ "SDL_AUDIO_DRIVER_PIPEWIRE_DYNAMIC", "SDL_CAMERA_DRIVER_PIPEWIRE_DYNAMIC" },
@@ -1084,7 +1110,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_PULSEAUDIO"},
         .how = .{ .package = &.{"PulseAudio"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_PULSEAUDIO_DYNAMIC"},
@@ -1095,7 +1121,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_SNDIO"},
         .how = .{ .package = &.{"sndio"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_AUDIO_DRIVER_SNDIO_DYNAMIC"},
@@ -1108,7 +1134,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_KMSDRM"},
         .how = .{ .package = &.{ "libdrm", "Mesa" } },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC"},
@@ -1127,7 +1153,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_WAYLAND"},
         .how = .{ .package = &.{ "Wayland", "libxkbcommon", "Mesa" } },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC"},
@@ -1174,7 +1200,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"HAVE_LIBDECOR_H"},
         .how = .{ .package = &.{"libdecor"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_WAYLAND_DYNAMIC_LIBDECOR"},
@@ -1205,7 +1231,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11"},
         .how = .{ .package = &.{ "libX11", "libXext" } },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC"},
@@ -1232,12 +1258,12 @@ pub const groups = [_]Group{
     .{
         .keys = &.{ "SDL_VIDEO_DRIVER_X11_XDBE", "SDL_VIDEO_DRIVER_X11_XSHAPE", "SDL_VIDEO_DRIVER_X11_XSYNC" },
         .how = .{ .package = &.{"libXext"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XCURSOR"},
         .how = .{ .package = &.{"libXcursor"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XCURSOR"},
@@ -1248,7 +1274,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XINPUT2"},
         .how = .{ .package = &.{"libXi"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XINPUT2"},
@@ -1274,7 +1300,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XFIXES"},
         .how = .{ .package = &.{"libXfixes"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XFIXES"},
@@ -1285,7 +1311,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XRANDR"},
         .how = .{ .package = &.{"libXrandr"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XRANDR"},
@@ -1296,7 +1322,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XSCRNSAVER"},
         .how = .{ .package = &.{"libXScrnSaver"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XSS"},
@@ -1307,7 +1333,7 @@ pub const groups = [_]Group{
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_XTEST"},
         .how = .{ .package = &.{"libXtst"} },
-        .why = pinned,
+        .why = in_third_party,
     },
     .{
         .keys = &.{"SDL_VIDEO_DRIVER_X11_DYNAMIC_XTEST"},
@@ -1347,11 +1373,11 @@ pub const groups = [_]Group{
 const everywhere = "Every Linux libc has it.";
 const nowhere = "No Linux libc has it.";
 const kernel = "Zig ships the kernel's headers with both libcs.";
-const pinned = "The headers are pinned.";
+const in_third_party = "The headers are in `third_party/`.";
 const the_version = "The pinned version. SDL compares it with the features it uses.";
 const the_floor = "The oldest version a program runs with, not the pinned one: SDL's Wayland driver requires at run time every function of the version it is told.";
-const xinput = "The pinned libXi has it.";
+const xinput = "libXi's header in `third_party/` has it.";
 const khronos = "SDL carries the Khronos headers, and opens the library at run time.";
-const opengl = "Mesa's headers are pinned. SDL opens the library at run time.";
+const opengl = "Mesa's headers are in `third_party/`. SDL opens the library at run time.";
 const x86_why = "Clang has the intrinsics on x86, the only CPUs SDL checks.";
 const float_macro = "The macro of <math.h> takes a float on every Linux libc.";

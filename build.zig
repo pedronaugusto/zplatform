@@ -399,25 +399,27 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The table against SDL's CMake files, and the headers against the
     // upstream files they are made from.
     const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
-    if (linux.configuredHeaders(p, sdl, linux_target)) |configured| if (linux.protocolFiles(p, sdl, linux_target)) |protocols| if (probes.inputs(b, p)) |inputs| {
-        for ([_][]const u8{ "config", "configured" }) |name| {
-            const run = b.addRunArtifact(b.addTest(.{
-                .name = b.fmt("linux-{s}", .{name}),
-                .root_module = b.createModule(.{
-                    .root_source_file = p.path(b.fmt("build/linux/{s}_test.zig", .{name})),
-                    .target = b.graph.host,
-                    .optimize = .debug,
-                }),
-            }));
-            run.setCwd(p.path("."));
-            run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
-            run.addDirectoryArg2(protocols, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_PROTOCOLS=" });
-            run.addDirectoryArg2(inputs, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_INPUTS=" });
-            run.addDirectoryArg2(sdl.path("."), .{ .prefix = "--preflight-env=ZPLATFORM_SDL=" });
-            // Not one host's alone: a file may come out otherwise on another.
-            tool_tests.dependOn(&run.step);
-        }
-    };
+    const configured = linux.configuredHeaders(p, sdl, linux_target);
+    const protocols = linux.protocolFiles(p, sdl, linux_target);
+    for ([_][]const u8{ "config", "configured" }) |name| {
+        const run = b.addRunArtifact(b.addTest(.{
+            .name = b.fmt("linux-{s}", .{name}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("build/linux/{s}_test.zig", .{name})),
+                .target = b.graph.host,
+                .optimize = .debug,
+            }),
+        }));
+        run.setCwd(p.path("."));
+        run.addDirectoryArg2(configured, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_CONFIGURED=" });
+        run.addDirectoryArg2(protocols, .{ .prefix = "--preflight-env=ZPLATFORM_LINUX_PROTOCOLS=" });
+        run.addDirectoryArg2(sdl.path("."), .{ .prefix = "--preflight-env=ZPLATFORM_SDL=" });
+        // They read third_party/, the pins and the page from the tree, which
+        // the build does not see.
+        run.has_side_effects = true;
+        // Not one host's alone: a file may come out otherwise on another.
+        tool_tests.dependOn(&run.step);
+    }
     const page = b.addRunArtifact(b.addExecutable(.{
         .name = "linux-config",
         .root_module = b.createModule(.{ .root_source_file = p.path("build/linux/page.zig"), .target = b.graph.host }),

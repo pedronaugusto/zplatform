@@ -5,13 +5,17 @@
 //! libc.
 //!
 //! The development build (`bay test`) configures the headers for
-//! x86_64-linux-gnu on any host and names four directories in the environment:
-//! the headers, what wayland-scanner writes, the upstream files
-//! (build/linux/probes.zig, `inputs`) and SDL's source.
+//! x86_64-linux-gnu on any host and names three directories in the environment:
+//! the headers, what wayland-scanner writes and SDL's source. The upstream files
+//! are those of third_party/, in the directory the tests run in.
 const std = @import("std");
 const config = @import("config.zig");
 const gen = @import("gen.zig");
 const headers = @import("headers.zig");
+
+test {
+    _ = gen;
+}
 
 test "the build configures exactly the headers listed" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
@@ -102,7 +106,7 @@ test "each version is the pinned one" {
     const arena = arena_state.allocator();
     const Row = struct {
         header: []const u8,
-        /// A dependency of build.zig.zon.
+        /// A dependency of tools/linux-headers/build.zig.zon.
         pin: []const u8,
         numbers: []const []const u8 = &.{},
         /// A define whose value is the whole version.
@@ -123,9 +127,9 @@ test "each version is the pinned one" {
         .{ .header = "fribidi/lib/fribidi-config.h", .pin = "fribidi", .numbers = &.{ "FRIBIDI_MAJOR_VERSION", "FRIBIDI_MINOR_VERSION", "FRIBIDI_MICRO_VERSION" }, .text = "FRIBIDI_VERSION" },
         .{ .header = "wayland/src/wayland-version.h", .pin = "wayland_src", .numbers = &.{ "WAYLAND_VERSION_MAJOR", "WAYLAND_VERSION_MINOR", "WAYLAND_VERSION_MICRO" }, .text = "WAYLAND_VERSION" },
     };
-    const manifest = try read(arena, "build.zig.zon");
+    const manifest = try read(arena, config.manifest_path);
     for (rows) |row| {
-        errdefer std.debug.print("{s}: not the version build.zig.zon pins as {s}\n", .{ row.header, row.pin });
+        errdefer std.debug.print("{s}: not the version {s} pins as {s}\n", .{ row.header, config.manifest_path, row.pin });
         const text = try configured(arena, row.header);
         var version: std.ArrayList(u8) = .empty;
         for (row.numbers, 0..) |name, i| {
@@ -143,23 +147,22 @@ test "each version is the pinned one" {
     }
 }
 
-test "each number upstream's build files give is theirs" {
+// That these are upstream's numbers is for tools/linux-headers to say, which
+// reads the build files they come from.
+test "each number is the one build/linux/config.zig quotes" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
     const fribidi = try configured(arena, "fribidi/lib/fribidi-config.h");
-    try expectLine(arena, "fribidi/meson.build", "interface_version = {s}", define(fribidi, "FRIBIDI_INTERFACE_VERSION"));
+    try expectNumber(config.fribidi_interface_version, fribidi, "FRIBIDI_INTERFACE_VERSION");
     const unicode = define(try configured(arena, "fribidi/gen.tab/fribidi-unicode-version.h"), "FRIBIDI_UNICODE_VERSION").?;
     const named = try arena.print("for version {s} of the", .{unicode});
-    try std.testing.expect(std.mem.find(u8, try input(arena, "fribidi/ReadMe.txt"), named) != null);
+    try std.testing.expect(std.mem.find(u8, try input(arena, "fribidi/gen.tab/unidata/ReadMe.txt"), named) != null);
 
-    // PulseAudio's root meson.build has a pin of its own.
     const pulseaudio = try configured(arena, "pulseaudio/src/pulse/version.h");
-    const release = try arena.print("{s}.{s}", .{ define(pulseaudio, "PA_MAJOR").?, define(pulseaudio, "PA_MINOR").? });
-    try std.testing.expect(config.pinnedAt(try read(arena, "build.zig.zon"), "pulseaudio_meson", release));
-    try expectLine(arena, "sources/pulseaudio/meson.build", "pa_api_version = {s}", define(pulseaudio, "PA_API_VERSION"));
-    try expectLine(arena, "sources/pulseaudio/meson.build", "pa_protocol_version = {s}", define(pulseaudio, "PA_PROTOCOL_VERSION"));
+    try expectNumber(config.pulseaudio_api_version, pulseaudio, "PA_API_VERSION");
+    try expectNumber(config.pulseaudio_protocol_version, pulseaudio, "PA_PROTOCOL_VERSION");
 
     // PipeWire names its pkg-config module for the API version, and SDL's CMake
     // looks for that module.
@@ -168,20 +171,17 @@ test "each number upstream's build files give is theirs" {
     const checks = try read(arena, try std.Io.Dir.path.join(arena, &.{ try variable(arena, "ZPLATFORM_SDL"), "cmake/sdlchecks.cmake" }));
     try std.testing.expect(std.mem.find(u8, checks, module) != null);
 
-    // alsa-lib's acinclude.m4: the number for a release that is no pre-release,
-    // whose third part would have a letter.
+    // The number is a release's, and not a pre-release's, whose third part
+    // would have a letter.
     const alsa = try configured(arena, "alsa-lib/include/version.h");
     try std.testing.expectEqual(null, std.mem.findNone(u8, define(alsa, "SND_LIB_VERSION_STR").?, "0123456789."));
-    try expectLine(arena, "alsa/acinclude.m4", "  *)     SND_LIB_EXTRAVER={s} ;;", define(alsa, "SND_LIB_EXTRAVER"));
+    try expectNumber(config.alsa_extraver, alsa, "SND_LIB_EXTRAVER");
 }
 
-/// A line of the input `name` is `format` with `value` in it.
-fn expectLine(arena: std.mem.Allocator, name: []const u8, comptime format: []const u8, value: ?[]const u8) !void {
-    const expected = try arena.print(format, .{value orelse return error.NoVersion});
-    var lines = std.mem.splitScalar(u8, try input(arena, name), '\n');
-    while (lines.next()) |line| if (std.mem.eql(u8, line, expected)) return;
-    std.debug.print("{s} has no line `{s}`\n", .{ name, expected });
-    return error.NumberDiffers;
+/// `text` defines `name` as `number`.
+fn expectNumber(number: u32, text: []const u8, name: []const u8) !void {
+    errdefer std.debug.print("{s} is not {d}\n", .{ name, number });
+    try std.testing.expectEqual(number, try std.fmt.parseInt(u32, define(text, name) orelse return error.NoNumber, 10));
 }
 
 /// The value of `#define NAME value`, without its quotes and parentheses.
@@ -200,12 +200,12 @@ test "GLib's version macros are those of its script" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const script = try input(arena, "glib/gen-visibility-macros.py");
+    const script = try input(arena, "glib/tools/gen-visibility-macros.py");
     const last = try std.fmt.parseInt(u32, define(try configured(arena, "glib/glib/glibconfig.h"), "GLIB_MINOR_VERSION").?, 10);
 
     // One line of the template becomes a macro for each release.
     const versions = try configured(arena, "glib/glib/gversionmacros.h");
-    const before, const after = std.mem.cut(u8, try input(arena, "glib/gversionmacros.h.in"), "@GLIB_VERSIONS@\n").?;
+    const before, const after = std.mem.cut(u8, try input(arena, "glib/glib/gversionmacros.h.in"), "@GLIB_VERSIONS@\n").?;
     try std.testing.expect(std.mem.startsWith(u8, versions, before));
     try std.testing.expect(std.mem.endsWith(u8, versions, after));
     var expected: std.ArrayList([]const u8) = .empty;
@@ -263,47 +263,24 @@ fn expectDirectives(arena: std.mem.Allocator, name: []const u8, expected: []cons
     try std.testing.expectEqual(expected.len, found.items.len);
 }
 
-// The IBus release archive holds ibusenumtypes.h as glib-mkenums wrote it,
-// with the template and the headers it was run on (src/Makefile.am).
-test "our glib-mkenums writes IBus's header as upstream's did" {
-    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    const makefile = try input(arena, "ibus/Makefile.am");
-    const start = std.mem.find(u8, makefile, "\nibus_headers =") orelse return error.NoHeaderList;
-    const end = std.mem.findPos(u8, makefile, start, "$(NULL)") orelse return error.NoHeaderList;
-    var files: std.ArrayList(gen.InputFile) = .empty;
-    var words = std.mem.tokenizeAny(u8, makefile[start + "\nibus_headers =".len .. end], " \t\\\n");
-    while (words.next()) |name| {
-        const path = try arena.print("ibus/{s}", .{name});
-        try files.append(arena, .{ .path = path, .name = name, .contents = try input(arena, path) });
-    }
-    try std.testing.expect(files.items.len > 30);
-    const written = try gen.mkenums(arena, try input(arena, "ibus/ibusenumtypes.h.template"), files.items, .{});
-    // The rule's two sed commands.
-    const functions = try std.mem.replaceOwned(u8, arena, written, "i_bus_", "ibus_");
-    const ours = try std.mem.replaceOwned(u8, arena, functions, "I_TYPE_BUS_", "IBUS_TYPE_");
-    try std.testing.expectEqualStrings(try configured(arena, "ibus/src/ibusenumtypes.h"), ours);
-}
-
 test "each enumeration of GLib's headers has its type function" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
-    const unicode = [_][]const u8{"glib/gunicode.h"};
+    const unicode = [_][]const u8{"glib/glib/gunicode.h"};
     try std.testing.expectEqual(try enumerations(arena, &unicode, "glib/gobject/glib-enumtypes.h"), typeFunctions(try configured(arena, "glib/gobject/glib-enumtypes.h")));
 
     // gio.h includes each header of the platform-independent API.
     var included: std.ArrayList([]const u8) = .empty;
-    var lines = std.mem.splitScalar(u8, try input(arena, "gio/gio.h"), '\n');
+    var lines = std.mem.splitScalar(u8, try input(arena, "glib/gio/gio.h"), '\n');
     while (lines.next()) |line| {
         const prefix = "#include <gio/";
         if (!std.mem.startsWith(u8, line, prefix)) continue;
         const name = line[prefix.len..std.mem.findScalar(u8, line, '>').?];
         // The header under test.
         if (std.mem.eql(u8, name, "gioenumtypes.h")) continue;
-        try included.append(arena, try arena.print("gio/{s}", .{name}));
+        try included.append(arena, try arena.print("glib/gio/{s}", .{name}));
     }
     try std.testing.expect(included.items.len > 100);
     try std.testing.expectEqual(try enumerations(arena, included.items, "glib/gio/gioenumtypes.h"), typeFunctions(try configured(arena, "glib/gio/gioenumtypes.h")));
@@ -355,10 +332,10 @@ test "asoundlib.h is what alsa-lib's configure.ac writes" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const text = try configured(arena, "alsa-lib/include/asoundlib.h");
-    try std.testing.expect(std.mem.startsWith(u8, text, try input(arena, "alsa/asoundlib-head.h")));
-    try std.testing.expect(std.mem.endsWith(u8, text, try input(arena, "alsa/asoundlib-tail.h")));
+    try std.testing.expect(std.mem.startsWith(u8, text, try input(arena, "alsa-lib/include/asoundlib-head.h")));
+    try std.testing.expect(std.mem.endsWith(u8, text, try input(arena, "alsa-lib/include/asoundlib-tail.h")));
     // Every part of the library is on by default, so each of its headers is there.
-    _, const block = std.mem.cut(u8, try input(arena, "alsa/configure.ac"), "echo \"Creating asoundlib.h...\"").?;
+    _, const block = std.mem.cut(u8, try input(arena, "alsa-lib/configure.ac"), "echo \"Creating asoundlib.h...\"").?;
     var upstream = std.mem.splitSequence(u8, block, "#include <alsa/");
     var ours = std.mem.splitSequence(u8, text, "#include <alsa/");
     _ = upstream.next();
@@ -377,14 +354,14 @@ test "asoundlib.h is what alsa-lib's configure.ac writes" {
 
 const configured_variable = "ZPLATFORM_LINUX_CONFIGURED";
 const protocols_variable = "ZPLATFORM_LINUX_PROTOCOLS";
-const inputs_variable = "ZPLATFORM_LINUX_INPUTS";
 
 fn configured(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
     return read(arena, try std.Io.Dir.path.join(arena, &.{ try variable(arena, configured_variable), name }));
 }
 
+/// A file of third_party/, by its project and path there.
 fn input(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
-    return read(arena, try std.Io.Dir.path.join(arena, &.{ try variable(arena, inputs_variable), name }));
+    return read(arena, try arena.print("third_party/{s}", .{name}));
 }
 
 fn read(arena: std.mem.Allocator, path: []const u8) ![]const u8 {

@@ -1,8 +1,8 @@
 //! The generator for the Linux system headers that upstream makes with a
 //! script rather than a template. It is built for the host and run by
 //! `build/linux.zig`. Each subcommand reads the upstream script or template
-//! from the pinned source and does what that script does, for the inputs
-//! SDL's Linux build reaches. build/linux/configured_test.zig holds the output
+//! from third_party/ and does what that script does, for the inputs SDL's Linux
+//! build reaches. build/linux/configured_test.zig holds the output
 //! to the upstream files it is made from.
 //!
 //!   glib-versions   <gen-visibility-macros.py> <gversionmacros.h.in> <glib version> <out>
@@ -10,7 +10,7 @@
 //!       glib's tools/gen-visibility-macros.py: its C text is read from the
 //!       script's own f-strings, so a new glib brings its new text along.
 //!   mkenums <out> <template> [--identifier-prefix P] [--meson-files <meson.build> <list,...>]
-//!           [--input-dir=<dir>] [file ...]
+//!           [file ...]
 //!       glib's gobject/glib-mkenums, header productions only (file-header,
 //!       file-production, enumeration-production, value-header, value-tail,
 //!       file-tail). `--meson-files` takes the input headers from the named
@@ -68,9 +68,6 @@ pub fn main(init: std.process.Init) !void {
                         .name = n,
                     });
                 }
-            } else if (std.mem.startsWith(u8, a, "--input-dir=")) {
-                // Only there so the build system tracks the directory the
-                // --meson-files headers are read from.
             } else {
                 try files.append(arena, .{ .path = a, .name = std.Io.Dir.path.basename(a) });
             }

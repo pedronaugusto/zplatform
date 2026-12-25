@@ -17,10 +17,13 @@ const targets = [_][]const u8{
 };
 
 /// SDL's CMake compiles these alone, and the headers of OpenGL and of OpenGL ES
-/// do not go together.
+/// do not go together. Its check for OpenGL also includes Mesa's GL/glext.h. No
+/// source of SDL's reads that one on Linux, so third_party/ does not have it:
+/// GL/gl.h is told to leave it out, and GL/glx.h comes after SDL's own OpenGL
+/// header, whose types it needs, as in SDL's sources.
 const includes = [_]struct { keys: []const []const u8, source: []const u8 }{
-    .{ .keys = &.{ "SDL_VIDEO_OPENGL", "SDL_VIDEO_RENDER_OGL" }, .source = "#include <GL/gl.h>\n#include <GL/glext.h>\n" },
-    .{ .keys = &.{"SDL_VIDEO_OPENGL_GLX"}, .source = "#include <GL/glx.h>\n" },
+    .{ .keys = &.{ "SDL_VIDEO_OPENGL", "SDL_VIDEO_RENDER_OGL" }, .source = "#define GL_GLEXT_LEGACY\n#include <GL/gl.h>\n" },
+    .{ .keys = &.{"SDL_VIDEO_OPENGL_GLX"}, .source = "#include <SDL3/SDL_opengl.h>\n#include <GL/glx.h>\n" },
     .{
         .keys = &.{"SDL_VIDEO_OPENGL_EGL"},
         .source = "#define EGL_API_FB\n#define MESA_EGL_NO_X11_HEADERS\n#define EGL_NO_X11\n#include <EGL/egl.h>\n#include <EGL/eglext.h>\n",
@@ -30,7 +33,7 @@ const includes = [_]struct { keys: []const []const u8, source: []const u8 }{
 
 /// Defines that are on with no probe, though SDL's CMake looks for a header.
 /// SDL's sources include `GLES/gl.h` only in a build without desktop OpenGL, so
-/// it is not pinned.
+/// third_party/ does not have it.
 pub const not_compiled = [_][]const u8{"SDL_VIDEO_OPENGL_ES"};
 
 /// Whether a probe names `key`.
@@ -42,13 +45,12 @@ pub fn covers(key: []const u8) bool {
 }
 
 /// Makes `step` build the probes for each of `targets`. `addHeaders` puts the
-/// include directories of SDL's Linux build on a module, and returns false
-/// while a package of them is still to be fetched.
+/// include directories of SDL's Linux build on a module.
 pub fn add(
     b: *std.Build,
     step: *std.Build.Step,
     sdl: *std.Build.Dependency,
-    addHeaders: *const fn (*std.Build, *std.Build.Dependency, *std.Build.Module, std.Build.ResolvedTarget) bool,
+    addHeaders: *const fn (*std.Build, *std.Build.Dependency, *std.Build.Module, std.Build.ResolvedTarget) void,
     package: *std.Build,
 ) void {
     const written = b.addWriteFiles();
@@ -65,7 +67,7 @@ pub fn add(
         config.apply(config_h, target.result);
         module.addConfigHeader(config_h);
         module.addIncludePath(sdl.path("include"));
-        if (!addHeaders(package, sdl, module, target)) return;
+        addHeaders(package, sdl, module, target);
         // -D_GNU_SOURCE as SDL's CMake checks with it, and -D_REENTRANT as its
         // thread checks do.
         const flags = [_][]const u8{ "-D_GNU_SOURCE=1", "-D_REENTRANT", "-Werror=format" };
@@ -76,45 +78,4 @@ pub fn add(
         _ = program.getEmittedBin();
         step.dependOn(&program.step);
     }
-}
-
-/// The upstream files build/linux/configured_test.zig and config_test.zig read,
-/// in one directory. Null while a package is still to be fetched.
-pub fn inputs(b: *std.Build, package: *std.Build) ?std.Build.LazyPath {
-    const dir = b.addWriteFiles();
-    const Directory = struct { pin: []const u8, from: []const u8, to: []const u8 };
-    for ([_]Directory{
-        .{ .pin = "ibus", .from = "src", .to = "ibus" },
-        .{ .pin = "glib_glib", .from = "glib", .to = "glib" },
-        .{ .pin = "glib_gio", .from = "gio", .to = "gio" },
-        .{ .pin = "alsa_lib", .from = "include", .to = "alsa" },
-    }) |c| {
-        const pin = package.dependencyLazy(c.pin, .{}) catch return null;
-        _ = dir.addCopyDirectory(pin.path(c.from), c.to, .{ .include_extensions = &.{ ".h", ".h.in", ".template", "Makefile.am" } });
-    }
-    const File = struct { pin: []const u8, from: []const u8, to: []const u8 };
-    for ([_]File{
-        .{ .pin = "fribidi", .from = "meson.build", .to = "fribidi/meson.build" },
-        .{ .pin = "fribidi", .from = "gen.tab/unidata/ReadMe.txt", .to = "fribidi/ReadMe.txt" },
-        .{ .pin = "alsa_lib", .from = "configure.ac", .to = "alsa/configure.ac" },
-        .{ .pin = "alsa_lib", .from = "acinclude.m4", .to = "alsa/acinclude.m4" },
-        .{ .pin = "glib_tools", .from = "tools/gen-visibility-macros.py", .to = "glib/gen-visibility-macros.py" },
-    }) |c| {
-        const pin = package.dependencyLazy(c.pin, .{}) catch return null;
-        _ = dir.addCopyFile(pin.path(c.from), c.to);
-    }
-    // Pinned for these tests only, so it is the development build's own.
-    const pulseaudio = b.dependencyLazy("pulseaudio_meson", .{}) catch return null;
-    _ = dir.addCopyFile(pulseaudio.path("meson.build"), "sources/pulseaudio/meson.build");
-    // The build files the sonames are quoted from, where the pin holds them.
-    for (config.packages) |p| for (p.libraries) |l| for (l.source) |q| {
-        for (p.pins) |pin| {
-            const dep = package.dependencyLazy(pin, .{}) catch return null;
-            // glint-ignore: Z026 -- another pin may hold the file; config_test.zig refuses one said to be pinned that none holds
-            dep.builder.root.access(b.graph.io, q.file, .{}) catch continue;
-            _ = dir.addCopyFile(dep.path(q.file), b.fmt("sources/{s}/{s}", .{ p.pins[0], q.file }));
-            break;
-        }
-    };
-    return dir.getDirectory();
 }

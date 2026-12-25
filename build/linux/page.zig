@@ -65,9 +65,11 @@ pub fn render(arena: std.mem.Allocator, io: std.Io, sdl: std.Io.Dir) ![]const u8
         \\
         \\## The packages
         \\
-        \\The release `build.zig.zon` pins, and the lines of its build files that give
-        \\each soname. A line marked * is not in the pin, which holds only a part of the
-        \\release: it was read at the same tag, and no test reads it.
+        \\The release `tools/linux-headers/build.zig.zon` pins, and the lines of its build
+        \\files that give each soname, which the comparison with upstream finds there
+        \\([testing.md](testing.md#the-linux-headers)). A line marked * is not in the pin,
+        \\which holds only a part of the release: it was read at the same tag, and nothing
+        \\reads it again.
         \\
         \\| Package | Release | Soname | From |
         \\|---|---|---|---|

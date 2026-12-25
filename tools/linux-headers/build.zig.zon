@@ -1,0 +1,177 @@
+// The upstreams of third_party/, hash-pinned. UPSTREAM.md says how each archive
+// was chosen. Only the steps of build.zig fetch them.
+.{
+    .name = .zplatform_linux_headers,
+    .version = "0.0.0",
+    .fingerprint = 0xa8c8c63342945000,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .libxscrnsaver = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxscrnsaver/-/archive/libXScrnSaver-1.2.5/libxscrnsaver-libXScrnSaver-1.2.5.tar.gz?path=include",
+            .hash = "N-V-__8AAHcQAADds2i2kBlQWxeKl3zkSYMqE9VPHRA8YusD",
+        },
+        .libx11 = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libx11/-/archive/libX11-1.8.14/libx11-libX11-1.8.14.tar.gz?path=include",
+            .hash = "N-V-__8AACjXAwCx2i1Il7RY61vqePSaD3hrajQHgsmgGtwr",
+        },
+        .xorgproto = .{
+            .url = "https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include",
+            .hash = "N-V-__8AABfHFABebSs057-_USrVpza6A-RKPljYDmM6Jh5t",
+        },
+        .libxext = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxext/-/archive/libXext-1.3.7/libxext-libXext-1.3.7.tar.gz?path=include",
+            .hash = "N-V-__8AAJ3XAADKNzxVTPnobQ8eyL9RPAuEX9yFH-cbkd37",
+        },
+        .libxrandr = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxrandr/-/archive/libXrandr-1.5.5/libxrandr-libXrandr-1.5.5.tar.gz?path=include",
+            .hash = "N-V-__8AAKRCAACgHT7Y0GWTU8rUybdgMTetD5y5D3wH5wFO",
+        },
+        .libxrender = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxrender/-/archive/libXrender-0.9.13/libxrender-libXrender-0.9.13.tar.gz?path=include",
+            .hash = "N-V-__8AACKEAACOnoXvto9vOYNbhm6UmvfQeF69tstieHjB",
+        },
+        .libxi = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxi/-/archive/libXi-1.8.4/libxi-libXi-1.8.4.tar.gz?path=include",
+            .hash = "N-V-__8AAB_iAACgu_Ugs805WW_ONOiIDg0OgRi1mjXa4LXx",
+        },
+        .libxfixes = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxfixes/-/archive/libXfixes-6.0.2/libxfixes-libXfixes-6.0.2.tar.gz?path=include",
+            .hash = "N-V-__8AAEYeAACV4nLpFMMA1yyzsg3mnGYUMVLvz6bqnHZ7",
+        },
+        .libxcursor = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxcursor/-/archive/libXcursor-1.2.3/libxcursor-libXcursor-1.2.3.tar.gz?path=include",
+            .hash = "N-V-__8AADYzAAB29-c32UqY7NzXERlhOxds-TQP-ze_bNG8",
+        },
+        .libxtst = .{
+            .url = "https://gitlab.freedesktop.org/xorg/lib/libxtst/-/archive/libXtst-1.2.6/libxtst-libXtst-1.2.6.tar.gz?path=include",
+            .hash = "N-V-__8AAP0fAAA3fgYibemt_faN_FcFeoUqUplCLtcemdj_",
+        },
+        .libxkbcommon = .{
+            .url = "https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-1.13.3.tar.gz",
+            .hash = "N-V-__8AAI1mbQAtzwFVr_mkDHDkE-Q3WTMoBGbc5FHpeEFi",
+        },
+        .expat = .{
+            .url = "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz",
+            .hash = "N-V-__8AAFFnQAAtQ6KX4MklmR8zXHtL6xZT7uKV1rP8W_hc",
+        },
+        .libdecor = .{
+            .url = "https://gitlab.freedesktop.org/libdecor/libdecor/-/releases/0.2.5/downloads/libdecor-0.2.5.tar.xz",
+            .hash = "N-V-__8AADG6BADZ6vLbOD3OrWhDYa5jrubmgY-ljspuv-4R",
+        },
+        .alsa_lib = .{
+            .url = "https://github.com/alsa-project/alsa-lib/archive/refs/tags/v1.2.16.1.tar.gz",
+            .hash = "N-V-__8AACQ2RADoahGXBHOr7fJYspVVN8sMHwQn2C-kzECe",
+        },
+        .pulseaudio = .{
+            .url = "https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=src/pulse",
+            .hash = "N-V-__8AAFQ0DQDqXbMx_dUoUhvuhMICIWjDBviRIl31WnrX",
+        },
+        // PulseAudio's root meson.build, for its soname and the numbers that
+        // build/linux.zig writes into its version.h. Nothing is copied from it.
+        .pulseaudio_meson = .{
+            .url = "https://gitlab.freedesktop.org/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=meson.build",
+            .hash = "N-V-__8AAD-FAADP-4ZMtEHfE2hgA_QIp7xW2scKd35dSuPd",
+        },
+        .jack2 = .{
+            .url = "https://github.com/jackaudio/jack2/archive/refs/tags/v1.9.22.tar.gz",
+            .hash = "N-V-__8AAKWIRwAHozrvH4BP5UURKL3HhXgqLbn3cvkZgVIt",
+        },
+        .sndio = .{
+            .url = "https://sndio.org/sndio-1.10.0.tar.gz",
+            .hash = "N-V-__8AAKA0CgB5SuKmufbOKBnZsjDFZuUTNO70MHQEf1p8",
+        },
+        .dbus = .{
+            .url = "https://gitlab.freedesktop.org/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus",
+            .hash = "N-V-__8AAGcXKABUH5CSqsfc__ehUIKehBuLrP5UGLPsFhNF",
+        },
+        .ibus = .{
+            .url = "https://github.com/ibus/ibus/releases/download/1.5.35/ibus-1.5.35.tar.gz",
+            .hash = "N-V-__8AAAndwwHoW5w6O64dP9mDx3W8AuE37aug_vSv7ahv",
+        },
+        .systemd = .{
+            .url = "https://salsa.debian.org/systemd-team/systemd/-/archive/upstream/263/systemd-upstream-263.tar.gz?path=src/libudev",
+            .hash = "N-V-__8AAAOgAQBtBjipWCjQFsrTwHbYQ8QGwOyWBJnj2ggw",
+        },
+        .libusb = .{
+            .url = "https://salsa.debian.org/aurel32/libusb-1.0/-/archive/upstream/1.0.30/libusb-1.0-upstream-1.0.30.tar.gz?path=libusb",
+            .hash = "N-V-__8AADe1EgCLQvvER5WyB2ERRdwY6QFGLA_6KZIRaJAg",
+        },
+        .fribidi = .{
+            .url = "https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
+            .hash = "N-V-__8AAKRlNgGwP2pRrFBYWgjxTwp0tIIFFq59asf5dovu",
+        },
+        .libthai = .{
+            .url = "https://github.com/tlwg/libthai/releases/download/v0.1.30/libthai-0.1.30.tar.xz",
+            .hash = "N-V-__8AAMqJKwCsP9VZGjuzjmnMNwXbvNDdZD2BC8Zvm9gE",
+        },
+        .mesa_gbm = .{
+            .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=src/gbm/main",
+            .hash = "N-V-__8AALBDAQBsQbimcJBmmi9xg2MUsoXphiSQ_SHxd3A7",
+        },
+        .mesa_gl = .{
+            .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=include/GL",
+            .hash = "N-V-__8AAPH-FwAjkrSJy25VEns8Z_NAgksODwDuPc8SHkcd",
+        },
+        .wayland_src = .{
+            .url = "https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=src",
+            .hash = "N-V-__8AAJVJBgCLXxGlYDTxVCe_vkhXVw9WStkXbgW4WbbN",
+        },
+        .wayland_cursor = .{
+            .url = "https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=cursor",
+            .hash = "N-V-__8AACW3AQD7M5JuTehDk_I9pMfgapnYiix6gHtWU53N",
+        },
+        .wayland_egl = .{
+            .url = "https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=egl",
+            .hash = "N-V-__8AADxSAACVqhciZ_lHRJ-rZBh6CD4S-m0m0gr5U2hq",
+        },
+        .wayland_protocol = .{
+            .url = "https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=protocol",
+            .hash = "N-V-__8AAHm1AgB0iVnEkYoUqzhPG6YuCMnnaMfZic4mxbL3",
+        },
+        .pipewire_src = .{
+            .url = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=src/pipewire",
+            .hash = "N-V-__8AAOkEEQD12soDnrI9V_IhjUpfEs3rInml4hiOrcH4",
+        },
+        .pipewire_spa = .{
+            .url = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include",
+            .hash = "N-V-__8AAIHLCgCJlZJJ-_LRIHKGkU3qTn4QgkGAuDZvl8ft",
+        },
+        .libdrm_drm = .{
+            .url = "https://gitlab.freedesktop.org/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=include/drm",
+            .hash = "N-V-__8AACdLCAACQJd0P3rA_RhQkvttrSkji7JcuSgMAX3f",
+        },
+        .libdrm_xf86drm = .{
+            .url = "https://gitlab.freedesktop.org/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drm.h",
+            .hash = "N-V-__8AAOCSAAB93XGYn8SF7V4EtNNmO7YhPqDh3XL6gna0",
+        },
+        .libdrm_xf86drmmode = .{
+            .url = "https://gitlab.freedesktop.org/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=xf86drmMode.h",
+            .hash = "N-V-__8AAK1AAAD1vfGhf2by5OkZfTwPfyVKVAbkUu-aURcS",
+        },
+        .glib_glib = .{
+            .url = "https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=glib",
+            .hash = "N-V-__8AAIxF-AANn4y11_11Yf8WJNDHysNTXOOIv4gxvfxW",
+        },
+        .glib_gobject = .{
+            .url = "https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gobject",
+            .hash = "N-V-__8AAMXrIQBf_bl_B5tpzKAvfCbc__0zRG43cLNLf0ih",
+        },
+        .glib_gio = .{
+            .url = "https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gio",
+            .hash = "N-V-__8AAE4YxQDuxy8qm-mMum4ApqwdVVthTE0y44WnAjnD",
+        },
+        .glib_gmodule = .{
+            .url = "https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=gmodule/gmodule.h",
+            .hash = "N-V-__8AANEUAAB-FJUJqJD1M4jWe_v0PW1X1g8KOT-4VYvQ",
+        },
+        .glib_tools = .{
+            .url = "https://gitlab.gnome.org/GNOME/glib/-/archive/2.90.3/glib-2.90.3.tar.gz?path=tools/gen-visibility-macros.py",
+            .hash = "N-V-__8AADkfAACnW3h-10cC7zAELoBj7pJgFj353pvgb2zP",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "main.zig",
+    },
+}
