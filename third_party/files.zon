@@ -62,6 +62,20 @@
                     .{ .path = "dbus/dbus.h", .sha256 = "56ff456922bf6df191958a291fc5d6d66f39b82b156bc2d715ef87add155cea5" },
                 },
             },
+            .{
+                .name = "dbus_copying",
+                .files = .{
+                    .{ .path = "COPYING", .sha256 = "150e5d08e1cb5e62b65967d7931acad2c42d98ec1bbb584bebb01921cbc853c2" },
+                },
+            },
+            .{
+                .name = "dbus_licences",
+                .files = .{
+                    .{ .path = "LICENSES/AFL-2.0.txt", .sha256 = "7ecc7db84298adb05d2cf10339c63a5315a1c5c270a68d97d7d40a53b508ccde" },
+                    .{ .path = "LICENSES/AFL-2.1.txt", .sha256 = "93bb4f7417aa775bab9026cc3d0af28aeb64451fc5a8ec651876785edd8eaf9b" },
+                    .{ .path = "LICENSES/GPL-2.0-or-later.txt", .sha256 = "aaf135472f81c5b4a0dca9367e5bb5e9750032b5bebe5442b36e4c0a47430df3" },
+                },
+            },
         },
     },
     .{
@@ -710,6 +724,12 @@
                     .{ .path = "include/GL/glxext.h", .sha256 = "3ded5604e6d7643632a6f50133e15d52603d1cd95399a7781d0a49d153ade8e9" },
                 },
             },
+            .{
+                .name = "mesa_licences",
+                .files = .{
+                    .{ .path = "licenses/MIT", .sha256 = "323c587d0ccf10e376f8bf9a7f31fb4ca6078105194b42e0b1e0ee2bc9bde71f" },
+                },
+            },
         },
     },
     .{
@@ -843,6 +863,12 @@
                     .{ .path = "src/pipewire/version.h.in", .sha256 = "3e919b3b3294d1073ca33fcd0ee551079ba0cd6cd4f532b7c38a6acba7114253" },
                 },
             },
+            .{
+                .name = "pipewire_copying",
+                .files = .{
+                    .{ .path = "COPYING", .sha256 = "8909c319a7e27dbb33a15b9035f89ab3b7b2f6a12f8bcddc755206a8db1ada44" },
+                },
+            },
         },
     },
     .{
@@ -971,6 +997,12 @@
                     .{ .path = "include/X11/extensions/xtestconst.h", .sha256 = "52735cf666baf73492e71c40f9a509156c9e3b4344a63fef39f5889db984d984" },
                     .{ .path = "include/X11/keysym.h", .sha256 = "0bf9f734af6935c93dd9c13edcfa333c4583340b214f7bcf0a2d801c3114af17" },
                     .{ .path = "include/X11/keysymdef.h", .sha256 = "292e94a8493c78d32d32f9c56c2db803a214189313093e57aebd7506ebf0cc47" },
+                },
+            },
+            .{
+                .name = "xorgproto_copying",
+                .files = .{
+                    .{ .path = "COPYING-x11proto", .sha256 = "da835951edc6e3b8d168d6afe7447c65d0b9a99937293cf3f288bba8244a9f86" },
                 },
             },
         },

@@ -18,6 +18,10 @@
             .url = "https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include",
             .hash = "N-V-__8AABfHFABebSs057-_USrVpza6A-RKPljYDmM6Jh5t",
         },
+        .xorgproto_copying = .{
+            .url = "https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=COPYING-x11proto",
+            .hash = "N-V-__8AAIgUAACLirhS3ZpH4a5N7pQs1z2BvRPxjoP-s37Z",
+        },
         .libxext = .{
             .url = "https://gitlab.freedesktop.org/xorg/lib/libxext/-/archive/libXext-1.3.7/libxext-libXext-1.3.7.tar.gz?path=include",
             .hash = "N-V-__8AAJ3XAADKNzxVTPnobQ8eyL9RPAuEX9yFH-cbkd37",
@@ -84,6 +88,14 @@
             .url = "https://gitlab.freedesktop.org/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus",
             .hash = "N-V-__8AAGcXKABUH5CSqsfc__ehUIKehBuLrP5UGLPsFhNF",
         },
+        .dbus_copying = .{
+            .url = "https://gitlab.freedesktop.org/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=COPYING",
+            .hash = "N-V-__8AAG4EAAAmkLOFxe5BvG0s5GzpF7gyr_LfHNsvCyjV",
+        },
+        .dbus_licences = .{
+            .url = "https://gitlab.freedesktop.org/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=LICENSES",
+            .hash = "N-V-__8AAL4xAQAfrUDsW-F8xDYMpqtgPndrKzlKHeFuFPUZ",
+        },
         .ibus = .{
             .url = "https://github.com/ibus/ibus/releases/download/1.5.35/ibus-1.5.35.tar.gz",
             .hash = "N-V-__8AAAndwwHoW5w6O64dP9mDx3W8AuE37aug_vSv7ahv",
@@ -112,6 +124,10 @@
             .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=include/GL",
             .hash = "N-V-__8AAPH-FwAjkrSJy25VEns8Z_NAgksODwDuPc8SHkcd",
         },
+        .mesa_licences = .{
+            .url = "https://salsa.debian.org/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=licenses/MIT",
+            .hash = "N-V-__8AAFwFAAAbk4Y3EgodYStsEVOszdV6IMN_Uj1UOtIB",
+        },
         .wayland_src = .{
             .url = "https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=src",
             .hash = "N-V-__8AAJVJBgCLXxGlYDTxVCe_vkhXVw9WStkXbgW4WbbN",
@@ -135,6 +151,10 @@
         .pipewire_spa = .{
             .url = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include",
             .hash = "N-V-__8AAIHLCgCJlZJJ-_LRIHKGkU3qTn4QgkGAuDZvl8ft",
+        },
+        .pipewire_copying = .{
+            .url = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=COPYING",
+            .hash = "N-V-__8AAMIEAAA_8Q56bSYzcMMZzxg_zWdf0kUNRCWj8Rb5",
         },
         .libdrm_drm = .{
             .url = "https://gitlab.freedesktop.org/mesa/drm/-/archive/libdrm-2.4.134/drm-libdrm-2.4.134.tar.gz?path=include/drm",

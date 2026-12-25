@@ -29,7 +29,7 @@ CMake run; `docs/linux-config.md` shows where each comes from.
 SDL's Linux build reads headers, templates and a few C sources of 28 other
 projects. They are copied into `third_party/`, unchanged and at their upstream
 paths, and `third_party/files.zon` lists each with its SHA-256. They come from
-the 40 pins of `tools/linux-headers/build.zig.zon`, which nothing that builds or
+the 45 pins of `tools/linux-headers/build.zig.zon`, which nothing that builds or
 depends on zplatform fetches. In `tools/linux-headers`:
 
 - `zig build check` compares each file with its pin's, byte for byte, and finds
@@ -81,11 +81,15 @@ that path that SDL's sources reach.
 | `wayland_protocol` | wayland, `1.26.0` | `/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz?path=protocol` | `wayland.xml`; scanner include path |
 | `pipewire_src` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=src/pipewire` | `*.h`, `version.h.in` |
 | `pipewire_spa` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include` | include path |
+| `pipewire_copying` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=COPYING` | nothing: the licence |
 | `pulseaudio` | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=src/pulse` | `*.h`, `version.h.in` |
 | `pulseaudio_meson` (compared only) | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=meson.build` | `meson.build` |
 | `dbus` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus` | `*.h`, `dbus-arch-deps.h.in` |
+| `dbus_copying` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=COPYING` | nothing: the licence |
+| `dbus_licences` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=LICENSES` | nothing: the texts of the AFL 2.0, the AFL 2.1 and the GPL 2 |
 | `libx11` | libX11, `libX11-1.8.14` | `/xorg/lib/libx11/-/archive/libX11-1.8.14/libx11-libX11-1.8.14.tar.gz?path=include` | include path; `X11/XlibConf.h.in` |
 | `xorgproto` | xorgproto, `xorgproto-2026.1` | `/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include` | include path |
+| `xorgproto_copying` | xorgproto, `xorgproto-2026.1` | `/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=COPYING-x11proto` | nothing: the licence |
 | `libxext` | libXext, `libXext-1.3.7` | `/xorg/lib/libxext/-/archive/libXext-1.3.7/libxext-libXext-1.3.7.tar.gz?path=include` | include path |
 | `libxrandr` | libXrandr, `libXrandr-1.5.5` | `/xorg/lib/libxrandr/-/archive/libXrandr-1.5.5/libxrandr-libXrandr-1.5.5.tar.gz?path=include` | include path |
 | `libxrender` | libXrender, `libXrender-0.9.13` | `/xorg/lib/libxrender/-/archive/libXrender-0.9.13/libxrender-libXrender-0.9.13.tar.gz?path=include` | include path |
@@ -121,6 +125,7 @@ paths, with the same hashes.
 | `libusb` | libusb, `v1.0.30` | `/aurel32/libusb-1.0/-/archive/upstream/1.0.30/libusb-1.0-upstream-1.0.30.tar.gz?path=libusb` | `libusb.h` |
 | `mesa_gbm` | mesa, `mesa-26.3.2` | `/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=src/gbm/main` | `gbm.h` |
 | `mesa_gl` | mesa, `mesa-26.3.2` | `/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=include/GL` | `*.h` |
+| `mesa_licences` | mesa, `mesa-26.3.2` | `/xorg-team/lib/mesa/-/archive/debian/26.3.2-1/mesa-debian-26.3.2-1.tar.gz?path=licenses/MIT` | nothing: the licence |
 
 ## Known upstream behaviour
 
