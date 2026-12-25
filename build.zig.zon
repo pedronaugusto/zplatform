@@ -1,6 +1,6 @@
 .{
     .name = .zplatform,
-    .version = "0.3.0",
+    .version = "0.3.1",
     .fingerprint = 0xdff45247590e470e,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

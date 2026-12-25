@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Changed
 
 - A build for Linux fetches none of the 39 archives of other projects whose
