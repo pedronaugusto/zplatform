@@ -29,9 +29,9 @@ whole gate as CI does. The `test` step holds:
   a Mac SDL built for the other macOS architecture, which an Intel Mac builds
   in Debug;
 - the build's own tests, in Debug whatever the mode, as they test nothing that
-  ships: SDL's configuration on Linux and the Linux headers (below), the header
-  harvester's, the ABI drift program's, and the std names the ledger gives as
-  replacements;
+  ships: SDL's configuration on Linux, the Linux headers and the files of
+  `third_party/` they come from (below), the header harvester's, the ABI drift
+  program's, and the std names the ledger gives as replacements;
 - on Linux, the checks whose result no host changes: the probes of that
   configuration built for every Linux target, the misuses that must not
   compile, and the package's tests analysed for the msvc ABI, where every C
@@ -60,7 +60,7 @@ the slowest machine. Each program and the suites that run it:
 |---|---|---|
 | the package's tests, the four death tests | every suite | every suite |
 | the examples | every suite | every suite but the Intel Mac's |
-| the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
+| the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `linux-third_party`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
 | the C smoke test | none | every ReleaseSafe suite but the Intel Mac's |
 | SDL for the other macOS architecture | none | both Macs' ReleaseSafe suites |
 | the ABI check | Linux, macOS, Windows gnu, each its share | the Debug suites, each its share |
@@ -287,10 +287,21 @@ been tested.
 SDL's Linux build needs 20 headers that upstream projects write when they
 are configured or built (glib's `glibconfig.h`, D-Bus's `dbus-arch-deps.h`,
 PipeWire's `version.h` and the like). zplatform's build writes them from the
-pinned sources, with the target's values. In this release neither they nor
+templates and scripts in `third_party/`, with the target's values. In this
+release neither they nor
 `SDL_build_config.h` are compared with upstream's own configure output. What
 stands behind them:
 
+- `build/linux/third_party_test.zig` checks, with no network, that each file of
+  `third_party/` has the SHA-256 `third_party/files.zon` records for it, that
+  none is missing and none is unlisted, and that `third_party/README.md` names
+  each project's version and count of files;
+- the nightly compares each of those files with upstream's, byte for byte, in
+  its ABI drift job. The same check, `zig build check` in `tools/linux-headers`,
+  finds in upstream's build files the lines the sonames and numbers of
+  `build/linux/config.zig` are quoted from, and compares the `ibusenumtypes.h`
+  our generator writes with IBus's own. It fetches every pin, so it fails while
+  one of their hosts refuses it;
 - SDL's C sources compile with them for each Linux target, x86_64 and
   aarch64, glibc and musl, in the cross job;
 - the whole test suite runs, on the SDL built with them, on hosted Linux

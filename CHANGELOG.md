@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Changed
+
+- A build for Linux fetches none of the 39 archives of other projects whose
+  headers SDL reads there, so it no longer fails when one of their hosts refuses
+  it. The files it reads are in the package, in `third_party/`, each under its
+  own project's licence, which `third_party/README.md` names. The package is
+  about 1.4 MB larger packed.
+
 ## [0.3.0] - 2026-12-24
 
 ### Breaking

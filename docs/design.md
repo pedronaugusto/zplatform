@@ -120,10 +120,15 @@ wayland, libdecor, ALSA, PulseAudio, PipeWire with SPA, JACK, D-Bus, GLib for
 the IBus input method, IBus itself, libudev, libusb, liburing, libdrm, gbm,
 and EGL/GL. Three kinds of files are involved:
 
-1. **Plain headers** come from each project's tagged source. Each project is
-   a lazy, hash-pinned dependency, so only a Linux build fetches it.
+1. **Plain headers** are copies of each project's own, in `third_party/`, so a
+   Linux build fetches none of these projects, and no consumer depends on their
+   hosts. Only the files a build reads are there, unchanged and under their own
+   licences. `third_party/files.zon` lists them with their hashes, which a test
+   checks. The pins they come from are in a build of their own,
+   `tools/linux-headers`, which copies them and compares them with upstream.
 2. **Wayland protocol code** is generated during the build. zplatform
-   compiles `wayland-scanner` (C, from the pinned wayland source, with expat)
+   compiles `wayland-scanner` (C, from wayland's source in `third_party/`, with
+   expat)
    for the host and runs it over the protocol XML files SDL ships in
    `wayland-protocols/` and over wayland's own `wayland.xml`. Nothing
    generated is checked in.
@@ -131,8 +136,8 @@ and EGL/GL. Three kinds of files are involved:
    `compat.h` and `io_uring_version.h`, and others) are generated per target,
    in `build/linux.zig`. They encode the target's type sizes, so one
    checked-in copy would be wrong for a cross target. The rules:
-   - Where the template style fits, `b.addConfigHeader` reads it from the
-     hash-pinned source.
+   - Where the template style fits, `b.addConfigHeader` reads the template from
+     `third_party/`.
    - Where upstream makes the header with a script (glib's, alsa-lib's), a
      small Zig generator (`build/linux/gen.zig`) reads that script or its
      template and writes the header.
@@ -179,6 +184,7 @@ build/      sdl.zig (SDL's sources and configuration per OS), linux.zig and
             their generators, and the tests of both, section 2),
             abi.zig (the ABI check's build), target.zig (whether a build is
             for the GDK)
+third_party/  other projects' files that SDL's Linux build reads (section 2)
 src/
   zplatform.zig   the root: re-exports each subsystem namespace, and not the
                   binding's machinery (thread_class, callback, mirror, ownership)
@@ -237,7 +243,9 @@ src/
   tests.zig       the test entry
   testing/        package-wide suites and support: the ABI check, the headless
                   setup, the allocation check, the death tests
-tools/          harvest.zig: the header harvester behind section 1 and the ledger
+tools/          harvest.zig: the header harvester behind section 1 and the ledger;
+                linux-headers/: a build of its own, which copies third_party/
+                from upstream and compares it
 ci/             preflight.json, workflow.json, layers.zig, ledger.zon, coverage.zig,
                 platform.zig, c_enums.zig, std_names_test.zig, test_setup.zig,
                 consumer.zig, abi_drift.zig, msvc_runtime.zig

@@ -11,8 +11,10 @@ byte for byte upstream's at the version given, at its path in that project's
 tree. What the build configures or generates from them goes to the build
 cache, and none of it is kept here.
 
-`files.zon` lists each file with its SHA-256. The build in `tools/linux-headers`
-copies the files from upstream and compares them with it.
+`files.zon` lists each file with its SHA-256, and a test holds the folder to it.
+[UPSTREAM.md](../UPSTREAM.md#the-files-of-the-linux-build) says where each
+project's files are taken from, and how they are updated and compared with
+upstream.
 
 ## The projects
 

@@ -396,12 +396,12 @@ pub fn dev(b: *std.Build, tools: type) void {
     probes.add(b, probes_step, sdl, linux.addHeaders, p);
     host_free.dependOn(probes_step);
 
-    // The table against SDL's CMake files, and the headers against the
-    // upstream files they are made from.
+    // The table against SDL's CMake files, the headers against the upstream
+    // files they are made from, and those files against their recorded hashes.
     const linux_target = b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu });
     const configured = linux.configuredHeaders(p, sdl, linux_target);
     const protocols = linux.protocolFiles(p, sdl, linux_target);
-    for ([_][]const u8{ "config", "configured" }) |name| {
+    for ([_][]const u8{ "config", "configured", "third_party" }) |name| {
         const run = b.addRunArtifact(b.addTest(.{
             .name = b.fmt("linux-{s}", .{name}),
             .root_module = b.createModule(.{

@@ -48,3 +48,11 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
+--------------------------------------------------------------------------------
+
+third_party/
+
+The files in third_party/ are copies of other projects' files, which SDL's Linux
+build reads. They are not under the MIT licence above: each is under its own
+project's licence, which third_party/README.md names with the project's version
+and copyright holders.

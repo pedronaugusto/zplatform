@@ -56,6 +56,16 @@
       ]
     },
     {
+      "name": "Linux files against upstream",
+      "within": "ABI drift",
+      "directory": "tools/linux-headers",
+      "step": "check",
+      "setup": false,
+      "tiers": [
+        "nightly"
+      ]
+    },
+    {
       "name": "D3D12 on WARP",
       "step": "gpu-warp",
       "os": [

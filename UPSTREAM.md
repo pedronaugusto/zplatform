@@ -1,8 +1,8 @@
 # Upstream
 
 What zplatform takes from upstream, at which revision, and how SDL behaves
-where it surprises: the pin, the Linux headers' pins, and each SDL behaviour
-the package works around or documents.
+where it surprises: the pin, the files of the Linux build and their pins, and
+each SDL behaviour the package works around or documents.
 
 ## Pin
 
@@ -24,17 +24,51 @@ identical to CMake's, and its translation units are the ones CMake compiles:
 249 on macOS and 265 on Windows. The Linux values were not compared with a
 CMake run; `docs/linux-config.md` shows where each comes from.
 
-## Linux pins from GitLab path archives
+## The files of the Linux build
 
-The Linux upstreams hosted on GitLab are pinned at GitLab's archive of a
-single path of their tag, `…/-/archive/<tag>/<project>-<tag>.tar.gz?path=<path>`,
-one lazy pin per path (`build/linux.zig` explains why). Zig strips the
+SDL's Linux build reads headers, templates and a few C sources of 28 other
+projects. They are copied into `third_party/`, unchanged and at their upstream
+paths, and `third_party/files.zon` lists each with its SHA-256. They come from
+the 40 pins of `tools/linux-headers/build.zig.zon`, which nothing that builds or
+depends on zplatform fetches. In `tools/linux-headers`:
+
+- `zig build check` compares each file with its pin's, byte for byte, and finds
+  in the pins the lines `build/linux/config.zig` quotes from upstream's build
+  files. The nightly runs it.
+- `zig build update` copies the listed files from the pins and writes their
+  hashes to `third_party/files.zon`.
+
+To take a new version of a project: change its pins and the version in
+`build/linux.zig` and `build/linux/config.zig`, run `zig build update`, set its
+version in `third_party/README.md`, and build for Linux. A header the new
+version needs and the list lacks stops the compile by name: add its path to
+`third_party/files.zon`, with any text for its hash, and run the update again.
+One that is gone upstream stops the update: take it out of the list and delete
+it. The tests then name a version or a count of files that is still the old
+one, and `zig build check` a quoted line that upstream changed or moved. Read
+the new files' notices too, for a change of licence or a new copyright holder.
+
+`X11/Xdefs.h` of xorgproto is not copied: its notice grants no permission. Only
+`X11/extensions/render.h` includes it, and the build writes an empty one, for
+the reason `build/linux.zig` gives. Three more headers that a carried one names
+are left out because no Linux build reaches the line: `glib/gwin32.h`,
+`X11/Xwindows.h` and `X11/extensions/syncproto.h`. Mesa's `GL/glext.h` is left
+out as well: SDL's sources use the copy in SDL's own headers.
+
+### The pins
+
+The upstreams hosted on GitLab are pinned at GitLab's archive of a single path
+of their tag, `…/-/archive/<tag>/<project>-<tag>.tar.gz?path=<path>`, one pin
+per path, which spares fetching whole trees for a few headers. Zig strips the
 archive's top directory and hash-pins the unpacked contents, so the files keep
 their upstream paths, and the pin stays exact even if GitLab's archive bytes
 vary. All were checked on 2026-12-20. For the paths read, the archives are
 identical to the release archives they replaced. The one exception is
 `include/X11/Xcursor/Xcursor.h`, which only libXcursor's release archive
 ships configured. The build configures it from `Xcursor.h.in`.
+
+The last column says what the build reads. "Include path" is the headers under
+that path that SDL's sources reach.
 
 | Pin | Project, tag | Archive (`https://gitlab.freedesktop.org` unless shown) | Read from it |
 |---|---|---|---|
@@ -48,7 +82,7 @@ ships configured. The build configures it from `Xcursor.h.in`.
 | `pipewire_src` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=src/pipewire` | `*.h`, `version.h.in` |
 | `pipewire_spa` | PipeWire, `1.6.12` | `/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz?path=spa/include` | include path |
 | `pulseaudio` | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=src/pulse` | `*.h`, `version.h.in` |
-| `pulseaudio_meson` (tests only) | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=meson.build` | `meson.build` |
+| `pulseaudio_meson` (compared only) | PulseAudio, `v17.0` | `/pulseaudio/pulseaudio/-/archive/v17.0/pulseaudio-v17.0.tar.gz?path=meson.build` | `meson.build` |
 | `dbus` | D-Bus, `dbus-1.16.6` | `/dbus/dbus/-/archive/dbus-1.16.6/dbus-dbus-1.16.6.tar.gz?path=dbus` | `*.h`, `dbus-arch-deps.h.in` |
 | `libx11` | libX11, `libX11-1.8.14` | `/xorg/lib/libx11/-/archive/libX11-1.8.14/libx11-libX11-1.8.14.tar.gz?path=include` | include path; `X11/XlibConf.h.in` |
 | `xorgproto` | xorgproto, `xorgproto-2026.1` | `/xorg/proto/xorgproto/-/archive/xorgproto-2026.1/xorgproto-xorgproto-2026.1.tar.gz?path=include` | include path |
@@ -484,7 +518,8 @@ paths, with the same hashes.
   maintainer's snapshot directory (`brick.kernel.dk/snaps`) holds the same two
   paths. Zig's package fetch fails on macOS and Windows with
   `PathAlreadyExists`, and only a package's own `build.zig.zon` can exclude
-  paths. zplatform's Linux build therefore leaves out SDL's io_uring async I/O
+  paths, so `tools/linux-headers` cannot pin it on those systems. zplatform's
+  Linux build therefore leaves out SDL's io_uring async I/O
   (`src/io/io_uring/SDL_asyncio_liburing.c`, `HAVE_LIBURING_H`) and uses the
   generic one, which SDL also falls back to when the kernel refuses io_uring.
 - **Two of the Linux upstreams publish release archives Zig cannot unpack.**
