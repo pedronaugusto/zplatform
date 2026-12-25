@@ -13,7 +13,7 @@ test "each file listed is there, with the hash recorded for it" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var wrong: usize = 0;
-    for (try third_party.parse(arena, try list(arena))) |project| for (project.pins) |pin| for (pin.files) |file| {
+    for (try read(arena, try list(arena))) |project| for (project.pins) |pin| for (pin.files) |file| {
         const path = try arena.print("third_party/{s}/{s}", .{ project.dir, file.path });
         const bytes = std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, arena, .limited(16 << 20)) catch |err| {
             std.debug.print("{s}: {t}\n", .{ path, err });
@@ -34,7 +34,7 @@ test "no file is there that the list does not name" {
     const arena = arena_state.allocator();
     var listed: std.array_hash_map.String(void) = .empty;
     for (own) |name| try listed.put(arena, name, {});
-    for (try third_party.parse(arena, try list(arena))) |project| for (project.pins) |pin| for (pin.files) |file| {
+    for (try read(arena, try list(arena))) |project| for (project.pins) |pin| for (pin.files) |file| {
         const path = try arena.print("{s}/{s}", .{ project.dir, file.path });
         errdefer std.debug.print("{s} is listed twice\n", .{path});
         try std.testing.expect(!(try listed.getOrPut(arena, path)).found_existing);
@@ -62,7 +62,7 @@ test "files.zon is as the update writes it" {
     const arena = arena_state.allocator();
     const source = try list(arena);
     var written: std.Io.Writer.Allocating = .init(arena);
-    try third_party.render(try third_party.parse(arena, source), &written.writer);
+    try third_party.render(try read(arena, source), &written.writer);
     try std.testing.expectEqualStrings(source, written.written());
 }
 
@@ -72,7 +72,7 @@ test "README.md has a row for each project, with its version and count of files"
     const arena = arena_state.allocator();
     const readme = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "third_party/README.md", arena, .limited(1 << 20));
     const manifest = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, config.manifest_path, arena, .limited(1 << 20));
-    const projects = try third_party.parse(arena, try list(arena));
+    const projects = try read(arena, try list(arena));
     var rows: usize = 0;
     var lines = std.mem.splitScalar(u8, readme, '\n');
     while (lines.next()) |line| {
@@ -94,6 +94,15 @@ test "README.md has a row for each project, with its version and count of files"
         }
         try std.testing.expectEqual(files, count);
     }
+}
+
+/// The projects `source`, the text of files.zon, lists.
+fn read(arena: std.mem.Allocator, source: [:0]const u8) ![]const third_party.Project {
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    return third_party.parse(arena, source, &diagnostics) catch |err| {
+        if (err == error.ParseZon) std.debug.print("{f}\n", .{diagnostics.fmt("third_party/files.zon")});
+        return err;
+    };
 }
 
 /// The text of third_party/files.zon.

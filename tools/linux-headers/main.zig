@@ -42,7 +42,14 @@ pub fn main(init: std.process.Init) !void {
         try upstream.directories.put(arena, name, directory);
     }
     const source = try repository.readFileAllocOptions(io, list_path, arena, .limited(1 << 20), .of(u8), 0);
-    const projects = try third_party.parse(arena, source);
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    const projects = third_party.parse(arena, source, &diagnostics) catch |err| {
+        if (err == error.ParseZon) {
+            try out.print("{f}\n", .{diagnostics.fmt(list_path)});
+            try out.flush();
+        }
+        return err;
+    };
 
     switch (command.?) {
         .check => {

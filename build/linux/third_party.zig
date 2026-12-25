@@ -34,19 +34,15 @@ pub fn digest(bytes: []const u8) Digest {
     return std.fmt.bytesToHex(hash, .lower);
 }
 
-/// The list in `source`, the text of files.zon. One that is no list says where
-/// on standard error.
-pub fn parse(arena: std.mem.Allocator, source: [:0]const u8) ![]const Project {
-    var diagnostics: std.zon.parse.Diagnostics = undefined;
+/// The list in `source`, the text of files.zon. `diagnostics` says where one
+/// that is no list, `error.ParseZon`, breaks off.
+pub fn parse(arena: std.mem.Allocator, source: [:0]const u8, diagnostics: *std.zon.parse.Diagnostics) error{ OutOfMemory, ParseZon }![]const Project {
     return std.zon.parse.fromSlice([]const Project, .{
         .gpa = arena,
         .arena = arena,
         .source = source,
-        .diagnostics = &diagnostics,
-    }) catch |err| {
-        if (err == error.ParseZon) std.debug.print("{f}\n", .{diagnostics.fmt("third_party/files.zon")});
-        return err;
-    };
+        .diagnostics = diagnostics,
+    });
 }
 
 /// Writes `projects` as files.zon has them, `zig fmt`'s layout.
