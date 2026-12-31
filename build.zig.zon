@@ -1,6 +1,6 @@
 .{
     .name = .zplatform,
-    .version = "0.3.1",
+    .version = "0.4.0",
     .fingerprint = 0xdff45247590e470e,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
@@ -9,8 +9,8 @@
             .hash = "N-V-__8AAIq1-QLLhsCYdRs17M-rIDjMhn4_QfAlQWDnaLJq",
         },
         .aegis = .{
-            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.5.1#1114a8af2ebaa48bee6aa21ba89f077ed6ea65a0",
-            .hash = "aegis-0.5.1-rsxourZqDgA5PtZgqxWGXDk3Pi5lhNR_x5RuATjKxETM",
+            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.7.0#fb7df57451b6b8e753ede69f61a803c04eea054e",
+            .hash = "aegis-0.7.0-rsxoui1IEgApoDllnN_VPRdbMe7LYm2hLSEkaT7HtLno",
         },
     },
     .paths = .{
@@ -23,14 +23,16 @@
         "README.md",
         "CHANGELOG.md",
     },
-    .dev_dependencies = .{
+    .tools = .{
         .preflight = .{
-            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.23.4#fab52ded5b301c2ab7829016385258daff15eb6c",
-            .hash = "preflight-0.23.4-LX1Zwv2KOgD_F-3J7rLX6pUd5NWjbg3SOqq-hYRjzS2S",
+            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.28.0#6ef048d5c2f5d3f937fe89c0f96263605af78f65",
+            .hash = "preflight-0.28.0-LX1ZwnHYSwBgs451HqRB_6d2sg_12VjDCaTaHfd7G8Lf",
         },
+    },
+    .dev_dependencies = .{
         .shakedown = .{
-            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.8.0#b92eb37a348af71e193068369c13ad9ff45f7d5f",
-            .hash = "shakedown-0.8.0-BR8U402uHQCxCM_tR_VVDF3Ub8vARHbSZtM_MGNyRZG4",
+            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.11.0#d05613a8c09b7247e22fd6b85ea745d596ff228c",
+            .hash = "shakedown-0.11.0-BR8U4-rzJwDEJvOC3zgB6VopjUc96zF5qt0oCDVq_Jh7",
         },
         // SwiftShader, a software Vulkan driver, out of Chrome for Testing:
         // the gpu-vulkan step's driver, fetched only for it, with
