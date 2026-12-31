@@ -367,14 +367,15 @@ pub fn setLinuxThreadPriority(id: std.Thread.Id, nice: c_int) (Error || err.NotS
     return err.ok(c.system.SDL_SetLinuxThreadPriority(id, nice));
 }
 
-/// How `setLinuxThreadPriorityAndPolicy` has a thread scheduled.
-pub const LinuxScheduling = enum {
+/// How `setLinuxThreadPriorityAndPolicy` has a thread scheduled. Each value
+/// is the kernel's number for the policy.
+pub const LinuxScheduling = enum(c_int) {
     /// By a nice value: 19 for `low`, 0 for `normal`, -10 for `high` and
     /// -20 for `time_critical`. The thread keeps the policy it has.
-    nice,
+    nice = 0,
     /// Before every thread that is not realtime (`SCHED_RR`), at a priority
     /// RealtimeKit allows.
-    realtime,
+    realtime = 2,
 };
 
 /// Sets the priority of a thread of this process on Linux, by nice value or
@@ -402,14 +403,9 @@ pub const LinuxScheduling = enum {
 /// Any thread may call it.
 pub fn setLinuxThreadPriorityAndPolicy(id: std.Thread.Id, priority: thread.Priority, scheduling: LinuxScheduling) (Error || err.NotSupported)!void {
     if (comptime !on_linux) return error.NotSupported;
-    // glint-ignore: P007 -- the kernel's numbers for its scheduling policies, by name; no call is made through them
-    const mode: std.os.linux.SCHED.Mode = switch (scheduling) {
-        .nice => .NORMAL,
-        .realtime => .RR,
-    };
     // safe: SDL numbers its four priorities from 0, which an int holds.
     const level: c_int = @intCast(@backingInt(priority));
-    return err.ok(c.system.SDL_SetLinuxThreadPriorityAndPolicy(id, level, @backingInt(mode)));
+    return err.ok(c.system.SDL_SetLinuxThreadPriorityAndPolicy(id, level, @backingInt(scheduling)));
 }
 
 // The calls an app makes from its own iOS application delegate, in place of

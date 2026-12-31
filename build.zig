@@ -107,7 +107,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "msvc-runtime",
         .root_module = b.createModule(.{
             .root_source_file = p.path("ci/msvc_runtime.zig"),
-            .target = b.graph.host,
+            .target = preflight.toolTarget(b),
             .optimize = .debug,
         }),
     });
@@ -325,7 +325,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "abi-drift",
         .root_module = b.createModule(.{
             .root_source_file = p.path("ci/abi_drift.zig"),
-            .target = b.graph.host,
+            .target = preflight.toolTarget(b),
             .optimize = .debug,
         }),
     });
@@ -406,7 +406,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .name = b.fmt("linux-{s}", .{name}),
             .root_module = b.createModule(.{
                 .root_source_file = p.path(b.fmt("build/linux/{s}_test.zig", .{name})),
-                .target = b.graph.host,
+                .target = preflight.toolTarget(b),
                 .optimize = .debug,
             }),
         }));
@@ -422,7 +422,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     }
     const page = b.addRunArtifact(b.addExecutable(.{
         .name = "linux-config",
-        .root_module = b.createModule(.{ .root_source_file = p.path("build/linux/page.zig"), .target = b.graph.host }),
+        .root_module = b.createModule(.{ .root_source_file = p.path("build/linux/page.zig"), .target = preflight.toolTarget(b) }),
     }));
     page.setCwd(p.path("."));
     page.addDirectoryArg2(sdl.path("."), .{});
@@ -434,7 +434,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "harvest",
         .root_module = b.createModule(.{
             .root_source_file = p.path("tools/harvest.zig"),
-            .target = b.graph.host,
+            .target = preflight.toolTarget(b),
             .optimize = .debug,
         }),
     });
@@ -444,7 +444,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "std-names",
         .root_module = b.createModule(.{
             .root_source_file = p.path("ci/std_names_test.zig"),
-            .target = b.graph.host,
+            .target = preflight.toolTarget(b),
             .optimize = .debug,
         }),
     });
@@ -465,10 +465,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     // Every function SDL exports is accounted for in ci/ledger.zon, against a
     // fresh harvest of the pinned SDL's headers.
     const coverage = preflight.addCheck(b, p, "check-coverage", "ci/coverage.zig");
-    coverage.root_module.addImport("harvest", b.createModule(.{
-        .root_source_file = p.path("tools/harvest.zig"),
-        .target = b.graph.host,
-    }));
+    // No target of its own: the lint compiles the check for each system, and a
+    // module of another one in it takes the compiler past 16 GB.
+    coverage.root_module.addImport("harvest", b.createModule(.{ .root_source_file = p.path("tools/harvest.zig") }));
     // The tally by group, as the README's table: preflight's snippets check
     // runs this step and compares its output with the README's block.
     const coverage_table = b.addRunArtifact(coverage);
@@ -481,19 +480,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The raw layer's enums have the integer the target's C compiler gives
     // them, also on the msvc ABI, which only a Windows host checks.
     _ = preflight.addCheck(b, p, "check-c-enums", "ci/c_enums.zig");
-    // There are no fuzz targets (docs/testing.md).
-    // The benchmarks: the dynamic API's jump against SDL's implementation
-    // called directly (docs/frame.md), over the package as a consumer gets it.
-    preflight.addCi(b, p, .{
-        .tests = test_step,
-        .hardened = .{ .fuzz_step = null },
-        .bench = .{
-            .programs = &.{.{ .name = "dynapi", .source = "bench/dynapi.zig" }},
-            .imports = preflight.Bench.importsFrom(benchImports),
-            .target = target,
-            .optimize = optimize,
-        },
-    });
     // The build a consumer gets: the module and the library, fetching
     // nothing, a window, a frame and an event on the dummy driver
     // (ci/consumer.zig).
@@ -511,6 +497,19 @@ pub fn dev(b: *std.Build, tools: type) void {
         for (built) |step| run.step.dependOn(step);
         check.step.dependOn(&run.step);
     }
+    // There are no fuzz targets (docs/testing.md).
+    // The benchmarks: the dynamic API's jump against SDL's implementation
+    // called directly (docs/frame.md), over the package as a consumer gets it.
+    preflight.addCi(b, p, .{
+        .tests = test_step,
+        .hardened = .{ .fuzz_step = null },
+        .bench = .{
+            .programs = &.{.{ .name = "dynapi", .source = "bench/dynapi.zig" }},
+            .imports = preflight.Bench.importsFrom(benchImports),
+            .target = target,
+            .optimize = optimize,
+        },
+    });
 }
 
 /// What a benchmark imports in `optimize`: module `zplatform` as a consumer

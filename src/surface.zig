@@ -411,9 +411,8 @@ pub const Surface = opaque {
     /// encoded leaves a file already there as it was.
     pub fn savePng(self: *Surface, path: [:0]const u8) Error!void {
         const png = try self.encodePng();
-        // glint-ignore: Z026 -- closing memory writes nothing, so nothing can be lost
-        defer png.close() catch {};
-        return iostream.saveFile(path, try png.getMemory());
+        defer png.deinit();
+        return iostream.saveFile(path, png.items);
     }
 
     /// Writes the surface as PNG to `stream`. The image is encoded in memory
@@ -423,21 +422,21 @@ pub const Surface = opaque {
     /// caller closes it.
     pub fn savePngIo(self: *Surface, stream: *IoStream) Error!void {
         const png = try self.encodePng();
-        // glint-ignore: Z026 -- closing memory writes nothing, so nothing can be lost
-        defer png.close() catch {};
-        return iostream.saveFileIo(stream, try png.getMemory());
+        defer png.deinit();
+        return iostream.saveFileIo(stream, png.items);
     }
 
-    /// The surface as PNG in a memory stream, which the caller closes. SDL
-    /// takes any part of the image written for success (UPSTREAM.md), and a
-    /// memory stream that grows takes all of it or nothing.
-    fn encodePng(self: *Surface) Error!iostream.DynamicMem {
+    /// The surface as PNG, which the caller frees. SDL takes any part of the
+    /// image written for success (UPSTREAM.md), and a memory stream that
+    /// grows takes all of it or nothing.
+    fn encodePng(self: *Surface) Error!ownership.Owned([]u8) {
         // SDL reads the pixels, which an encoded surface has put away (UPSTREAM.md).
         try self.decode();
-        const png = try IoStream.fromDynamicMem();
-        // glint-ignore: Z026 -- closing memory cannot fail, and leaves SDL's message as it is
-        errdefer png.close() catch {};
-        try err.ok(c.surface.SDL_SavePNG_IO(self.toRaw(), png.stream.toRaw(), false));
+        const stream = try IoStream.fromDynamicMem();
+        const encoded = err.ok(c.surface.SDL_SavePNG_IO(self.toRaw(), stream.stream.toRaw(), false));
+        const png = try stream.take();
+        errdefer png.deinit();
+        try encoded;
         return png;
     }
 

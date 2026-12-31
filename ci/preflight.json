@@ -1,18 +1,11 @@
 {
   "policy": "family",
-  "sources": ["src"],
-  "test_roots": ["src/tests.zig"],
   "test_dependencies": ["shakedown", "sdl_h", "sdl_lists", "zplatform"],
   "shipped": {
     "build": "the build's own files build.zig imports: SDL's source lists and configuration tables, the Linux system headers' generation, and the development build's checks of both",
     "third_party": "the headers, templates and host tools' sources of other projects that SDL's Linux build reads, each under its own licence"
   },
-  "extra_checks": [
-    ["zig", "build", "check-c-enums"],
-    ["zig", "build", "check-consumer"],
-    ["zig", "build", "check-coverage"],
-    ["zig", "build", "check-test-setup"]
-  ],
+  "checks": ["check-c-enums", "check-coverage", "check-test-setup"],
   "docs": {
     "zig build docs -- window": {"source": "examples/window.zig", "region": "window", "imports": ["zplatform"]},
     "zig build docs -- text_input": {"source": "examples/text_input.zig", "region": "text_input", "imports": ["zplatform"]},

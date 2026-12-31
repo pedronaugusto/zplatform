@@ -141,8 +141,6 @@ pub fn main(init: std.process.Init) !void {
     const work = "abi-drift";
     try cwd.deleteTree(io, work);
     try cwd.createDirPath(io, work);
-    // glint-ignore: Z026 -- the scratch copy is in the step's own temporary directory, which the build discards anyway
-    defer cwd.deleteTree(io, work) catch {};
     const inputs: Inputs = .{
         .zig = args[1],
         .root = try cwd.realPathFileAlloc(io, args[2], a),

@@ -1211,12 +1211,12 @@ fn expectRefusedWith(ledger: []const u8, sources: []const Source, needles: []con
     defer arena.deinit();
     const report, const text = try runWith(arena.allocator(), ledger, sources);
     if (report.problems == 0) {
-        std.debug.print("expected a refusal, got none\n", .{});
+        std.log.err("expected a refusal, got none", .{});
         return error.TestExpectedRefusal;
     }
     for (needles) |n| {
         if (std.mem.find(u8, text, n) == null) {
-            std.debug.print("expected \"{s}\" in:\n{s}\n", .{ n, text });
+            std.log.err("expected \"{s}\" in:\n{s}", .{ n, text });
             return error.TestMissingMessage;
         }
     }

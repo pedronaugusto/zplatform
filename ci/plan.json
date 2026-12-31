@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "workflow": "ci.yml",
+  "proof": "preflight-{tier}-{commit}",
+  "tiers": [
+    {
+      "name": "ci",
+      "dispatch": true,
+      "at_once": {
+        "jobs": 6,
+        "macos": 1
+      },
+      "jobs": [
+        {
+          "name": "source checks",
+          "os": "ubuntu-latest",
+          "work": "b759bfdaa21f7bb858547440e762871e8e012f402c5433cd1469ee52f7d0f4e0"
+        },
+        {
+          "name": "documented snippets",
+          "os": "ubuntu-latest",
+          "work": "c8c08f6b09e9e47b1368c3d078500485fe6cbbf5e2ed8dad16d9b1b4fbd61d15"
+        },
+        {
+          "name": "test (ubuntu-latest, Debug)",
+          "os": "ubuntu-latest",
+          "work": "620cd9a48cca4a8abb0bc50267b0c5619fc3c94495d6f843ff7f7f311107b444"
+        },
+        {
+          "name": "test (macos-latest, Debug)",
+          "os": "macos-latest",
+          "work": "b5e1172fd279f0fc97122625fbc8faf43ba3083263c3657a4793730a5bc39ccc"
+        },
+        {
+          "name": "test (windows-latest, Debug)",
+          "os": "windows-latest",
+          "work": "23dbf35a5821eaf17e04da67ddf0b8746d1374b417d237e7ecf420d9a634df05"
+        },
+        {
+          "name": "test (x86_64-windows-msvc, Debug)",
+          "os": "windows-latest",
+          "work": "7ac66dd9cb8d790dcd5541f48c2b4fe95a9c5773935eafd7381afb8e5964c567"
+        }
+      ]
+    },
+    {
+      "name": "release",
+      "dispatch": true,
+      "at_once": {
+        "jobs": 14,
+        "macos": 1
+      },
+      "jobs": [
+        {
+          "name": "source checks",
+          "os": "ubuntu-latest",
+          "work": "536f60a4e00d06d2fa7bc07d1418ad24a80aedcc6fc99b0fa22022d6391c089c"
+        },
+        {
+          "name": "documented snippets",
+          "os": "ubuntu-latest",
+          "work": "e22fc250082ef18e05bc8db69d635d431d5409bce85c26b6f8fa9fbfc2173249"
+        },
+        {
+          "name": "test (ubuntu-latest, Debug)",
+          "os": "ubuntu-latest",
+          "work": "215e02f65712b04b0701efeb950787ec68526cb786da86c6dccd98335707b571"
+        },
+        {
+          "name": "test (macos-latest, ReleaseSafe)",
+          "os": "macos-latest",
+          "work": "2614405d999e3b0b2a0f02901591c4adffd1997b15ffa207783e22c3685940d5"
+        },
+        {
+          "name": "test (windows-latest, ReleaseSafe)",
+          "os": "windows-latest",
+          "work": "a736549d62363896a525d96c21b5af3d3600fbcf0635094cd9ca6cb6d649e692"
+        },
+        {
+          "name": "Cross compile",
+          "os": "ubuntu-latest",
+          "work": "b7a1010b22b732423d4b98fab005a183c6453ce02bc3e20662d3dc44e96b669f"
+        },
+        {
+          "name": "Linux release legs (ReleaseSafe, hardened)",
+          "os": "ubuntu-latest",
+          "work": "c79ddd8029dfd7e324bd6d54a41fa4fc458d407427ec6e3820150b2188a6d19f"
+        },
+        {
+          "name": "test (ubuntu-latest, ReleaseFast)",
+          "os": "ubuntu-latest",
+          "work": "a3224021f8726d0112d31fb2fcb1b7b18eebdfead497797f3bf653df6fabbe2a"
+        },
+        {
+          "name": "SDK link (Windows) x86_64-windows-gnu",
+          "os": "windows-latest",
+          "work": "d3c87cb0a50fbc798e83b319e7aa8098f9a9d32c32d356f0e7299bf6ad6b82af"
+        },
+        {
+          "name": "SDK link (Windows) aarch64-windows-gnu",
+          "os": "windows-latest",
+          "work": "a31526b41b87f483b4e5fff6870e8eae7251adf548f7b922466802d2c5a8c133"
+        },
+        {
+          "name": "D3D12 on WARP",
+          "os": "windows-latest",
+          "work": "1baece2bf64278150290ead00b9a0d1419eba1f857d95badf3463c8a4a489561"
+        },
+        {
+          "name": "Vulkan on SwiftShader (ubuntu-latest)",
+          "os": "ubuntu-latest",
+          "work": "ee2434e440a727aafb1ce4deeea9baf649ce1b534021d0528a70bb90595c64c6"
+        },
+        {
+          "name": "Vulkan on SwiftShader (ubuntu-24.04-arm)",
+          "os": "ubuntu-24.04-arm",
+          "work": "13fb7621a21af57a07974e400ae30ba1b50b21ffb1a41798f9acdd4acd9eb226"
+        },
+        {
+          "name": "Vulkan on SwiftShader (windows-latest)",
+          "os": "windows-latest",
+          "work": "a1ecd81fd6325903428f480a5a0056baaa04d7a579de36f16a50392e1fbd0efd"
+        }
+      ]
+    },
+    {
+      "name": "nightly",
+      "dispatch": true,
+      "at_once": {
+        "jobs": 16,
+        "macos": 2
+      },
+      "jobs": [
+        {
+          "name": "source checks",
+          "os": "ubuntu-latest",
+          "work": "bb956ba26ace3b10e9bd2e9c0b8a90d1b35bac2e2e673760e9a8607bfc500138"
+        },
+        {
+          "name": "Linux release legs (ReleaseSafe, hardened)",
+          "os": "ubuntu-latest",
+          "work": "c79ddd8029dfd7e324bd6d54a41fa4fc458d407427ec6e3820150b2188a6d19f"
+        },
+        {
+          "name": "Linux release legs (ReleaseFast, coverage)",
+          "os": "ubuntu-latest",
+          "work": "343ba919ff886227ea9f1be48b9137abd18f6ddf15330e8974b945c0dfd461e2"
+        },
+        {
+          "name": "test (macos-latest, ReleaseSafe)",
+          "os": "macos-latest",
+          "work": "3426597ec7b0fe57f7fc7e21817c00b365a7593ce629d7596885827bc69260d1"
+        },
+        {
+          "name": "test (windows-latest, ReleaseSafe)",
+          "os": "windows-latest",
+          "work": "a736549d62363896a525d96c21b5af3d3600fbcf0635094cd9ca6cb6d649e692"
+        },
+        {
+          "name": "test (ubuntu-24.04-arm, Debug)",
+          "os": "ubuntu-24.04-arm",
+          "work": "48ffc84f4d04aec0c342ab2b533fc1e32b05162cd95239bc97a3d2e896d718b3"
+        },
+        {
+          "name": "test (windows-11-arm, ReleaseSafe)",
+          "os": "windows-11-arm",
+          "work": "692f2b62b447aeea3d029962b245de58c156cb2a51e200d5e95e7a5b2fa7f8b2"
+        },
+        {
+          "name": "test (macos-26-intel, ReleaseSafe)",
+          "os": "macos-26-intel",
+          "work": "cf0977f0f4f02773750ebb5b78d87b20cc0d4f8b981a341784d40d960490625d"
+        },
+        {
+          "name": "test (x86_64-linux-musl on ubuntu-latest, Debug)",
+          "os": "ubuntu-latest",
+          "work": "7d2a60a40c754af94b709115127c23619d8a5c8918da0845d3e9693137bc47c1"
+        },
+        {
+          "name": "test (aarch64-linux-musl on ubuntu-24.04-arm, Debug)",
+          "os": "ubuntu-24.04-arm",
+          "work": "217eb888b4e607784fe75925c4a8618448df40ff164a6eb872f123ee134d4446"
+        },
+        {
+          "name": "hardened-tsan",
+          "os": "ubuntu-latest",
+          "work": "8b30f5093fdefe068ca4871522294d2fdb55fd8a4d20c74e97bab43edbbff63f"
+        },
+        {
+          "name": "ABI drift",
+          "os": "ubuntu-latest",
+          "work": "4ca5ee367402c761d511d61d87011a28b2106733bd2eedbdff7e9347a70e4a64"
+        },
+        {
+          "name": "D3D12 on WARP",
+          "os": "windows-latest",
+          "work": "1baece2bf64278150290ead00b9a0d1419eba1f857d95badf3463c8a4a489561"
+        },
+        {
+          "name": "Vulkan on SwiftShader (ubuntu-latest)",
+          "os": "ubuntu-latest",
+          "work": "ee2434e440a727aafb1ce4deeea9baf649ce1b534021d0528a70bb90595c64c6"
+        },
+        {
+          "name": "Vulkan on SwiftShader (ubuntu-24.04-arm)",
+          "os": "ubuntu-24.04-arm",
+          "work": "13fb7621a21af57a07974e400ae30ba1b50b21ffb1a41798f9acdd4acd9eb226"
+        },
+        {
+          "name": "Vulkan on SwiftShader (windows-latest)",
+          "os": "windows-latest",
+          "work": "a1ecd81fd6325903428f480a5a0056baaa04d7a579de36f16a50392e1fbd0efd"
+        }
+      ]
+    }
+  ]
+}

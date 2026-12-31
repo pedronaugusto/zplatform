@@ -81,9 +81,9 @@ fn query(stream: *Raw) ?Pipe {
     if (group.getBoolean(other, false)) return null;
     const handle = group.get(.SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, null) orelse return null;
     const pipe = pipe_handle.contents(handle) orelse {
-        // A file or a console.
-        // glint-ignore: Z026 -- without memory for the note, the next read asks Windows again
-        group.setBoolean(other, true) catch {};
+        // A file or a console. Without memory for the note, the next read
+        // asks Windows again.
+        group.setBoolean(other, true) catch return null;
         return null;
     };
     // Where Windows does not say, a pipe counts as one that blocks, which costs

@@ -48,6 +48,7 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const format = @import("format.zig");
+const log = @import("log.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
@@ -777,11 +778,11 @@ pub const Writer = struct {
 /// It is `SDL_LoadFile`, which returns what it had read as if it were the
 /// whole file when a read fails midway; this fails. A file that was read
 /// whole is returned even if closing it fails, as nothing was written that
-/// could be lost.
+/// could be lost; SDL's log is told (`log.Category.system`).
 pub fn loadFile(path: [:0]const u8) (IoError || err.TooLong)!Owned([:0]u8) {
     const stream = try IoStream.fromFile(path, .read);
-    // glint-ignore: Z026 -- open for reading alone, so a failed close loses nothing
-    defer stream.close() catch {};
+    defer stream.close() catch
+        log.warn(.system, "{s} was read, and closing it failed: {s}", .{ path, err.lastError() });
     return loadFileIo(stream);
 }
 

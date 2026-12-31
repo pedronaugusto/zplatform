@@ -453,17 +453,17 @@ fn expectProof(header: []const u8, source: []const u8, needle: ?[]const u8) !voi
     }, .android);
     const wanted = needle orelse {
         if (why) |text| {
-            std.debug.print("expected a proof, got: {s}\n", .{text});
+            std.log.err("expected a proof, got: {s}", .{text});
             return error.TestUnexpectedRefusal;
         }
         return;
     };
     const text = why orelse {
-        std.debug.print("expected a refusal with \"{s}\", got none\n", .{wanted});
+        std.log.err("expected a refusal with \"{s}\", got none", .{wanted});
         return error.TestExpectedRefusal;
     };
     if (std.mem.find(u8, text, wanted) == null) {
-        std.debug.print("expected \"{s}\" in: {s}\n", .{ wanted, text });
+        std.log.err("expected \"{s}\" in: {s}", .{ wanted, text });
         return error.TestMissingMessage;
     }
 }

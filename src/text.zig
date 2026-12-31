@@ -118,8 +118,8 @@ pub fn encode(codepoint: u32, buffer: *[4]u8) []u8 {
 /// the first of the last 3 bytes that starts a longer sequence than is left.
 fn wholeLen(text: []const u8) usize {
     for (text.len -| 3..text.len) |start| {
-        // glint-ignore: Z026 -- a byte that starts no sequence is not cut short; the next one may start one
-        const len = std.unicode.utf8ByteSequenceLength(text[start]) catch continue;
+        // A byte that starts no sequence stands for itself.
+        const len = std.unicode.utf8ByteSequenceLength(text[start]) catch 1;
         if (start + len > text.len) return start;
     }
     return text.len;
@@ -349,10 +349,7 @@ pub fn scanInt(comptime T: type, text: []const u8, base: u8) ScanError!Scanned(T
     if (hex) index += 2;
 
     const first = index;
-    while (index < text.len) : (index += 1) {
-        // glint-ignore: Z026 -- the first byte that is no digit ends the number
-        _ = std.fmt.charToDigit(text[index], radix) catch break;
-    }
+    while (index < text.len and isDigit(text[index], radix)) index += 1;
     if (index == first) return error.NoNumber;
 
     const Magnitude = @Int(.unsigned, @bitSizeOf(T));
@@ -413,6 +410,11 @@ fn floatLen(text: []const u8) usize {
 /// The first index from `start` whose character is not in `set`, or the end.
 fn skip(text: []const u8, start: usize, set: []const u8) usize {
     return std.mem.findNonePos(u8, text, start, set) orelse text.len;
+}
+
+/// Whether `byte` is a digit of base `radix`.
+fn isDigit(byte: u8, radix: u8) bool {
+    return if (std.fmt.charToDigit(byte, radix)) |_| true else |_| false;
 }
 
 /// The bytes of C's white space at the start of `text`.

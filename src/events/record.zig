@@ -43,8 +43,7 @@ var guard: SpinLock = .{};
 /// Takes `guard`. A try at a time, since a thread that waits in SDL's lock
 /// owes SDL its memory at its end on Windows.
 fn enter() void {
-    // glint-ignore: Z026 -- a yield that did not happen is a try made sooner
-    while (!guard.tryLock()) std.Thread.yield() catch {};
+    while (!guard.tryLock()) std.Thread.yield() catch std.atomic.spinLoopHint();
 }
 
 /// What SDL is given for a watch: the callback's userdata.

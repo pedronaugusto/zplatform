@@ -54,8 +54,8 @@ pub const SpinLock = struct {
     /// and hide a section that ran unlocked.
     pub fn unlock(self: *SpinLock) void {
         aegis.assert.invariant(
-            // glint-ignore: A007 -- the lock is a plain C int that SDL's own functions write, so no Atomic can stand in for it
-            @atomicLoad(c.atomic.SDL_SpinLock, &self.raw, .monotonic) != 0,
+            // A lock that is held refuses the try and stays as it is.
+            !self.tryLock(),
             "zplatform.atomic: SpinLock.unlock on a lock nobody holds",
         );
         c.atomic.SDL_UnlockSpinlock(&self.raw);

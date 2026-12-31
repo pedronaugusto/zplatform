@@ -277,6 +277,13 @@ const Worker = struct {
     }
 };
 
+test "a way of scheduling a Linux thread is the kernel's number for its policy" {
+    try headless.setUp();
+    const Mode = std.os.linux.SCHED.Mode;
+    try expectEqual(@as(c_int, @backingInt(Mode.NORMAL)), @backingInt(system.LinuxScheduling.nice));
+    try expectEqual(@as(c_int, @backingInt(Mode.RR)), @backingInt(system.LinuxScheduling.realtime));
+}
+
 test "a thread's nice value is set on Linux, for that thread alone, and not supported elsewhere" {
     try headless.setUp();
     const here = if (on_linux) niceOf(std.Thread.getCurrentId()) else 0;
