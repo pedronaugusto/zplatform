@@ -84,17 +84,6 @@ pub fn library(
             .{target.result.abi},
         );
     }
-    // An msvc target links against the Windows SDK and the MSVC runtime, which
-    // Zig does not ship, so like macOS it builds only on its own host.
-    if (os == .windows and target.result.abi == .msvc and b.graph.host.result.os.tag != .windows) {
-        std.process.fatal(
-            "zplatform: an msvc target needs the Windows SDK, which only a Windows host has; " ++
-                "this host is {t} (the gnu ABI cross-compiles from any host)",
-            .{b.graph.host.result.os.tag},
-        );
-    }
-    // Find Apple's SDK before anything else is set up. That way a macOS target
-    // on another host stops here and not halfway through the build.
     const apple_sdk: ?[]const u8 = if (os == .macos) appleSdk(b) else null;
 
     const module = b.createModule(.{
@@ -108,6 +97,21 @@ pub fn library(
         .name = "SDL3",
         .root_module = module,
     });
+    // A system's SDK that Zig does not ship is on that system alone. Another
+    // host refuses the target as SDL is built, before any of it compiles, and
+    // not as the build is configured: a tool that reads the build for every
+    // target, or one that types its Zig alone, needs no SDK.
+    const host = b.graph.host.result.os.tag;
+    if (os == .macos and apple_sdk == null) lib.step.dependOn(&b.addFail(b.fmt(
+        "zplatform: a macOS target needs Apple's macOS SDK, which only a macOS host has " ++
+            "(found with `xcrun --show-sdk-path`); this host is {t}",
+        .{host},
+    )).step);
+    if (os == .windows and target.result.abi == .msvc and host != .windows) lib.step.dependOn(&b.addFail(b.fmt(
+        "zplatform: an msvc target needs the Windows SDK, which only a Windows host has; " ++
+            "this host is {t} (the gnu ABI cross-compiles from any host)",
+        .{host},
+    )).step);
 
     const config_h = b.addConfigHeader(.{
         .style = .{ .cmake = sdl.path("include/build_config/SDL_build_config.h.cmake") },
@@ -165,7 +169,7 @@ pub fn library(
 
     switch (os) {
         .macos => {
-            addSdkPaths(b, module, apple_sdk.?);
+            if (apple_sdk) |sdk| addSdkPaths(b, module, sdk);
 
             config_h.addValues(macos_config);
             // CheckPTHREAD: Darwin is not one of its named platforms, so it
@@ -226,7 +230,7 @@ pub fn library(
 /// A native build finds the SDK by itself; adding it again is harmless.
 pub fn addAppleSdk(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget) void {
     if (target.result.os.tag != .macos) return;
-    addSdkPaths(b, module, appleSdk(b));
+    if (appleSdk(b)) |sdk| addSdkPaths(b, module, sdk);
 }
 
 fn addSdkPaths(b: *std.Build, module: *std.Build.Module, sdk: []const u8) void {
@@ -235,15 +239,10 @@ fn addSdkPaths(b: *std.Build, module: *std.Build.Module, sdk: []const u8) void {
     module.addLibraryPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/lib" })));
 }
 
-/// The path of Apple's macOS SDK, from `xcrun`. It is found at configure
-/// time, and only a macOS host has it.
-fn appleSdk(b: *std.Build) []const u8 {
-    const host = b.graph.host.result.os.tag;
-    if (host != .macos) std.process.fatal(
-        "zplatform: a macOS target needs Apple's macOS SDK, which only a macOS host has " ++
-            "(found with `xcrun --show-sdk-path`); this host is {t}",
-        .{host},
-    );
+/// The path of Apple's macOS SDK, from `xcrun`, found as the build is
+/// configured; null on another host, which has none.
+fn appleSdk(b: *std.Build) ?[]const u8 {
+    if (b.graph.host.result.os.tag != .macos) return null;
     const out = b.run(&.{ "xcrun", "--sdk", "macosx", "--show-sdk-path" });
     return std.mem.trimEnd(u8, out, "\r\n");
 }

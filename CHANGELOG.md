@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Breaking
+
+- zplatform is on aegis 0.7.0. A program that uses both needs that aegis.
+- `system.LinuxScheduling` is an `enum(c_int)` of the kernel's own numbers:
+  `realtime` is 2, where it was 1.
+
+### Changed
+
+- `iostream.loadFile` tells SDL's log when a file it had read whole could not be
+  closed.
+- `atomic.SpinLock.unlock` asks SDL whether the lock is held.
+- A build for macOS on another host, or for msvc on one that is not Windows, is
+  configured there; it is refused by name as SDL is built. A tool that reads a
+  package's build for each target reads one that uses zplatform on any host.
+- Developed on preflight 0.28.0.
+
 ## [0.3.1] - 2026-12-25
 
 ### Changed
