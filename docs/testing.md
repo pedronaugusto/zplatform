@@ -32,7 +32,9 @@ whole gate as CI does. The `test` step holds:
 - the build's own tests, in Debug whatever the mode, as they test nothing that
   ships: SDL's configuration on Linux, the Linux headers and the files of
   `third_party/` they come from (below), the header harvester's, the ABI drift
-  program's, and the std names the ledger gives as replacements;
+  program's, and the std names the ledger gives as replacements. On a Mac with
+  Xcode, a C file is compiled for each of Apple's targets while `SDKROOT` names
+  another system's SDK;
 - on Linux, the checks whose result no host changes: the probes of that
   configuration built for every Linux target, the misuses that must not
   compile, and the package's tests analysed for the msvc ABI, where every C
@@ -61,7 +63,7 @@ the slowest machine. Each program and the suites that run it:
 |---|---|---|
 | the package's tests, the four death tests | every suite | every suite |
 | the examples | every suite | every suite but the Intel Mac's |
-| the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `linux-third_party`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
+| the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `linux-third_party`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`, `sysroot`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
 | the C smoke test | none | every ReleaseSafe suite but the Intel Mac's |
 | an example linked for the other macOS architecture and the two iOS targets | none | both Macs' ReleaseSafe suites |
 | the ABI check | Linux, macOS, Windows gnu, each its share | the Debug suites, each its share |

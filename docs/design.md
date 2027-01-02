@@ -162,7 +162,7 @@ through.
 **iOS** shares with macOS the sources, keys and frameworks SDL's CMake gives
 both (`apple_*` in `build/sdl.zig`), and has lists of its own for the rest:
 UIKit for video and power, CoreMotion for sensors, CoreBluetooth for HIDAPI,
-and SDL's dummies for file dialogs, trays and haptic devices. Four things
+and SDL's dummies for file dialogs, trays and haptic devices. Five things
 differ in the build:
 
 - The SDK is `iphoneos`, or `iphonesimulator` where the target's ABI says
@@ -174,6 +174,9 @@ differ in the build:
   linker does not search by itself. The SDK's libSystem is linked by the name
   `System.B`, since for libc Zig links its own, in which a device's symbols are
   missing.
+- Every C and Objective-C file, macOS's too, is given its SDK with `-isysroot`.
+  Else clang takes the one in `SDKROOT`, which Xcode and many a CI machine set
+  for everything they run, and which may be another system's.
 - libobjc is named, since nothing else links it there.
 - iOS starts a program on a device only when each segment but `__LINKEDIT` ends on
   a 16 KB page, in memory and in the file. Zig's linker writes the exact sizes, as

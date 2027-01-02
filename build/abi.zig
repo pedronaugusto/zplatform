@@ -200,7 +200,7 @@ pub fn addCheck(
     // SDL functions the macros call, since the check links no SDL.
     macros.root_module.addIncludePath(sdl.path("include"));
     if (target.result.os.tag == .ios) sdl_build.addAppleSdk(b, macros.root_module, target);
-    macros.root_module.addCSourceFile(.{ .file = shim, .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+    macros.root_module.addCSourceFile(.{ .file = shim, .flags = sdl_build.withSysroot(b, sdl_build.appleSdk(b, target.result), &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" }) });
     return .{ .declarations = declarations, .macros = macros };
 }
 

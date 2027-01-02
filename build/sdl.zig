@@ -167,8 +167,9 @@ pub fn library(
     if (optimize == .debug) module.addCMacro("DEBUG", "1");
 
     const src = sdl.path("src");
-    module.addCSourceFiles(.{ .root = src, .files = &common_sources, .flags = &c_flags });
-    if (os != .ios) module.addCSourceFiles(.{ .root = src, .files = &desktop_sources, .flags = &c_flags });
+    const portable_flags = withSysroot(b, apple_sdk, &c_flags);
+    module.addCSourceFiles(.{ .root = src, .files = &common_sources, .flags = portable_flags });
+    if (os != .ios) module.addCSourceFiles(.{ .root = src, .files = &desktop_sources, .flags = portable_flags });
 
     switch (os) {
         .macos, .ios => {
@@ -178,17 +179,17 @@ pub fn library(
             // CheckPTHREAD: Darwin is not one of its named platforms, so it
             // takes the default branch, "-D_REENTRANT".
             module.addCMacro("_REENTRANT", "1");
-            addAppleSources(module, src, &apple_c_sources, &apple_objc_sources);
+            addAppleSources(b, module, apple_sdk, src, &apple_c_sources, &apple_objc_sources);
             for (apple_frameworks) |name| module.linkFramework(name, .{});
             for (apple_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
             if (os == .macos) {
                 config_h.addValues(macos_config);
-                addAppleSources(module, src, &macos_c_sources, &macos_objc_sources);
+                addAppleSources(b, module, apple_sdk, src, &macos_c_sources, &macos_objc_sources);
                 for (macos_frameworks) |name| module.linkFramework(name, .{});
                 for (macos_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
             } else {
                 config_h.addValues(ios_config);
-                addAppleSources(module, src, &ios_c_sources, &ios_objc_sources);
+                addAppleSources(b, module, apple_sdk, src, &ios_c_sources, &ios_objc_sources);
                 for (ios_frameworks) |name| module.linkFramework(name, .{});
                 // The Objective-C runtime. clang's driver links it for
                 // -fobjc-arc, and on macOS Cocoa brings it along.
@@ -237,10 +238,21 @@ pub fn library(
     return lib;
 }
 
-/// Compiles SDL's C and Objective-C sources for an Apple system.
-fn addAppleSources(module: *std.Build.Module, src: std.Build.LazyPath, c: []const []const u8, objc: []const []const u8) void {
-    module.addCSourceFiles(.{ .root = src, .files = c, .flags = &(c_flags ++ apple_flags) });
-    module.addCSourceFiles(.{ .root = src, .files = objc, .flags = &(c_flags ++ apple_flags ++ objc_flags) });
+/// Compiles SDL's C and Objective-C sources for an Apple system, whose SDK is
+/// at `sdk`.
+fn addAppleSources(b: *std.Build, module: *std.Build.Module, sdk: ?[]const u8, src: std.Build.LazyPath, c: []const []const u8, objc: []const []const u8) void {
+    module.addCSourceFiles(.{ .root = src, .files = c, .flags = withSysroot(b, sdk, &(c_flags ++ apple_flags)) });
+    module.addCSourceFiles(.{ .root = src, .files = objc, .flags = withSysroot(b, sdk, &(c_flags ++ apple_flags ++ objc_flags)) });
+}
+
+/// The `flags` of a C file, and with an `sdk` of Apple's the one that names it.
+/// Without that clang takes the SDK in the variable `SDKROOT`, which Xcode and
+/// many a CI machine set for everything they run. It may be another system's
+/// than the target's, and clang warns of that in each file: an error under
+/// `-Werror`.
+pub fn withSysroot(b: *std.Build, sdk: ?[]const u8, flags: []const []const u8) []const []const u8 {
+    const root = sdk orelse return flags;
+    return std.mem.concat(b.allocator, []const u8, &.{ flags, &.{ "-isysroot", root } }) catch @panic("OOM");
 }
 
 /// For a macOS or iOS target, adds Apple's SDK (headers, frameworks,

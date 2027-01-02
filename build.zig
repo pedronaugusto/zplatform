@@ -367,7 +367,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .name = "smoke",
         .root_module = b.createModule(.{ .target = target, .optimize = .debug, .link_libc = true }),
     });
-    smoke.root_module.addCSourceFile(.{ .file = p.path("tests/smoke.c"), .flags = &.{ "-Wall", "-Wextra" } });
+    smoke.root_module.addCSourceFile(.{ .file = p.path("tests/smoke.c"), .flags = sdl_build.withSysroot(p, sdl_build.appleSdk(p, target.result), &.{ "-Wall", "-Wextra" }) });
     smoke.root_module.linkLibrary(smoke_lib);
     sdl_build.addAppleSdk(p, smoke.root_module, target);
     // SDL's sanitized C calls the UBSan runtime, which Zig links only into a
@@ -463,6 +463,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     tool_tests.dependOn(&b.addRunArtifact(harvest_tests).step);
     tool_tests.dependOn(&b.addRunArtifact(ios.pagesTests(p)).step);
+    for (package_targets) |query| addSysrootTest(b, tool_tests, b.resolveTargetQuery(query).result);
     // The std names the ledger gives as replacements, looked up in std.
     const std_names = b.addTest(.{
         .name = "std-names",
@@ -715,6 +716,27 @@ fn instrument(b: *std.Build, p: *std.Build, program: *std.Build.Module) void {
     program.sanitize_thread = true;
     program.link_libc = true;
     program.addCSourceFile(.{ .file = p.path("src/testing/thread_sanitizer.c"), .flags = &.{ "-Wall", "-Wextra" } });
+}
+
+/// For a target of Apple's, compiles a C file as SDL's are while `SDKROOT` names
+/// the SDK of another system, as it does under Xcode and on many a CI machine.
+/// Nothing is tested where either SDK is missing.
+fn addSysrootTest(b: *std.Build, step: *std.Build.Step, target: std.Target) void {
+    const sdk = sdl_build.appleSdk(b, target) orelse return;
+    const other: std.Target.Query = .{ .cpu_arch = .aarch64, .os_tag = if (target.os.tag == .macos) .ios else .macos };
+    const wrong = sdl_build.appleSdk(b, b.resolveTargetQuery(other).result) orelse return;
+    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build-obj", "-fno-emit-bin", "-target" });
+    run.setName(b.fmt("sysroot {t}-{t}-{t}", .{ target.cpu.arch, target.os.tag, target.abi }));
+    run.addArg(target.zigTriple(b.allocator) catch @panic("OOM"));
+    run.addArg("--cache-dir");
+    _ = run.addOutputDirectoryArg2("cache", .{});
+    run.addArg("-cflags");
+    run.addArgs(sdl_build.withSysroot(b, sdk, &.{"-Werror"}));
+    run.addArg("--");
+    run.addFileArg2(b.addWriteFiles().add("sysroot.c", "int zplatform_sysroot;\n"), .{});
+    run.setEnvironmentVariable("SDKROOT", wrong);
+    run.expectExitCode(0);
+    step.dependOn(&run.step);
 }
 
 /// The targets this package builds for (docs/design.md §2).
