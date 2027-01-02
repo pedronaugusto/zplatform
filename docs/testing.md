@@ -95,7 +95,8 @@ compiled for other targets, which preflight refuses there: the ABI check's
 macros (`abi-macros`) for them, and the tests analysed for the msvc ABI
 (`msvc-analysis`), with the rest of `host-free`. The plain runs have them all.
 A report that is not zplatform's to fix is left out by name, with the
-reason, in `src/testing/thread_sanitizer.c`. ThreadSanitizer does not model a
+reason, in `src/testing/thread_sanitizer.c`, which `build.zig` gives to every
+program that runs on the instrumented SDL (`instrument`). ThreadSanitizer does not model a
 barrier that stands alone, so there the test of `atomic.memoryBarrierRelease`
 and `memoryBarrierAcquire` shows only that they are called.
 

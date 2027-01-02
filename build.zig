@@ -697,7 +697,11 @@ pub fn dev(b: *std.Build, tools: type) void {
             add(b, .{ .target = target, .optimize = optimize, .sdl = given_sdl.sdl }).addTo(program);
             // A library that is built already does not say what it links, so the
             // program names it: here what this package's own says.
-            if (given_sdl.sdl == .library) linkAsSdl(program.root_module, package.artifact("SDL3").root_module);
+            if (given_sdl.sdl == .library) {
+                linkAsSdl(program.root_module, package.artifact("SDL3").root_module);
+                // It is the SDL that ThreadSanitizer's run instruments.
+                instrument(b, p, program.root_module);
+            }
             const run = b.addRunArtifact(program);
             run.expectExitCode(0);
             tool_tests.dependOn(&run.step);
