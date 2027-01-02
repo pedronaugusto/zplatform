@@ -25,7 +25,11 @@ identical to CMake's, and its translation units are the ones CMake compiles:
 2027-01-02 with Xcode's SDKs, arm64 and a deployment target of 14.0. It gives a
 device and the simulator one configuration, and the 248 translation units, the
 keys and the frameworks `build/sdl.zig` lists for iOS are taken from it. The
-header this package generates there has every key as CMake's has it. The Linux
+header this package generates there has every key as CMake's has it. For Android it
+was run on 2027-01-02 with NDK r30's toolchain file, for arm64-v8a at the API levels
+21, 29 and 36 and for x86_64 at 29. The header generated for each is identical to
+CMake's, and its translation units are CMake's but for
+`dialog/unix/SDL_zenitymessagebox.c`, which nothing there calls. The Linux
 values were not compared with a CMake run; `docs/linux-config.md` shows where
 each comes from.
 

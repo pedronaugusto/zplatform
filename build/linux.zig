@@ -125,21 +125,9 @@ pub fn configure(
     config_h: *std.Build.Step.ConfigHeader,
     target: std.Build.ResolvedTarget,
 ) void {
-    const t = target.result;
-    if (!t.abi.isGnu() and !t.abi.isMusl()) {
-        std.process.fatal("zplatform: a Linux target must use the gnu or musl ABI; the target ABI is {t}", .{t.abi});
-    }
-    switch (t.cpu.arch) {
-        .x86_64, .aarch64 => {},
-        else => std.process.fatal(
-            "zplatform: SDL's Linux build is for x86_64 and aarch64; the target CPU is {t}",
-            .{t.cpu.arch},
-        ),
-    }
-
     const generated = generate(b, sdl, target);
 
-    config.apply(config_h, t);
+    config.apply(config_h, target.result);
 
     // CheckPTHREAD (cmake/sdlchecks.cmake) on Linux: -D_REENTRANT, and
     // -pthread at link time, which Zig's libc linking already covers.

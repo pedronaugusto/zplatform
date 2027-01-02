@@ -76,9 +76,9 @@ through retrofit, and its reason goes in `UPSTREAM.md`.
 
 A library has no build options that a consumer's build depends on. zplatform
 therefore compiles one SDL configuration per target and offers no
-`-D` options. A target that needs a kit only its user has (Android's, a
-console's) would take its path through a function in `build.zig`, never as a
-`-D` option. (`-Dvulkan-driver` is of one test step alone, docs/testing.md.)
+`-D` options. A target that needs a kit only its user has takes its path through
+a function in `build.zig`, `add`, never as a `-D` option: an option of a library
+would have to be passed down by every package between. (`-Dvulkan-driver` is of one test step alone, docs/testing.md.)
 What Zig's target cannot say, that a build is for Microsoft's GDK, is said in
 one place, `build/target.zig`, which no option reaches (section 14).
 
@@ -110,11 +110,12 @@ one place, `build/target.zig`, which no option reaches (section 14).
 
 The targets are Linux x86_64 and aarch64 (glibc; musl too, see below), macOS
 aarch64 and x86_64, Windows x86_64 and aarch64 (gnu ABI, plus MSVC on
-x86_64), and iOS aarch64, for a device and for the simulator. Android, tvOS,
-visionOS, the web and the consoles are not built yet. There is no CMake.
-`build/sdl.zig` and `build/linux.zig` list every translation unit explicitly
-per target, with no globs, and write SDL's `SDL_build_config.h` from a Zig
-table per OS.
+x86_64), iOS aarch64, for a device and for the simulator, and Android aarch64
+and x86_64. tvOS, visionOS, the web and the consoles are not built; `add` takes
+an SDL for them from elsewhere. There is no CMake.
+`build/sdl.zig`, `build/linux.zig` and `build/android.zig` list every translation
+unit explicitly per target, with no globs, and write SDL's `SDL_build_config.h`
+from a Zig table per OS.
 
 **Linux system headers.** SDL needs headers, but no libraries, from about
 twenty projects: libX11 and its extensions with xorgproto, xcb, xkbcommon,
@@ -169,7 +170,7 @@ differ in the build:
   simulator, and both come with Xcode alone. Without one the build is
   configured and SDL's own step fails with the reason, as for macOS.
 - Zig ships C headers and a libSystem for macOS and none for iOS, so what
-  compiles C or links for iOS takes the SDK's (`addAppleSdk`). That includes
+  compiles C or links for iOS takes the SDK's (`addSystem`). That includes
   the SDK's `SubFrameworks` folder, which UIKit's libraries refer to and Zig's
   linker does not search by itself. The SDK's libSystem is linked by the name
   `System.B`, since for libc Zig links its own, in which a device's symbols are
@@ -186,6 +187,46 @@ differ in the build:
   once Zig's own file needs nothing, so that the step goes then.
 
 An example has run in the simulator and on an iPhone 13, with iOS 27.2.
+
+**Android** is Linux to Zig, with an ABI of its own, and shares nothing of the
+Linux build: `build/android.zig` has its files and keys, which are those SDL's
+CMake configures with the NDK. Six things are its own:
+
+- **The C library is the NDK's.** Zig has none for Android, and takes one from a
+  file that names its folders. `build/android/libc_file.zig` writes it as the
+  build runs, after it has looked whether the NDK has the target's API level.
+  Every program that links there needs the file, and a build script can set it
+  only on the program itself, which is why `add` returns something with an
+  `addTo`.
+- **The NDK is looked for where Google's tools look**, in four variables of the
+  environment and nowhere else, or is handed in. In an Android SDK the newest
+  release is taken, by its `source.properties`, and a beta where there is no release. Without one the build is
+  configured and SDL's own step fails with the reason, as for Apple's SDKs. The
+  development steps `abi` and `sdks`, which take in what a host can build, say in
+  a line that Android was left out, and fail on GitHub's x86_64 Linux, which has an
+  NDK. `zig build android` links for Android alone, and fails without one.
+- **The configuration depends on the API level**, since the C library gained
+  functions with each. `since` has the level of each, and a test compares the
+  newest with the header SDL keeps by hand for Android.
+- **HIDAPI's Android half is C++.** Zig's libc++ is linked into the library, so
+  that an app ships no `libc++_shared.so`.
+- **Segments are aligned to 16 KB**, the largest memory page of a device. Zig's own
+  linker does not know that option, so LLVM's links every program for Android, and
+  `build/android/pages.zig` looks at each library the checks link.
+- **translate-c** reads the NDK's headers for the ABI check. It searches the
+  host's own headers last, whatever the target, and the NDK's `limits.h` asks for
+  the next one: `build/android/last` holds an empty one to end the search.
+
+Nothing built for it has been run yet.
+
+**An SDL from elsewhere** goes through `add`, as headers with a library or as a
+`Source` to compile. `platform` makes the package's own `Source`s from the same
+`common` a port starts from, so there is one way to compile an SDL. A program
+reads the version in the given headers as the build runs and writes the module
+`sdl_target`, which all of zplatform's sources import. None of them therefore
+compiles over an SDL older than the one the raw layer states. A newer one serves,
+since SDL 3 keeps its ABI. The sources use none of `std.Thread` where std has no
+threads, which is so on the consoles.
 
 **Windows** gnu builds use the mingw headers Zig ships (D3D11, D3D12, DXGI,
 XInput, WASAPI, HID, setupapi; `UPSTREAM.md` lists the ones they lack). MSVC
@@ -212,8 +253,11 @@ docs/       design.md (this), frame.md, threading.md, coverage.md, testing.md,
 build/      sdl.zig (SDL's sources and configuration per OS), linux.zig and
             linux/ (SDL's configuration on Linux, the system headers and
             their generators, and the tests of both, section 2),
-            abi.zig (the ABI check's build), target.zig (whether a build is
-            for the GDK), ios.zig and ios/ (an iOS program's memory pages)
+            android.zig and android/ (Android's sources and configuration, and
+            what finds the NDK), ios.zig and ios/ (an iOS program's memory
+            pages), abi.zig (the ABI check's build), target.zig (whether a
+            build is for the GDK), headers.zig (whether an SDL from
+            elsewhere is new enough)
 third_party/  other projects' files that SDL's Linux build reads (section 2)
 src/
   zplatform.zig   the root: re-exports each subsystem namespace, and not the
@@ -230,7 +274,8 @@ src/
                   read-ahead, for iostream and process; handle.zig: the two
                   questions they ask Windows of a handle
   span.zig        a timeout or a duration as SDL's number (section 14)
-  target.zig      whether the build is for Android, iOS or the GDK (section 14)
+  target.zig      whether the build is for Android, iOS or the GDK (section 14),
+                  and whether std has threads there
   format.zig      Zig formatting for SDL's printf-style functions (section 4)
   text.zig        UTF-8, case, fixed buffers, and numbers in text
   random.zig math.zig  SDL's random numbers, and the math std has no equal for
@@ -1727,9 +1772,8 @@ targets and a review of the ledger for 1.0 follow it.
 - **The GDK is told apart in one place.** It compiles as plain Windows does,
   and nothing in Zig's target says which it is. `build/target.zig` makes a
   module, `sdl_target`, that holds the one flag, and `src/target.zig` is its one
-  reader. The package passes false. A build of SDL for the GDK would pass true
-  there; the check that compiles the GDK's wrappers does so now. An option for
-  a consumer would promise a build the package does not have, and a
+  reader. A plain dependency's says false, since the package builds no SDL for the
+  GDK, and `add` takes the flag beside an SDL that is built for it. A
   declaration read from the program's own root would be the program's word,
   not the build's.
 - **A handle of Android's or the GDK's is an opaque type of its own.** SDL

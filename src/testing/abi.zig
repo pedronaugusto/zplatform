@@ -32,6 +32,10 @@
 //! otherwise is `c/sdl_main.zig`, for `SDL_main.h` (`renamed_headers`). A second block proves
 //! that every function SDL exports (`SDL_dynapi.sym`) is declared somewhere.
 //!
+//! Against another SDL than the pinned one (`checkAbi` in build.zig) its version
+//! and the functions only it has are no difference: SDL 3 adds functions and
+//! keeps what it had.
+//!
 //! What the target's headers hide (Android, iOS, GDK) has no twin here: a
 //! function is checked for presence in the export list, a constant for being
 //! theirs, and `abi_platform.zig` compares both with the header as each of
@@ -206,10 +210,11 @@ fn checkFile(comptime F: type, comptime tally: *Tally) void {
             checkTypeDecl(what, name, @field(F, name), tally);
         } else if (@typeInfo(V) == .@"fn") {
             checkFnDecl(what, file, name, V, F, tally);
-        } else {
+        } else if (lists.pinned or F != c.version) {
             checkConstant(what, name, @field(F, name), tally);
         }
     }
+    if (!lists.pinned) return;
 
     // The other way round: every function SDL exports from this file's header
     // is declared here.
@@ -873,7 +878,7 @@ comptime {
         }
         if (!found) missing = missing ++ .{name};
     }
-    if (missing.len > 0) {
+    if (lists.pinned and missing.len > 0) {
         var text: []const u8 = num(missing.len) ++ " of the " ++ num(exported.len) ++ " functions SDL exports are not declared in zplatform.c:";
         for (missing) |name| text = text ++ " " ++ name ++ " (" ++ declaredIn(name) ++ ")";
         fail(text);
@@ -909,6 +914,8 @@ const package_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.
     .{ .x86_64, .macos, .none },
     .{ .aarch64, .ios, .none },
     .{ .aarch64, .ios, .simulator },
+    .{ .aarch64, .linux, .android },
+    .{ .x86_64, .linux, .android },
     .{ .x86_64, .windows, .gnu },
     .{ .aarch64, .windows, .gnu },
     .{ .x86_64, .windows, .msvc },

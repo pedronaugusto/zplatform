@@ -6,11 +6,12 @@
 //! each. All are text scans that cost minutes at compile time and
 //! milliseconds here.
 //!
-//! Usage: abi_lists <translated SDL.zig> <include/SDL3 directory> <abi_macros.c> <output .zig> [<platform define>]
+//! Usage: abi_lists <translated SDL.zig> <include/SDL3 directory> <abi_macros.c> <output .zig> [<platform define>|other]
 //!
 //! The platform define (`SDL_PLATFORM_ANDROID`) is the one the header was
 //! translated with, where it was read as another system than the target
-//! (`abi_platform.zig`).
+//! (`abi_platform.zig`). `other` says that the headers are those of another SDL
+//! than the pinned one.
 
 const std = @import("std");
 const Io = std.Io;
@@ -20,7 +21,7 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const args = try init.minimal.args.toSlice(a);
     if (args.len != 5 and args.len != 6) {
-        std.debug.print("usage: {s} <translated SDL.zig> <include/SDL3> <abi_macros.c> <output.zig> [<platform define>]\n", .{args[0]});
+        std.debug.print("usage: {s} <translated SDL.zig> <include/SDL3> <abi_macros.c> <output.zig> [<platform define>|other]\n", .{args[0]});
         std.process.exit(2);
     }
     const limit: Io.Limit = .limited(64 << 20);
@@ -84,7 +85,9 @@ pub fn main(init: std.process.Init) !void {
         try w.writeAll("    };\n");
     }
     try w.writeAll("};\n\n");
-    if (args.len == 6) try w.print("/// The define this translation was made with.\npub const platform = \"{s}\";\n\n", .{args[5]});
+    const other = args.len == 6 and std.mem.eql(u8, args[5], "other");
+    if (args.len == 6 and !other) try w.print("/// The define this translation was made with.\npub const platform = \"{s}\";\n\n", .{args[5]});
+    try w.print("/// Whether the headers are the pinned SDL's.\npub const pinned = {};\n\n", .{!other});
 
     // The shim's wrappers, with the raw file each names, so that the check
     // can pair each `inline fn` with its wrapper in both directions.

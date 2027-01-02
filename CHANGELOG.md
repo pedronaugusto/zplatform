@@ -13,11 +13,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
   `aarch64-ios-simulator`, on a Mac with Xcode. The README's "iOS" section says
   what an app needs, such as the Bluetooth text in its `Info.plist` when it
   turns on SDL's hint for Steam Controllers. An example has run in the simulator
-  and on an iPhone. Android, tvOS, visionOS and the consoles are not
-  built yet.
+  and on an iPhone. tvOS, visionOS and the consoles are not built.
 - `wholePages` in `build.zig` gives the file to sign of any program for an iOS
   device: iOS starts none as Zig's linker leaves it.
 - The example `callbacks`, an app made of SDL's callbacks: the shape a phone needs.
+- SDL is built for Android, `aarch64-linux-android` and `x86_64-linux-android`,
+  with Google's NDK from API level 21 on. The README's "Android" section says what
+  an app needs. Nothing built for Android has been run yet.
+- `add` in `build.zig` makes zplatform for a build script that hands something
+  in: an NDK, or an SDL from elsewhere, built already or as sources.
 
 ### Changed
 

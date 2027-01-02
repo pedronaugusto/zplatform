@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const h = @import("sdl_h");
+const lists = @import("sdl_lists");
 
 const pin = .{ 3, 4, 22 };
 
@@ -22,8 +23,10 @@ pub fn num(comptime n: anytype) []const u8 {
 }
 
 /// The SDL this check reads, before anything is compared: /opt/homebrew/include
-/// holds another SDL, and a check against that copy proves nothing.
+/// holds another SDL, and a check against that copy proves nothing. An SDL that
+/// was handed in as another one may have any version.
 pub fn assertPinned() void {
+    if (!lists.pinned) return;
     comptime {
         const read = .{ h.SDL_MAJOR_VERSION, h.SDL_MINOR_VERSION, h.SDL_MICRO_VERSION };
         if (read[0] != pin[0] or read[1] != pin[1] or read[2] != pin[2]) {

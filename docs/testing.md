@@ -21,20 +21,23 @@ whole gate as CI does. The `test` step holds:
   (BINDING.md, "The ABI check"). It is for the host and for the host's share
   of the other targets: a Mac checks the other macOS architecture and, with
   Xcode, the two iOS targets, a Windows host the msvc ABI, which no other host
-  builds, and a Linux host the rest. A musl target's is checked where the tests
-  are built for it. `zig build abi` checks every target the host builds;
+  builds, and a Linux host the rest, Android's two where it has an NDK. A musl
+  target's is checked where the tests are built for it. `zig build abi` checks every target the host builds;
 - in ReleaseSafe, the C smoke test, a C program over SDL's own API against
   an SDL built with Zig's C sanitizer, both in Debug whatever the mode
-  (`zig build smoke`), and on
-  a Mac an example linked for the other macOS architecture and, with Xcode, for
-  an iOS device and the simulator, which an Intel Mac builds in Debug. The one for
-  a device is checked for whole memory pages, without which no phone starts it;
+  (`zig build smoke`), and an example linked for what only an SDK builds: on a
+  Mac for the other macOS architecture and, with Xcode, for an iOS device and
+  the simulator, which an Intel Mac builds in Debug; on a Linux host with an NDK
+  for Android, as the shared library an app loads. The one for an iOS device is
+  checked for whole memory pages, without which no phone starts it. `zig build
+  sdks` links in any mode all of them that the host builds;
 - the build's own tests, in Debug whatever the mode, as they test nothing that
-  ships: SDL's configuration on Linux, the Linux headers and the files of
-  `third_party/` they come from (below), the header harvester's, the ABI drift
-  program's, and the std names the ledger gives as replacements. On a Mac with
-  Xcode, a C file is compiled for each of Apple's targets while `SDKROOT` names
-  another system's SDK;
+  ships: SDL's configuration on Linux and on Android, the Linux headers and the
+  files of `third_party/` they come from (below), `add` over an SDL from
+  elsewhere in both its forms (`ci/given_sdl.zig`), the header harvester's, the
+  ABI drift program's, and the std names the ledger gives as
+  replacements. On a Mac with Xcode, a C file is compiled for each of Apple's
+  targets while `SDKROOT` names another system's SDK;
 - on Linux, the checks whose result no host changes: the probes of that
   configuration built for every Linux target, the misuses that must not
   compile, and the package's tests analysed for the msvc ABI, where every C
@@ -335,8 +338,9 @@ arguments.
 ## What is not tested
 
 The functions only Android, iOS or the GDK have (`system.android`, `ios` and
-`gdk`) have never run. Of those systems SDL is built for iOS alone, where an
-example has run by hand, in the simulator and on a phone, and no test has. That their wrappers
+`gdk`) have never run. Of those systems SDL is built for Android and iOS. On iOS an
+example has run by hand, in the simulator and on a phone, and no test has; for
+Android one is built and linked, and nothing has run. That their wrappers
 compile there and that their declarations match SDL's header is checked. What
 they do is read from SDL's source: which error comes back, on which thread an
 answer comes, who releases a handle. Nor is a link against a real SDL checked,

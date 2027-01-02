@@ -1,4 +1,5 @@
 const std = @import("std");
+const android = @import("build/android.zig");
 const sdl_build = @import("build/sdl.zig");
 const linux = @import("build/linux.zig");
 const abi = @import("build/abi.zig");
@@ -8,28 +9,182 @@ const sdl_target = @import("build/target.zig");
 
 /// The package: module `zplatform`, which links SDL 3.4.22 built from source,
 /// and the `SDL3` static library with SDL's public headers. It builds for
-/// Linux, macOS, Windows and iOS, which take no options beyond the target and
-/// the optimize mode. A target that needs a kit of the user's would take its
-/// path through a function here, never as a `-D` option.
+/// Linux, macOS, Windows, iOS and Android, which take no options beyond the
+/// target and the optimize mode. What else a build can need, a maker's kit or
+/// an SDL from elsewhere, goes through `add`, never through a `-D` option.
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const sdl = b.dependency("sdl", .{});
-
-    const lib = sdl_build.library(b, sdl, target, optimize, .{});
+    const lib = sdl_build.library(b, b.dependency("sdl", .{}), target, optimize, .{});
     b.installArtifact(lib);
 
     const module = b.addModule("zplatform", .{
         .root_source_file = b.path("src/zplatform.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{
-            .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
-            .{ .name = "sdl_target", .module = sdl_target.module(b, false) },
-        },
+        .imports = imports(b, target, optimize, sdl_target.module(b, false)),
     });
     module.linkLibrary(lib);
-    sdl_build.addAppleSdk(b, module, target);
+    sdl_build.addSystem(b, module, target, null);
+}
+
+/// What `add` builds zplatform with. Only the target and the optimize mode have
+/// no default.
+pub const Options = struct {
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    /// The SDL under zplatform.
+    sdl: Sdl = .vendored,
+    /// The folder of Android's NDK, the one that holds `source.properties`.
+    /// Null takes the one `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT` names, or
+    /// the newest under `ndk` in `ANDROID_HOME`. Other targets read none.
+    android_ndk: ?std.Build.LazyPath = null,
+    /// Whether the program is for Microsoft's GDK, which Zig's target does not
+    /// tell from plain Windows. The vendored SDL has no GDK in it: it needs an
+    /// `sdl` of your own.
+    gdk: bool = false,
+};
+
+/// The SDL a zplatform stands on.
+pub const Sdl = union(enum) {
+    /// SDL 3.4.22 from this package's `sdl` dependency, for the systems this
+    /// package builds it for.
+    vendored,
+    /// An SDL that is built already, such as a console port's.
+    library: Library,
+    /// An SDL to compile: `commonSdl`'s, with a system's own half added.
+    source: Source,
+};
+
+/// An SDL that is built already.
+pub const Library = struct {
+    /// The folder of its public headers, which holds `SDL3`. SDL 3.4 or a newer
+    /// SDL 3 serves. An older one is refused as zplatform is compiled.
+    headers: std.Build.LazyPath,
+    /// The static or the shared library. Null links none: the program brings
+    /// SDL's symbols some other way. A static one does not say which libraries of
+    /// the system it needs: link those to the program as well.
+    file: ?std.Build.LazyPath = null,
+};
+
+/// An SDL to compile, as `commonSdl` returns it.
+pub const Source = sdl_build.Source;
+/// A tree of SDL's sources, for `commonSdl`.
+pub const Tree = sdl_build.Tree;
+/// What every system shares of an SDL tree: the portable files and a
+/// configuration with no system's drivers in it. A port adds its files, its
+/// libraries and its keys to what this returns, and gives it to `add` as
+/// `.source`. The port itself, and the kit it needs, stay in the build script
+/// of whoever has the right to them.
+pub const commonSdl = sdl_build.common;
+
+/// A zplatform `add` made.
+pub const Added = struct {
+    /// The module `zplatform`. Every package of a program that uses it takes
+    /// this one: two of them in a program are two sets of types.
+    module: *std.Build.Module,
+    /// The library `SDL3`, where one was compiled.
+    library: ?*std.Build.Step.Compile,
+    /// The C library of a target Zig has none for, as `zig libc` prints one.
+    libc: ?std.Build.LazyPath,
+    /// The folder of SDL's Java sources (`org/libsdl/app`), which an Android
+    /// app's package is compiled with. Null for other targets, and for an SDL
+    /// that is not the vendored one, whose own Java goes with it.
+    java: ?std.Build.LazyPath,
+
+    /// Gives `program` the import `zplatform`, and what its target needs to
+    /// link it: on Android the NDK's C library, and the alignment of devices
+    /// whose memory pages are 16 KB, for which LLVM's linker links it.
+    pub fn addTo(added: Added, program: *std.Build.Step.Compile) void {
+        program.root_module.addImport("zplatform", added.module);
+        if (added.libc) |file| program.setLibCFile(file);
+        if (program.rootModuleTarget().abi.isAndroid()) android.fit(program);
+    }
+};
+
+/// zplatform for a program whose build needs to say more than a target: one for
+/// Android, for a console, for Microsoft's GDK, or over an SDL of its own.
+/// Called from a build script that has this package as a dependency:
+///
+///     const zplatform = @import("zplatform").add(b, .{ .target = target, .optimize = optimize });
+///     zplatform.addTo(app);
+pub fn add(b: *std.Build, options: Options) Added {
+    const target = options.target;
+    const android_target = target.result.abi.isAndroid();
+    const package = b.dependencyFromBuildZig(@This(), .{ .target = target, .optimize = options.optimize });
+    const p = package.builder;
+    const ndk = if (android_target) options.android_ndk orelse android.findNdk(p) else null;
+    const refused: ?[]const u8 = if (android_target and ndk == null) android.no_ndk else null;
+    var added: Added = .{
+        .module = undefined,
+        .library = null,
+        .libc = if (ndk) |folder| android.libcFile(p, folder, target.result) else null,
+        .java = null,
+    };
+    switch (options.sdl) {
+        .vendored => {
+            const sdl = p.dependency("sdl", .{});
+            if (android_target) added.java = android.java(sdl);
+            // The module a plain dependency has, unless this one differs.
+            if (options.android_ndk == null and !options.gdk) {
+                added.module = package.module("zplatform");
+                added.library = package.artifact("SDL3");
+                return added;
+            }
+            var source = sdl_build.platform(p, sdl, target, options.optimize, .{ .ndk = options.android_ndk });
+            if (options.gdk) source.refused = "the vendored SDL is not built for Microsoft's GDK: give `add` an SDL that is, as `sdl`";
+            added.library = sdl_build.compile(p, source);
+            added.module = handedIn(p, options, sdl_target.module(p, options.gdk));
+        },
+        .library => |library| {
+            added.module = handedIn(p, options, sdl_target.over(p, library.headers, options.gdk, refused));
+            if (library.file) |file| added.module.addObjectFile(file);
+        },
+        .source => |given| {
+            var source = given;
+            // Without it Zig has no C library to compile a port's C with.
+            if (source.libc == null) source.libc = added.libc else added.libc = source.libc;
+            if (source.refused == null) source.refused = refused;
+            added.library = sdl_build.compile(p, source);
+            added.module = handedIn(p, options, sdl_target.over(p, source.headers, options.gdk, refused));
+        },
+    }
+    if (added.library) |library| added.module.linkLibrary(library);
+    sdl_build.addSystem(p, added.module, target, ndk);
+    return added;
+}
+
+/// The headers and the export list of an SDL, for `checkAbi`.
+pub const Headers = abi.Headers;
+
+/// A step that compares every declaration of zplatform's raw layer with the
+/// headers of an SDL of your own, as `target` reads them, and fails with the
+/// first that differs or that its export list lacks. A newer SDL's version and
+/// the functions only it has are no difference. It compiles, and links and runs
+/// nothing. For a target Zig has no C headers for, name one that has them and
+/// lays out C types the same way.
+pub fn checkAbi(b: *std.Build, target: std.Build.ResolvedTarget, headers: Headers) *std.Build.Step {
+    const p = b.dependencyFromBuildZig(@This(), .{ .target = target, .optimize = .debug }).builder;
+    return &abi.addCheck(p, p, headers, target, .debug).declarations.step;
+}
+
+/// The module `zplatform` for `add`, without an SDL to link. `p` is this
+/// package's builder.
+fn handedIn(p: *std.Build, options: Options, told: *std.Build.Module) *std.Build.Module {
+    return p.createModule(.{
+        .root_source_file = p.path("src/zplatform.zig"),
+        .target = options.target,
+        .optimize = options.optimize,
+        .imports = imports(p, options.target, options.optimize, told),
+    });
+}
+
+/// What zplatform imports. `told` says what Zig's target does not.
+fn imports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, told: *std.Build.Module) []const std.Build.Module.Import {
+    return b.graph.arena.dupe(std.Build.Module.Import, &.{
+        .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
+        .{ .name = "sdl_target", .module = told },
+    }) catch @panic("OOM");
 }
 
 /// The file to sign of `program`, which a build script links for an iOS device:
@@ -84,7 +239,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     // The tests of what builds and checks zplatform, none of which ships. They
     // are Debug in every mode, which compiles far sooner.
-    const tool_tests = b.step("tool-tests", "Test the build's own programs: SDL's configuration on Linux and its headers, an iOS program's memory pages, the header harvester, the ABI drift program, the msvc runtime check and the ledger's std names");
+    const tool_tests = b.step("tool-tests", "Test the build's own programs: SDL's configuration on Linux and its headers and on Android, an iOS program's memory pages, an SDL from elsewhere, the header harvester, the ABI drift program, the msvc runtime check and the ledger's std names");
     if (!package_alone and !(landing and b.graph.host.result.os.tag == .windows and suite_abi == null)) test_step.dependOn(tool_tests);
 
     //=====================================================================
@@ -97,7 +252,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         .root_module = testsModule(b, p, target, optimize),
     });
     tests.root_module.linkLibrary(package.artifact("SDL3"));
-    sdl_build.addAppleSdk(p, tests.root_module, target);
+    sdl_build.linkSystem(p, tests, target);
     // The library and the module every program below links and imports.
     // preflight instruments the test programs' Zig and no more. Without SDL's
     // own C instrumented, ThreadSanitizer sees none of SDL's atomics and
@@ -219,6 +374,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
         }),
     });
+    sdl_build.linkSystem(p, gpu_warp, target);
     const gpu_warp_step = b.step("gpu-warp", "Prove SDL's D3D12 GPU backend renders on the adapter a Windows host has, WARP on a GPU-less runner (compile only off Windows)");
     if (target.result.os.tag == .windows and canRun(b, target.result)) {
         const run = b.addRunArtifact(gpu_warp);
@@ -277,6 +433,7 @@ pub fn dev(b: *std.Build, tools: type) void {
                 .imports = &.{.{ .name = "zplatform", .module = package.module("zplatform") }},
             }),
         });
+        sdl_build.linkSystem(p, example, target);
         instrument(b, p, example.root_module);
         if (canRun(b, target.result)) {
             const run = b.addRunArtifact(example);
@@ -306,17 +463,21 @@ pub fn dev(b: *std.Build, tools: type) void {
     const both: []const *std.Build.Step = &.{ abi_step, test_step };
     const own = optimize == .debug and (hostSystem(target) or !isListed(target.result));
     addAbi(b, p, sdl, if (own) both else both[0..1], target, optimize);
+    const no_android = addNoAndroid(b, p);
     if (hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
-        if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag and !sanitizesThreads(b);
+        if (other.result.abi.isAndroid()) if (no_android) |step| {
+            for (if (mine) both else both[0..1]) |asked| asked.dependOn(step);
+        };
+        if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         addAbi(b, p, sdl, if (mine) both else both[0..1], other, optimize);
     };
     // What only Android, iOS and the GDK have: the declarations against SDL's
     // header read as each of them reads it, and the wrappers compiled for
     // each. Compiled alone, on any host, so also where iOS is not built.
     if (hostSystem(target)) for (abi.platforms) |platform| {
-        const check = abi.addPlatformCheck(b, p, sdl, platform, optimize);
+        const check = abi.addPlatformCheck(b, p, .of(sdl), platform, optimize);
         for ([_]*std.Build.Step{ abi_step, host_free }) |step| {
             step.dependOn(&check.declarations.step);
             step.dependOn(&check.calls.step);
@@ -340,7 +501,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = .debug,
         }),
     });
-    const drift_inputs = abi.inputs(b, p, sdl, b.graph.host, optimize, null);
+    const drift_inputs = abi.inputs(b, p, .of(sdl), b.graph.host, optimize, null);
     const drift = b.addRunArtifact(drift_program);
     drift.addArg(b.graph.zig_exe);
     drift.addDirectoryArg2(p.path("."), .{});
@@ -369,7 +530,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     });
     smoke.root_module.addCSourceFile(.{ .file = p.path("tests/smoke.c"), .flags = sdl_build.withSysroot(p, sdl_build.appleSdk(p, target.result), &.{ "-Wall", "-Wextra" }) });
     smoke.root_module.linkLibrary(smoke_lib);
-    sdl_build.addAppleSdk(p, smoke.root_module, target);
+    sdl_build.linkSystem(p, smoke, target);
     // SDL's sanitized C calls the UBSan runtime, which Zig links only into a
     // sanitized compilation; this C-only executable has to ask for it.
     smoke.bundle_ubsan_rt = true;
@@ -383,28 +544,52 @@ pub fn dev(b: *std.Build, tools: type) void {
     // which the release tier runs on every host.
     if (optimize == .safe and !package_alone) test_step.dependOn(smoke_step);
 
-    // A macOS or iOS target needs Apple's SDK, which only a Mac has, so the
-    // release tier's cross job (on Linux) leaves them out: a Mac's own run
-    // links an example for the other macOS architecture, and for an iOS device
-    // and the simulator where it has Xcode, in ReleaseSafe as above. Linked, as
-    // a library alone does not show a symbol the system lacks. An Intel Mac,
-    // which is slower, builds them in Debug: what it shows is that an Intel Mac
-    // builds them.
-    if (optimize == .safe and hostSystem(target)) for (package_targets) |query| {
+    // What only an SDK or the NDK builds is linked by the release tier on the
+    // host that has one: a Mac an example for the other macOS architecture and,
+    // with Xcode, for an iOS device and the simulator, and a Linux host with an
+    // NDK one for Android. Linked, as a library alone does not show a symbol the
+    // system lacks. An Intel Mac, which is slower, builds them in Debug: what it
+    // shows is that an Intel Mac builds them. `zig build sdks` links in any mode
+    // all that this host builds.
+    const sdks_step = b.step("sdks", "Link an example for the other macOS architecture, for iOS and for Android, where this host has their SDKs");
+    // By its own name it is asked for, so there a host without an NDK fails.
+    const android_step = b.step("android", "Link an example for Android on aarch64 and x86_64, with Google's NDK");
+    if (no_android != null) android_step.dependOn(&b.addFail("zplatform: " ++ android.no_ndk).step);
+    if (hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
-        if (!other.result.os.tag.isDarwin() or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
-        const mode: std.lang.Optimize = if (b.graph.host.result.cpu.arch == .x86_64) .debug else optimize;
-        const there = b.dependency("zplatform", .{ .target = other, .optimize = mode });
-        const example = b.addExecutable(.{
-            .name = b.fmt("callbacks-{t}-{t}-{t}", .{ other.result.cpu.arch, other.result.os.tag, other.result.abi }),
-            .root_module = b.createModule(.{
-                .root_source_file = p.path("examples/callbacks.zig"),
-                .target = other,
-                .optimize = mode,
-                .imports = &.{.{ .name = "zplatform", .module = there.module("zplatform") }},
-            }),
-        });
-        if (ios.isDevice(other.result)) ios.checkPages(p, example, test_step) else dependOnLinked(test_step, example);
+        const to_android = other.result.abi.isAndroid();
+        if (!other.result.os.tag.isDarwin() and !to_android) continue;
+        const both_steps: []const *std.Build.Step = &.{ sdks_step, test_step };
+        const mine = optimize == .safe and abiOwner(other.result) == b.graph.host.result.os.tag;
+        if (to_android) if (no_android) |step| {
+            for (if (mine) both_steps else both_steps[0..1]) |asked| asked.dependOn(step);
+        };
+        if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
+        const mode: std.lang.Optimize = if (b.graph.host.result.cpu.arch == .x86_64 and !to_android) .debug else optimize;
+        const name = b.fmt("callbacks-{t}-{t}-{t}", .{ other.result.cpu.arch, other.result.os.tag, other.result.abi });
+        const root = b.createModule(.{ .root_source_file = p.path("examples/callbacks.zig"), .target = other, .optimize = mode });
+        const example = if (to_android)
+            b.addLibrary(.{ .name = name, .linkage = .dynamic, .root_module = root })
+        else
+            b.addExecutable(.{ .name = name, .root_module = root });
+        // A shared library may leave symbols to its loader. Android's has no
+        // others than those of the libraries it names.
+        if (to_android) example.link_z_defs = true;
+        add(b, .{ .target = other, .optimize = mode }).addTo(example);
+        if (to_android) {
+            android.checkPages(p, example, android_step);
+            // A port's C takes the NDK's C library from `add`, as it names none.
+            const port = add(b, .{ .target = other, .optimize = mode, .sdl = .{ .source = portSdl(p, sdl, other, mode) } });
+            dependOnLinked(android_step, port.library.?);
+        }
+        for (if (mine) both_steps else both_steps[0..1]) |step| {
+            if (ios.isDevice(other.result))
+                ios.checkPages(p, example, step)
+            else if (to_android)
+                android.checkPages(p, example, step)
+            else
+                dependOnLinked(step, example);
+        }
     };
 
     //=====================================================================
@@ -443,6 +628,60 @@ pub fn dev(b: *std.Build, tools: type) void {
         // Not one host's alone: a file may come out otherwise on another.
         tool_tests.dependOn(&run.step);
     }
+    // Android's half, as far as it goes without the NDK: the configuration
+    // for the lowest API level and the newest, and what reads an NDK's folder.
+    for ([_][]const u8{ "config_test", "libc_file", "ndk_version", "pages", "absence" }) |name| {
+        const run = b.addRunArtifact(b.addTest(.{
+            .name = b.fmt("android-{s}", .{name}),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path(b.fmt("build/android/{s}.zig", .{name})),
+                .target = preflight.toolTarget(b),
+                .optimize = .debug,
+            }),
+        }));
+        for ([_]u32{ 21, 36 }) |level| {
+            const android_target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .android, .android_api_level = level });
+            run.addDirectoryArg2(sdl_build.androidConfig(p, sdl, android_target), .{ .prefix = b.fmt("--preflight-env=ZPLATFORM_ANDROID_{d}=", .{level}) });
+        }
+        run.addDirectoryArg2(sdl.path("."), .{ .prefix = "--preflight-env=ZPLATFORM_SDL=" });
+        tool_tests.dependOn(&run.step);
+    }
+    addNoNdkTest(b, p, tool_tests);
+    tool_tests.dependOn(&b.addRunArtifact(b.addTest(.{
+        .name = "sdl-headers",
+        .root_module = b.createModule(.{
+            .root_source_file = p.path("build/headers.zig"),
+            .target = preflight.toolTarget(b),
+            .optimize = .debug,
+        }),
+    })).step);
+    // `add` over an SDL from elsewhere, in both its shapes, which no target of
+    // this package's takes: one that is built already, and one to compile. The
+    // first is the package's own library handed in as if it were another's,
+    // under the consumer's program.
+    if (hostSystem(target)) {
+        const shapes = [_]struct { name: []const u8, program: []const u8, sdl: Sdl }{
+            .{ .name = "library", .program = "ci/consumer.zig", .sdl = .{ .library = .{
+                .headers = sdl.path("include"),
+                .file = package.artifact("SDL3").getEmittedBin(),
+            } } },
+            .{ .name = "source", .program = "ci/given_sdl.zig", .sdl = .{ .source = portSdl(p, sdl, target, optimize) } },
+        };
+        for (shapes) |given_sdl| {
+            const program = b.addExecutable(.{
+                .name = b.fmt("given-{s}", .{given_sdl.name}),
+                .root_module = b.createModule(.{ .root_source_file = p.path(given_sdl.program), .target = target, .optimize = optimize }),
+            });
+            add(b, .{ .target = target, .optimize = optimize, .sdl = given_sdl.sdl }).addTo(program);
+            // A library that is built already does not say what it links, so the
+            // program names it: here what this package's own says.
+            if (given_sdl.sdl == .library) linkAsSdl(program.root_module, package.artifact("SDL3").root_module);
+            const run = b.addRunArtifact(program);
+            run.expectExitCode(0);
+            tool_tests.dependOn(&run.step);
+        }
+    }
+
     const page = b.addRunArtifact(b.addExecutable(.{
         .name = "linux-config",
         .root_module = b.createModule(.{ .root_source_file = p.path("build/linux/page.zig"), .target = preflight.toolTarget(b) }),
@@ -630,7 +869,7 @@ fn addAbi(
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
 ) void {
-    const check = abi.addCheck(b, package, sdl, target, optimize);
+    const check = abi.addCheck(b, package, .of(sdl), target, optimize);
     const run: ?*std.Build.Step.Run = if (canRun(b, target.result)) b.addRunArtifact(check.macros) else null;
     for (steps) |step| {
         step.dependOn(&check.declarations.step);
@@ -670,6 +909,20 @@ fn testsModule(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, o
     return module;
 }
 
+/// An SDL as the owner of a port hands one in: one file of SDL's and one of its
+/// own (ci/given_sdl.c).
+fn portSdl(p: *std.Build, sdl: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) Source {
+    const port = commonSdl(p, target, optimize, .{
+        .root = sdl.path(""),
+        .revision = "a port's",
+        .files = &.{"stdlib/SDL_crc32.c"},
+    });
+    port.config.addValue("SDL_THREADS_DISABLED", u1, 1);
+    const flags = sdl_build.withSysroot(p, sdl_build.appleSdk(p, target.result), &.{ "-Wall", "-Wextra", "-Werror" });
+    port.module.addCSourceFile(.{ .file = p.path("ci/given_sdl.c"), .flags = flags });
+    return port;
+}
+
 /// A program that runs each of its cases in a child of its own and judges how
 /// the child ended: src/testing/<name>_death.zig, run in `step`, or linked
 /// where the host cannot run the target.
@@ -692,6 +945,7 @@ fn addDeathTest(
         }),
     });
     instrument(b, p, program.root_module);
+    sdl_build.linkSystem(p, program, target);
     if (canRun(b, target.result)) {
         const run = b.addRunArtifact(program);
         run.expectExitCode(0);
@@ -716,6 +970,48 @@ fn instrument(b: *std.Build, p: *std.Build, program: *std.Build.Module) void {
     program.sanitize_thread = true;
     program.link_libc = true;
     program.addCSourceFile(.{ .file = p.path("src/testing/thread_sanitizer.c"), .flags = &.{ "-Wall", "-Wextra" } });
+}
+
+/// Links to `program` the system's libraries and frameworks that `sdl` links.
+fn linkAsSdl(program: *std.Build.Module, sdl: *std.Build.Module) void {
+    for (sdl.frameworks.keys(), sdl.frameworks.values()) |name, options| program.linkFramework(name, options);
+    for (sdl.link_objects.items) |object| switch (object) {
+        .system_lib => |library| program.linkSystemLibrary(library.name, .{}),
+        else => {},
+    };
+}
+
+/// What stands in for the checks of Android where no NDK is found, or null where
+/// one is (`build/android/absence.zig`).
+fn addNoAndroid(b: *std.Build, p: *std.Build) ?*std.Build.Step {
+    const why = "zplatform: not checked for Android: no example is linked, and SDL's header is not compared as Android reads it. " ++ android.no_ndk;
+    switch (android.onThisHost(b)) {
+        .check => return null,
+        .fail => return &b.addFail(why).step,
+        .say => {},
+    }
+    const run = b.addRunArtifact(b.addExecutable(.{
+        .name = "left-out",
+        .root_module = b.createModule(.{ .root_source_file = p.path("ci/left_out.zig"), .target = b.graph.host, .optimize = .debug }),
+    }));
+    run.addArg(why);
+    run.has_side_effects = true;
+    return &run.step;
+}
+
+/// Builds the package for Android in an environment that names no NDK: it is
+/// refused, with every place that was looked at.
+fn addNoNdkTest(b: *std.Build, p: *std.Build, step: *std.Build.Step) void {
+    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build", "-Dtarget=aarch64-linux-android", "--cache-dir" });
+    run.setName("android without an NDK");
+    _ = run.addOutputDirectoryArg2("cache", .{});
+    run.setCwd(p.path("."));
+    for ([_][]const u8{ "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_HOME", "ANDROID_SDK_ROOT" }) |name| run.removeEnvironmentVariable(name);
+    run.expectExitCode(1);
+    run.expectStdErrMatch("zplatform: " ++ android.no_ndk);
+    // It reads the build's own files, which this build does not see.
+    run.has_side_effects = true;
+    step.dependOn(&run.step);
 }
 
 /// For a target of Apple's, compiles a C file as SDL's are while `SDKROOT` names
@@ -747,6 +1043,8 @@ const package_targets = [_]std.Target.Query{
     .{ .cpu_arch = .x86_64, .os_tag = .macos },
     .{ .cpu_arch = .aarch64, .os_tag = .ios },
     .{ .cpu_arch = .aarch64, .os_tag = .ios, .abi = .simulator },
+    .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .android },
+    .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .android },
     .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
     .{ .cpu_arch = .aarch64, .os_tag = .windows, .abi = .gnu },
     .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc },
@@ -754,12 +1052,14 @@ const package_targets = [_]std.Target.Query{
 
 /// Whether this host builds `target`: a macOS target needs Apple's SDK and an
 /// msvc one the Windows SDK, each only on its own system (build/sdl.zig). An
-/// iOS target needs the SDK that comes with Xcode, which a Mac may lack.
+/// iOS target needs the SDK that comes with Xcode, which a Mac may lack, and an
+/// Android target Google's NDK, which any host may have.
 fn hostBuilds(b: *std.Build, target: std.Target) bool {
     const host = b.graph.host.result.os.tag;
     if (target.os.tag == .macos) return host == .macos;
     if (target.os.tag == .ios) return sdl_build.appleSdk(b, target) != null;
     if (target.os.tag == .windows and target.abi == .msvc) return host == .windows;
+    if (target.abi.isAndroid()) return android.findNdk(b) != null;
     return true;
 }
 
@@ -790,8 +1090,9 @@ fn dependOnLinked(step: *std.Build.Step, program: *std.Build.Step.Compile) void 
     step.dependOn(&program.step);
 }
 
-/// Whether this host runs `target`: the host's OS and CPU.
+/// Whether this host runs `target`: the host's OS and CPU. Android is Linux to
+/// Zig, and its programs need Android's C library.
 fn canRun(b: *std.Build, target: std.Target) bool {
     const host = b.graph.host.result;
-    return target.os.tag == host.os.tag and target.cpu.arch == host.cpu.arch;
+    return target.os.tag == host.os.tag and target.cpu.arch == host.cpu.arch and target.abi.isAndroid() == host.abi.isAndroid();
 }

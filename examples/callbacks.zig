@@ -2,6 +2,7 @@
 //! takes too: a square that follows a finger or the mouse. The build runs it
 //! on SDL's dummy video driver and the software renderer, where it ends after
 //! its frames; on a phone it runs until the system ends it.
+const builtin = @import("builtin");
 const zplatform = @import("zplatform");
 
 // --- README:callbacks ---
@@ -74,5 +75,10 @@ pub fn main() !void {
 
 fn start() !void {
     try app.run(Square, {});
+}
+
+// Android has no `main`: SDL's Java calls the library's `SDL_main`.
+comptime {
+    if (builtin.target.abi.isAndroid()) app.exportMain(start, .{});
 }
 // --- README:callbacks ---
