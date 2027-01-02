@@ -26,21 +26,21 @@ whole gate as CI does. The `test` step holds:
 - in ReleaseSafe, the C smoke test, a C program over SDL's own API against
   an SDL built with Zig's C sanitizer, both in Debug whatever the mode
   (`zig build smoke`), and an example linked for what only an SDK builds: on a
-  Mac for the other macOS architecture and, with Xcode, for an iOS device and
-  the simulator, which an Intel Mac builds in Debug; on a Linux host with an NDK
-  for Android, as the shared library an app loads. The one for an iOS device is
-  checked for whole memory pages, without which no phone starts it. `zig build
-  sdks` links in any mode all of them that the host builds;
+  Linux host with an NDK for Android, as the shared library an app loads; on an
+  Intel Mac for the other macOS architecture and, with Xcode, for an iOS device
+  and the simulator, in Debug. On Apple silicon those of Apple's are a step of
+  their own, `zig build apple-links`, as each compiles all of SDL again. The one
+  for an iOS device is checked for whole memory pages, without which no phone
+  starts it. `zig build sdks` links in any mode all of them that the host builds;
 - the build's own tests, in Debug whatever the mode, as they test nothing that
   ships: SDL's configuration on Linux and on Android, the Linux headers and the
   files of `third_party/` they come from (below), `add` over an SDL from
-  elsewhere in both its forms (`ci/given_sdl.zig`), linked for Linux and Windows
-  too on any host, the header harvester's, the
-  ABI drift program's, and the std names the ledger gives as
-  replacements. On a Mac with Xcode, a C file is compiled for each of Apple's
+  elsewhere in both its forms, the header harvester's, the ABI drift program's,
+  and the std names the ledger gives as replacements. On a Mac with Xcode, a C file is compiled for each of Apple's
   targets while `SDKROOT` names another system's SDK;
 - on Linux, the checks whose result no host changes: the probes of that
-  configuration built for every Linux target, the misuses that must not
+  configuration built for every Linux target, `add` over an SDL from elsewhere
+  linked for Linux and Windows (`ci/given_sdl.zig`), the misuses that must not
   compile, and the package's tests analysed for the msvc ABI, where every C
   enum is signed. With them, what only Android, iOS or the GDK has: the declarations against SDL's header read
   as each platform reads it (`src/testing/abi_platform.zig`), and every
@@ -69,9 +69,13 @@ the slowest machine. Each program and the suites that run it:
 | the examples | every suite | every suite but the Intel Mac's |
 | the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `linux-third_party`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`, `sysroot`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
 | the C smoke test | none | every ReleaseSafe suite but the Intel Mac's |
-| an example linked for the other macOS architecture and the two iOS targets | none | both Macs' ReleaseSafe suites |
+| an example linked for the other macOS architecture and the two iOS targets | none | the job `Apple links`; the Intel Mac's suite |
 | the ABI check | Linux, macOS, Windows gnu, each its share | the Debug suites, each its share |
 | `host-free` | Linux | every suite on Linux for the runner's own target, but ThreadSanitizer's |
+
+The job `Apple links` is ReleaseSafe alone: what it can find is a symbol or a
+framework that the target lacks, which no mode adds, and a Debug build of the
+same links is the Intel Mac's.
 
 Without `-Dsuite`, only the mode, the host and the target decide what the step
 holds, as said above.

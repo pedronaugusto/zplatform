@@ -47,8 +47,8 @@
       "name": "release",
       "dispatch": true,
       "at_once": {
-        "jobs": 14,
-        "macos": 1
+        "jobs": 15,
+        "macos": 2
       },
       "jobs": [
         {
@@ -102,6 +102,11 @@
           "work": "a31526b41b87f483b4e5fff6870e8eae7251adf548f7b922466802d2c5a8c133"
         },
         {
+          "name": "Apple links",
+          "os": "macos-latest",
+          "work": "80353c32d2e4e70e5d4ab5566de5caca89dcebb484dfe21b6d3a4d1b55cdd03d"
+        },
+        {
           "name": "D3D12 on WARP",
           "os": "windows-latest",
           "work": "1baece2bf64278150290ead00b9a0d1419eba1f857d95badf3463c8a4a489561"
@@ -127,8 +132,8 @@
       "name": "nightly",
       "dispatch": true,
       "at_once": {
-        "jobs": 16,
-        "macos": 2
+        "jobs": 17,
+        "macos": 3
       },
       "jobs": [
         {
@@ -185,6 +190,11 @@
           "name": "hardened-tsan",
           "os": "ubuntu-latest",
           "work": "8b30f5093fdefe068ca4871522294d2fdb55fd8a4d20c74e97bab43edbbff63f"
+        },
+        {
+          "name": "Apple links",
+          "os": "macos-latest",
+          "work": "80353c32d2e4e70e5d4ab5566de5caca89dcebb484dfe21b6d3a4d1b55cdd03d"
         },
         {
           "name": "ABI drift",

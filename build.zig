@@ -556,24 +556,30 @@ pub fn dev(b: *std.Build, tools: type) void {
     // host that has one: a Mac an example for the other macOS architecture and,
     // with Xcode, for an iOS device and the simulator, and a Linux host with an
     // NDK one for Android. Linked, as a library alone does not show a symbol the
-    // system lacks. An Intel Mac, which is slower, builds them in Debug: what it
-    // shows is that an Intel Mac builds them. `zig build sdks` links in any mode
-    // all that this host builds.
+    // system lacks. Each of Apple's compiles all of SDL again, so on Apple
+    // silicon they are a step, and a hosted job, of their own
+    // (ci/workflow.json). An Intel Mac has them among its tests, and in Debug,
+    // as it is slower: what it shows is that an Intel Mac builds them. `zig
+    // build sdks` links in any mode all that this host builds.
     const sdks_step = b.step("sdks", "Link an example for the other macOS architecture, for iOS and for Android, where this host has their SDKs");
-    // By its own name it is asked for, so there a host without an NDK fails.
+    const apple_step = b.step("apple-links", "Link an example for the other macOS architecture and for iOS, on a Mac with Xcode");
+    // By its own name each is asked for, so there a host that cannot fails.
     const android_step = b.step("android", "Link an example for Android on aarch64 and x86_64, with Google's NDK");
     if (no_android != null) android_step.dependOn(&b.addFail("zplatform: " ++ android.no_ndk).step);
     if (hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
         const to_android = other.result.abi.isAndroid();
         if (!other.result.os.tag.isDarwin() and !to_android) continue;
-        const both_steps: []const *std.Build.Step = &.{ sdks_step, test_step };
-        const mine = optimize == .safe and abiOwner(other.result) == b.graph.host.result.os.tag;
+        const intel = b.graph.host.result.cpu.arch == .x86_64;
+        const mine = optimize == .safe and abiOwner(other.result) == b.graph.host.result.os.tag and (to_android or intel);
+        const steps: []const *std.Build.Step = if (to_android) &.{ sdks_step, test_step } else &.{ sdks_step, apple_step, test_step };
+        const asking = if (mine) steps else steps[0 .. steps.len - 1];
         if (to_android) if (no_android) |step| {
-            for (if (mine) both_steps else both_steps[0..1]) |asked| asked.dependOn(step);
+            for (asking) |asked| asked.dependOn(step);
         };
+        if (!to_android and !hostBuilds(b, other.result)) apple_step.dependOn(&b.addFail(b.fmt("zplatform: this host does not link for {t}-{t}: that takes a Mac with Xcode", .{ other.result.cpu.arch, other.result.os.tag })).step);
         if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
-        const mode: std.lang.Optimize = if (b.graph.host.result.cpu.arch == .x86_64 and !to_android) .debug else optimize;
+        const mode: std.lang.Optimize = if (intel and !to_android) .debug else optimize;
         const name = b.fmt("callbacks-{t}-{t}-{t}", .{ other.result.cpu.arch, other.result.os.tag, other.result.abi });
         const root = b.createModule(.{ .root_source_file = p.path("examples/callbacks.zig"), .target = other, .optimize = mode });
         const example = if (to_android)
@@ -604,7 +610,7 @@ pub fn dev(b: *std.Build, tools: type) void {
             linkAsSdl(built.root_module, lib.root_module);
             dependOnLinked(android_step, built);
         }
-        for (if (mine) both_steps else both_steps[0..1]) |step| {
+        for (asking) |step| {
             if (ios.isDevice(other.result))
                 ios.checkPages(p, example, step)
             else if (to_android)
@@ -707,7 +713,8 @@ pub fn dev(b: *std.Build, tools: type) void {
             tool_tests.dependOn(&run.step);
         }
         // Both again for the systems that any host links for, with the small SDL:
-        // what a host has by itself hides what is not said.
+        // what a host has by itself hides what is not said. Each names its
+        // target, so no host changes the result.
         for ([_]std.Target.Query{
             .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
             .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl },
@@ -724,7 +731,7 @@ pub fn dev(b: *std.Build, tools: type) void {
                     .root_module = b.createModule(.{ .root_source_file = p.path("ci/given_sdl.zig"), .target = other, .optimize = optimize }),
                 });
                 add(b, .{ .target = other, .optimize = optimize, .sdl = given_sdl }).addTo(program);
-                dependOnLinked(tool_tests, program);
+                dependOnLinked(host_free, program);
             }
         }
     }

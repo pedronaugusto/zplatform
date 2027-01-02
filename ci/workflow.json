@@ -49,6 +49,21 @@
       ]
     },
     {
+      "name": "Apple links",
+      "step": "apple-links",
+      "args": [
+        "-Doptimize=safe"
+      ],
+      "timeout": 15,
+      "os": [
+        "macos-latest"
+      ],
+      "tiers": [
+        "release",
+        "nightly"
+      ]
+    },
+    {
       "name": "ABI drift",
       "step": "abi-drift",
       "tiers": [
