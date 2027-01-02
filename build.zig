@@ -577,7 +577,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         if (to_android) if (no_android) |step| {
             for (asking) |asked| asked.dependOn(step);
         };
-        if (!to_android and !hostBuilds(b, other.result)) apple_step.dependOn(&b.addFail(b.fmt("zplatform: this host does not link for {t}-{t}: that takes a Mac with Xcode", .{ other.result.cpu.arch, other.result.os.tag })).step);
+        if (!to_android and !hostBuilds(b, other.result)) apple_step.dependOn(hostRefusal(b, b.fmt("zplatform: this host does not link for {t}-{t}: that takes a Mac with Xcode", .{ other.result.cpu.arch, other.result.os.tag })));
         if (!hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         const mode: std.lang.Optimize = if (intel and !to_android) .debug else optimize;
         const name = b.fmt("callbacks-{t}-{t}-{t}", .{ other.result.cpu.arch, other.result.os.tag, other.result.abi });
@@ -769,11 +769,8 @@ pub fn dev(b: *std.Build, tools: type) void {
     tool_tests.dependOn(&b.addRunArtifact(std_names).step);
 
     if (refused) {
-        const fail = b.addFail("zplatform: -Dsuite-abi=msvc needs the Windows SDK, which only a Windows host has");
-        // The name preflight's lint knows a refusal of this host by, which it
-        // reports for no job of another system.
-        fail.step.name = "preflight: refused on this host";
-        for ([_]*std.Build.Step{ test_step, examples_step, abi_step, smoke_step, gpu_warp_step }) |step| step.dependOn(&fail.step);
+        const fail = hostRefusal(b, "zplatform: -Dsuite-abi=msvc needs the Windows SDK, which only a Windows host has");
+        for ([_]*std.Build.Step{ test_step, examples_step, abi_step, smoke_step, gpu_warp_step }) |step| step.dependOn(fail);
     }
 
     //=====================================================================
@@ -1103,6 +1100,14 @@ const package_targets = [_]std.Target.Query{
     .{ .cpu_arch = .aarch64, .os_tag = .windows, .abi = .gnu },
     .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc },
 };
+
+/// A step that fails with `message` as this host cannot do what it stands for. preflight's
+/// lint knows it by its name, and reports it for no job of another system.
+fn hostRefusal(b: *std.Build, message: []const u8) *std.Build.Step {
+    const fail = b.addFail(message);
+    fail.step.name = "preflight: refused on this host";
+    return &fail.step;
+}
 
 /// Whether this host builds `target`: a macOS target needs Apple's SDK and an
 /// msvc one the Windows SDK, each only on its own system (build/sdl.zig). An
