@@ -121,7 +121,7 @@ A declaration the walk cannot classify is a compile error, never a pass. A
 declaration that is not `pub` (`thread.zig`'s `_beginthreadex`) is not walked.
 
 What the header shows on Android, iOS or the GDK alone has no C twin on a
-target of this package. `src/testing/abi_platform.zig` compares it, by the same
+desktop target. `src/testing/abi_platform.zig` compares it, by the same
 rules (`src/testing/abi_compare.zig`), with the header translated once for each
 of the three, with that platform's define set on a target Zig has C headers
 for. The names are read from the header's `#ifdef` blocks.
@@ -432,10 +432,10 @@ that names what replaces it: a `std.` path or a builtin (`@memmove`) for
 `std`, a `zplatform.` path for `superseded`. [docs/coverage.md](docs/coverage.md)
 has the rules.
 
-**One platform's functions.** A function SDL has on one of the targets this
-package builds, and only there, compiles on every target and fails with
+**One platform's functions.** A function SDL has on one of the desktop systems,
+and only there, compiles on every target and fails with
 `error.NotSupported` on the others. One SDL has only on Android, iOS or the
-GDK, for which this package builds no SDL, goes in that platform's namespace,
+GDK goes in that platform's namespace,
 `system.android`, `system.ios` or `system.gdk`, and its ledger entry says
 `.platform`. Its wrapper is a `pub inline fn` that begins by refusing any other
 target with `@compileError`, in the words "zplatform.system: android.name

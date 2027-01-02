@@ -590,7 +590,7 @@ fn convertIcon(icon: ?*Surface) Error!?*Surface {
 /// called that in the working directory
 /// (`src/tray/unix/SDL_tray.c:296`, `:337`).
 const icon_is_a_file = switch (builtin.target.os.tag) {
-    .macos, .windows => false,
+    .macos, .ios, .windows => false,
     else => true,
 };
 

@@ -16,7 +16,7 @@ const Abs = *const fn (c_int) callconv(.c) c_int;
 /// The C library each system ships, which every program has loaded already.
 const c_library: [:0]const u8 = switch (builtin.target.os.tag) {
     .windows => "msvcrt.dll",
-    .macos => "/usr/lib/libSystem.B.dylib",
+    .macos, .ios => "/usr/lib/libSystem.B.dylib",
     else => "libc.so.6",
 };
 

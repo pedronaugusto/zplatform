@@ -1,8 +1,8 @@
 //! The proof behind a ledger entry's `.platform`: SDL has the function on that
-//! platform alone, and no implementation of it on the targets this package
-//! builds (Linux, macOS and Windows, each for x86_64 and aarch64), read from
-//! SDL's own header and sources. So nothing is lost where the wrapper refuses
-//! to compile.
+//! platform alone, and no implementation of it on the desktop targets this
+//! package builds (Linux, macOS and Windows, each for x86_64 and aarch64), read
+//! from SDL's own header and sources. So nothing is lost where the wrapper
+//! refuses to compile.
 //!
 //! Two things must hold, on each of the three systems. No condition the proof
 //! reads names a processor, so one answer serves both of a system's targets.
@@ -40,12 +40,12 @@ pub const Sdl = struct {
 /// Windows and not on an Xbox.
 const System = enum { linux, macos, windows, android, ios, gdk };
 
-/// The systems this package builds for.
+/// The desktop systems this package builds for. It builds for iOS too, which
+/// is here as a platform with functions of its own (`Only`).
 const built = [_]System{ .linux, .macos, .windows };
 
-/// The platforms SDL has functions for alone, and which this package does
-/// not build it for. `ios` is every system SDL's headers call iOS, tvOS and
-/// visionOS among them.
+/// The platforms SDL has functions for alone. `ios` is every system SDL's
+/// headers call iOS, tvOS and visionOS among them.
 pub const Only = enum {
     android,
     ios,

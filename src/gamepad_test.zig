@@ -427,6 +427,7 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
         \\03000000aaaa0000dddd000000000000,zplatform io three,a:b0,platform:Linux,
         \\03000000aaaa0000eeee000000000000,zplatform io four,a:b0,platform:Windows,
         \\03000000aaaa0000ffff000000000000,zplatform io five,a:b0,
+        \\03000000aaaa0000abcd000000000000,zplatform io six,a:b0,platform:iOS,
         \\
     ;
     // A stream that fails after whole lines adds none of them; one it added
@@ -440,7 +441,7 @@ test "mappings: added, replaced, refused, listed, read from a stream and a file,
     defer io.close() catch {};
     const counted: usize = switch (builtin.target.os.tag) {
         .macos => 2,
-        .linux, .windows => 1,
+        .ios, .linux, .windows => 1,
         else => @compileError("count the lines above that name this platform"),
     };
     try expectEqual(counted, try gamepad.addMappingsFromIo(io));
@@ -551,6 +552,7 @@ test "a mapping with nothing after its name is refused, and a file's line of one
     // SDL finds the platform field anywhere in a line, in the name too.
     const line = try mappingFor(&text, guid, "platform:" ++ switch (builtin.target.os.tag) {
         .macos => "macOS",
+        .ios => "iOS",
         .linux => "Linux",
         .windows => "Windows",
         else => @compileError("name this platform as SDL_GetPlatform does"),

@@ -21,8 +21,13 @@ run with its defaults (and `SDL_HIDAPI_LIBUSB=OFF`) for aarch64-macos (Xcode
 SDK), x86_64-windows-gnu and aarch64-windows-gnu (Zig 0.17.1's mingw-w64
 headers). The `#define`s that `build/sdl.zig` generates for those targets are
 identical to CMake's, and its translation units are the ones CMake compiles:
-249 on macOS and 265 on Windows. The Linux values were not compared with a
-CMake run; `docs/linux-config.md` shows where each comes from.
+249 on macOS and 265 on Windows. For iOS its configure was run the same way on
+2027-01-02 with Xcode's SDKs, arm64 and a deployment target of 14.0. It gives a
+device and the simulator one configuration, and the 248 translation units, the
+keys and the frameworks `build/sdl.zig` lists for iOS are taken from it. The
+header this package generates there has every key as CMake's has it. The Linux
+values were not compared with a CMake run; `docs/linux-config.md` shows where
+each comes from.
 
 ## The files of the Linux build
 

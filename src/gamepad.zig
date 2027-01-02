@@ -944,6 +944,7 @@ pub fn setMapping(id: JoystickId, mapping: ?[:0]const u8) Error!void {
 /// out, so that there is text after the name (`expectFields`).
 const nothing_mapped = "*,*,platform:" ++ switch (builtin.target.os.tag) {
     .macos => "macOS",
+    .ios => "iOS",
     .windows => "Windows",
     else => "Linux",
 } ++ ",";

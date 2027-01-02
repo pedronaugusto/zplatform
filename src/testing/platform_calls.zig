@@ -1,8 +1,7 @@
 //! Every wrapper of what only Android, only iOS or only the GDK has,
-//! compiled for that platform's own target. No SDL is built for them, so
-//! nothing here runs: the build compiles this file once for each and links
-//! nothing (`build/abi.zig`), which proves that the wrappers compile where
-//! they exist.
+//! compiled for that platform's own target. Nothing here runs: the build
+//! compiles this file once for each and links nothing (`build/abi.zig`), so
+//! that any host proves that the wrappers compile where they exist.
 //!
 //! The functions are found by walking the platform's namespace, so a wrapper
 //! added there is compiled here. One that takes a context is generic and

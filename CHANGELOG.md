@@ -9,7 +9,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ### Added
 
+- SDL is built for iOS, iPhone and iPad: `aarch64-ios` for a device and
+  `aarch64-ios-simulator`, on a Mac with Xcode. The README's "iOS" section says
+  what an app needs, such as the Bluetooth text in its `Info.plist` when it
+  turns on SDL's hint for Steam Controllers. An example has run in the simulator
+  and on an iPhone. Android, tvOS, visionOS and the consoles are not
+  built yet.
+- `wholePages` in `build.zig` gives the file to sign of any program for an iOS
+  device: iOS starts none as Zig's linker leaves it.
 - The example `callbacks`, an app made of SDL's callbacks: the shape a phone needs.
+
+### Changed
+
+- A macOS target on a Mac without Apple's SDK is configured, and refused by name
+  as SDL is built.
 
 ## [0.4.0] - 2026-12-31
 

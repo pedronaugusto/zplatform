@@ -19,15 +19,16 @@ whole gate as CI does. The `test` step holds:
 - in Debug, the ABI check, as no mode changes what it compares: SDL's
   declarations compared while it compiles, and the macros run beside C's
   (BINDING.md, "The ABI check"). It is for the host and for the host's share
-  of the other targets: a Mac checks the other macOS architecture, a Windows
-  host the msvc ABI, which no other host builds, and a Linux host the rest. A
-  musl target's is checked where the tests are built for it. `zig build abi`
-  checks every target the host builds;
+  of the other targets: a Mac checks the other macOS architecture and, with
+  Xcode, the two iOS targets, a Windows host the msvc ABI, which no other host
+  builds, and a Linux host the rest. A musl target's is checked where the tests
+  are built for it. `zig build abi` checks every target the host builds;
 - in ReleaseSafe, the C smoke test, a C program over SDL's own API against
   an SDL built with Zig's C sanitizer, both in Debug whatever the mode
   (`zig build smoke`), and on
-  a Mac SDL built for the other macOS architecture, which an Intel Mac builds
-  in Debug;
+  a Mac an example linked for the other macOS architecture and, with Xcode, for
+  an iOS device and the simulator, which an Intel Mac builds in Debug. The one for
+  a device is checked for whole memory pages, without which no phone starts it;
 - the build's own tests, in Debug whatever the mode, as they test nothing that
   ships: SDL's configuration on Linux, the Linux headers and the files of
   `third_party/` they come from (below), the header harvester's, the ABI drift
@@ -62,7 +63,7 @@ the slowest machine. Each program and the suites that run it:
 | the examples | every suite | every suite but the Intel Mac's |
 | the build's own tests (`zig build tool-tests`: `linux-config`, `linux-configured`, `linux-third_party`, `harvest`, `std-names`, `abi-drift-tests`, `msvc-runtime-tests`) | Linux, macOS, Windows msvc | every suite but the Intel Mac's |
 | the C smoke test | none | every ReleaseSafe suite but the Intel Mac's |
-| SDL for the other macOS architecture | none | both Macs' ReleaseSafe suites |
+| an example linked for the other macOS architecture and the two iOS targets | none | both Macs' ReleaseSafe suites |
 | the ABI check | Linux, macOS, Windows gnu, each its share | the Debug suites, each its share |
 | `host-free` | Linux | every suite on Linux for the runner's own target, but ThreadSanitizer's |
 
@@ -332,7 +333,8 @@ arguments.
 ## What is not tested
 
 The functions only Android, iOS or the GDK have (`system.android`, `ios` and
-`gdk`) have never run: no SDL is built for those systems. That their wrappers
+`gdk`) have never run. Of those systems SDL is built for iOS alone, where an
+example has run by hand, in the simulator and on a phone, and no test has. That their wrappers
 compile there and that their declarations match SDL's header is checked. What
 they do is read from SDL's source: which error comes back, on which thread an
 answer comes, who releases a handle. Nor is a link against a real SDL checked,

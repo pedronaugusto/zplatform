@@ -7,6 +7,7 @@ test "the platform's name is SDL's for the target" {
     try headless.setUp();
     const expected = switch (builtin.target.os.tag) {
         .macos => "macOS",
+        .ios => "iOS",
         .linux => "Linux",
         .windows => "Windows",
         .freebsd => "FreeBSD",

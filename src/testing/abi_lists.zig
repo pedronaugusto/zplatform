@@ -139,7 +139,7 @@ fn exportedFunctions(a: std.mem.Allocator, text: []const u8) ![]const []const u8
 }
 
 /// The defines SDL's headers test before what only one platform has, and
-/// which no target of this package's sets.
+/// which no desktop target sets.
 const platform_defines = [_][]const u8{ "SDL_PLATFORM_ANDROID", "SDL_PLATFORM_IOS", "SDL_PLATFORM_GDK" };
 
 /// The text of each `#ifdef <define>` block of `text`, to its `#else` or its

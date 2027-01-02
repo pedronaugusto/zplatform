@@ -2,12 +2,13 @@ const std = @import("std");
 const sdl_build = @import("build/sdl.zig");
 const linux = @import("build/linux.zig");
 const abi = @import("build/abi.zig");
+const ios = @import("build/ios.zig");
 const probes = @import("build/linux/probes.zig");
 const sdl_target = @import("build/target.zig");
 
 /// The package: module `zplatform`, which links SDL 3.4.22 built from source,
-/// and the `SDL3` static library with SDL's public headers. The desktop
-/// targets, which are all it builds for, take no options beyond the target and
+/// and the `SDL3` static library with SDL's public headers. It builds for
+/// Linux, macOS, Windows and iOS, which take no options beyond the target and
 /// the optimize mode. A target that needs a kit of the user's would take its
 /// path through a function here, never as a `-D` option.
 pub fn build(b: *std.Build) void {
@@ -29,6 +30,16 @@ pub fn build(b: *std.Build) void {
     });
     module.linkLibrary(lib);
     sdl_build.addAppleSdk(b, module, target);
+}
+
+/// The file to sign of `program`, which a build script links for an iOS device:
+/// its segments are whole memory pages, as iOS wants them and Zig's linker does
+/// not leave them. For any other target it is the program's file as linked.
+/// It takes any program, one that does not use zplatform too:
+///
+///     b.getInstallStep().dependOn(&b.addInstallBinFile(@import("zplatform").wholePages(app), "app").step);
+pub fn wholePages(program: *std.Build.Step.Compile) std.Build.LazyPath {
+    return ios.wholePages(program.step.owner.dependencyFromBuildZig(@This(), .{}).builder, program);
 }
 
 /// zplatform's development, under preflight's gate: `bay test`, `bay ci`. The
@@ -73,7 +84,7 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     // The tests of what builds and checks zplatform, none of which ships. They
     // are Debug in every mode, which compiles far sooner.
-    const tool_tests = b.step("tool-tests", "Test the build's own programs: SDL's configuration on Linux and its headers, the header harvester, the ABI drift program, the msvc runtime check and the ledger's std names");
+    const tool_tests = b.step("tool-tests", "Test the build's own programs: SDL's configuration on Linux and its headers, an iOS program's memory pages, the header harvester, the ABI drift program, the msvc runtime check and the ledger's std names");
     if (!package_alone and !(landing and b.graph.host.result.os.tag == .windows and suite_abi == null)) test_step.dependOn(tool_tests);
 
     //=====================================================================
@@ -177,8 +188,9 @@ pub fn dev(b: *std.Build, tools: type) void {
     // The platform misuse checks: a call to a function that only Android,
     // only iOS or only the GDK has must fail to compile for this target, with
     // the error that says where it exists. Each case is a file of its own in
-    // src/testing/platform_misuse/.
+    // src/testing/platform_misuse/. A build for iOS leaves out iOS's own.
     for (platform_misuse) |misuse| {
+        if (std.mem.eql(u8, misuse.case, @tagName(target.result.os.tag))) continue;
         const check = b.addObject(.{
             .name = b.fmt("platform-misuse-{s}", .{misuse.case}),
             .root_module = b.createModule(.{
@@ -300,10 +312,9 @@ pub fn dev(b: *std.Build, tools: type) void {
         const mine = optimize == .debug and abiOwner(other.result) == b.graph.host.result.os.tag and !sanitizesThreads(b);
         addAbi(b, p, sdl, if (mine) both else both[0..1], other, optimize);
     };
-    // What only Android, iOS and the GDK have, for which this package builds
-    // no SDL: the declarations against SDL's header read as each of them
-    // reads it, and the wrappers compiled for each. Compiled alone, on any
-    // host.
+    // What only Android, iOS and the GDK have: the declarations against SDL's
+    // header read as each of them reads it, and the wrappers compiled for
+    // each. Compiled alone, on any host, so also where iOS is not built.
     if (hostSystem(target)) for (abi.platforms) |platform| {
         const check = abi.addPlatformCheck(b, p, sdl, platform, optimize);
         for ([_]*std.Build.Step{ abi_step, host_free }) |step| {
@@ -372,16 +383,28 @@ pub fn dev(b: *std.Build, tools: type) void {
     // which the release tier runs on every host.
     if (optimize == .safe and !package_alone) test_step.dependOn(smoke_step);
 
-    // A macOS target needs Apple's SDK, which only a Mac has, so the release
-    // tier's cross job (on Linux) leaves it out: a Mac's own run compiles
-    // the library for the other macOS architecture, in ReleaseSafe as above.
-    // An Intel Mac, which is slower, compiles it in Debug: what it shows is
-    // that an Intel Mac builds it.
+    // A macOS or iOS target needs Apple's SDK, which only a Mac has, so the
+    // release tier's cross job (on Linux) leaves them out: a Mac's own run
+    // links an example for the other macOS architecture, and for an iOS device
+    // and the simulator where it has Xcode, in ReleaseSafe as above. Linked, as
+    // a library alone does not show a symbol the system lacks. An Intel Mac,
+    // which is slower, builds them in Debug: what it shows is that an Intel Mac
+    // builds them.
     if (optimize == .safe and hostSystem(target)) for (package_targets) |query| {
         const other = b.resolveTargetQuery(query);
-        if (other.result.os.tag != .macos or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
+        if (!other.result.os.tag.isDarwin() or !hostBuilds(b, other.result) or sameTriple(other.result, target.result)) continue;
         const mode: std.lang.Optimize = if (b.graph.host.result.cpu.arch == .x86_64) .debug else optimize;
-        test_step.dependOn(&sdl_build.library(p, sdl, other, mode, .{}).step);
+        const there = b.dependency("zplatform", .{ .target = other, .optimize = mode });
+        const example = b.addExecutable(.{
+            .name = b.fmt("callbacks-{t}-{t}-{t}", .{ other.result.cpu.arch, other.result.os.tag, other.result.abi }),
+            .root_module = b.createModule(.{
+                .root_source_file = p.path("examples/callbacks.zig"),
+                .target = other,
+                .optimize = mode,
+                .imports = &.{.{ .name = "zplatform", .module = there.module("zplatform") }},
+            }),
+        });
+        if (ios.isDevice(other.result)) ios.checkPages(p, example, test_step) else dependOnLinked(test_step, example);
     };
 
     //=====================================================================
@@ -439,6 +462,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         }),
     });
     tool_tests.dependOn(&b.addRunArtifact(harvest_tests).step);
+    tool_tests.dependOn(&b.addRunArtifact(ios.pagesTests(p)).step);
     // The std names the ledger gives as replacements, looked up in std.
     const std_names = b.addTest(.{
         .name = "std-names",
@@ -623,7 +647,7 @@ fn addAbi(
 /// release tier, whose Windows and macOS suites are ReleaseSafe.
 fn abiOwner(target: std.Target) std.Target.Os.Tag {
     return switch (target.os.tag) {
-        .macos => .macos,
+        .macos, .ios => .macos,
         .windows => if (target.abi == .msvc or target.cpu.arch == .x86_64) .windows else .linux,
         else => .linux,
     };
@@ -699,16 +723,20 @@ const package_targets = [_]std.Target.Query{
     .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .gnu },
     .{ .cpu_arch = .aarch64, .os_tag = .macos },
     .{ .cpu_arch = .x86_64, .os_tag = .macos },
+    .{ .cpu_arch = .aarch64, .os_tag = .ios },
+    .{ .cpu_arch = .aarch64, .os_tag = .ios, .abi = .simulator },
     .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
     .{ .cpu_arch = .aarch64, .os_tag = .windows, .abi = .gnu },
     .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .msvc },
 };
 
 /// Whether this host builds `target`: a macOS target needs Apple's SDK and an
-/// msvc one the Windows SDK, each only on its own system (build/sdl.zig).
+/// msvc one the Windows SDK, each only on its own system (build/sdl.zig). An
+/// iOS target needs the SDK that comes with Xcode, which a Mac may lack.
 fn hostBuilds(b: *std.Build, target: std.Target) bool {
     const host = b.graph.host.result.os.tag;
     if (target.os.tag == .macos) return host == .macos;
+    if (target.os.tag == .ios) return sdl_build.appleSdk(b, target) != null;
     if (target.os.tag == .windows and target.abi == .msvc) return host == .windows;
     return true;
 }

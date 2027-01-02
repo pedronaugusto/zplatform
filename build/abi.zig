@@ -7,12 +7,14 @@
 //! compiled by C against the same headers.
 //!
 //! `addPlatformCheck` does the same for what only Android, iOS and the GDK
-//! have, which no target of this package shows.
+//! have, on any host. What iOS has, `addCheck` for an iOS target compares as
+//! well, where the host has Apple's SDK.
 const std = @import("std");
+const sdl_build = @import("sdl.zig");
 const sdl_target = @import("target.zig");
 
-/// A platform that has functions of its own and for which this package
-/// builds no SDL.
+/// A platform that has functions of its own, which the headers do not show on
+/// the desktop targets.
 pub const Platform = struct {
     /// The checks' name for it.
     name: []const u8,
@@ -93,6 +95,8 @@ pub fn inputs(
         .link_libc = true,
     });
     header.addIncludePath(sdl.path("include"));
+    // Zig ships macOS's C headers and not iOS's.
+    if (target.result.os.tag == .ios) if (sdl_build.appleSdk(b, target.result)) |sdk| header.addSystemIncludePath(sdl_build.sdkHeaders(b, sdk));
     header.defineCMacro("ZP_ABI_PROTOTYPES", "1");
     if (platform) |only| header.defineCMacro(only.macro, "1");
 
@@ -195,6 +199,7 @@ pub fn addCheck(
     // The shim proper: each wrapper calls SDL's macro, and stand-ins for the
     // SDL functions the macros call, since the check links no SDL.
     macros.root_module.addIncludePath(sdl.path("include"));
+    if (target.result.os.tag == .ios) sdl_build.addAppleSdk(b, macros.root_module, target);
     macros.root_module.addCSourceFile(.{ .file = shim, .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
     return .{ .declarations = declarations, .macros = macros };
 }

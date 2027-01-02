@@ -72,11 +72,11 @@ this package works around.
 No patches are planned. If one is ever needed, it goes in `patches/sdl`
 through retrofit, and its reason goes in `UPSTREAM.md`.
 
-### What gets compiled: SDL with no options on desktop
+### What gets compiled: SDL with no options
 
 A library has no build options that a consumer's build depends on. zplatform
-therefore compiles one SDL configuration per desktop target and offers no
-`-D` options. A target that needs a kit only its user has (a phone's, a
+therefore compiles one SDL configuration per target and offers no
+`-D` options. A target that needs a kit only its user has (Android's, a
 console's) would take its path through a function in `build.zig`, never as a
 `-D` option. (`-Dvulkan-driver` is of one test step alone, docs/testing.md.)
 What Zig's target cannot say, that a build is for Microsoft's GDK, is said in
@@ -109,10 +109,12 @@ one place, `build/target.zig`, which no option reaches (section 14).
     the method.
 
 The targets are Linux x86_64 and aarch64 (glibc; musl too, see below), macOS
-aarch64 and x86_64, and Windows x86_64 and aarch64 (gnu ABI, plus MSVC on
-x86_64). There is no CMake. `build/sdl.zig` and `build/linux.zig` list every
-translation unit explicitly per target, with no globs, and write SDL's
-`SDL_build_config.h` from a Zig table per OS.
+aarch64 and x86_64, Windows x86_64 and aarch64 (gnu ABI, plus MSVC on
+x86_64), and iOS aarch64, for a device and for the simulator. Android, tvOS,
+visionOS, the web and the consoles are not built yet. There is no CMake.
+`build/sdl.zig` and `build/linux.zig` list every translation unit explicitly
+per target, with no globs, and write SDL's `SDL_build_config.h` from a Zig
+table per OS.
 
 **Linux system headers.** SDL needs headers, but no libraries, from about
 twenty projects: libX11 and its extensions with xorgproto, xcb, xkbcommon,
@@ -157,6 +159,31 @@ macOS target therefore builds on a macOS host, with the SDK found by
 Linux or Windows host refuses a macOS target by name and does not fail halfway
 through.
 
+**iOS** shares with macOS the sources, keys and frameworks SDL's CMake gives
+both (`apple_*` in `build/sdl.zig`), and has lists of its own for the rest:
+UIKit for video and power, CoreMotion for sensors, CoreBluetooth for HIDAPI,
+and SDL's dummies for file dialogs, trays and haptic devices. Four things
+differ in the build:
+
+- The SDK is `iphoneos`, or `iphonesimulator` where the target's ABI says
+  simulator, and both come with Xcode alone. Without one the build is
+  configured and SDL's own step fails with the reason, as for macOS.
+- Zig ships C headers and a libSystem for macOS and none for iOS, so what
+  compiles C or links for iOS takes the SDK's (`addAppleSdk`). That includes
+  the SDK's `SubFrameworks` folder, which UIKit's libraries refer to and Zig's
+  linker does not search by itself. The SDK's libSystem is linked by the name
+  `System.B`, since for libc Zig links its own, in which a device's symbols are
+  missing.
+- libobjc is named, since nothing else links it there.
+- iOS starts a program on a device only when each segment but `__LINKEDIT` ends on
+  a 16 KB page, in memory and in the file. Zig's linker writes the exact sizes, as
+  its master did on 2027-01-02, and the simulator takes them, so only a device
+  shows it. `wholePages` in `build.zig` rounds them (`build/ios/pages.zig`), on
+  any program, before it is signed. The Macs' suites check what it makes, and fail
+  once Zig's own file needs nothing, so that the step goes then.
+
+An example has run in the simulator and on an iPhone 13, with iOS 27.2.
+
 **Windows** gnu builds use the mingw headers Zig ships (D3D11, D3D12, DXGI,
 XInput, WASAPI, HID, setupapi; `UPSTREAM.md` lists the ones they lack). MSVC
 builds use the Windows SDK, so they build on a Windows host.
@@ -183,7 +210,7 @@ build/      sdl.zig (SDL's sources and configuration per OS), linux.zig and
             linux/ (SDL's configuration on Linux, the system headers and
             their generators, and the tests of both, section 2),
             abi.zig (the ABI check's build), target.zig (whether a build is
-            for the GDK)
+            for the GDK), ios.zig and ios/ (an iOS program's memory pages)
 third_party/  other projects' files that SDL's Linux build reads (section 2)
 src/
   zplatform.zig   the root: re-exports each subsystem namespace, and not the
@@ -937,11 +964,13 @@ is compared only by size) is covered by a C smoke test that drives the same
 scenarios through SDL's header.
 
 What the header declares on Android, iOS or the GDK alone is compared too,
-though no target of this package shows it: a small root, `abi_platform.zig`,
+though no desktop target shows it: a small root, `abi_platform.zig`,
 over the header translated with each one's define set on a target Zig has C
 headers for. Beside it, `platform_calls.zig` compiles every wrapper of those
 functions for the platform's own target. Both are analysed and not linked, so
-neither needs an SDK, and any host builds them.
+neither needs an SDK, and any host builds them. Where the host has Apple's SDK,
+the check for the two iOS targets compares iOS's with the header as iOS itself
+reads it.
 
 **Coverage.** `tools/` harvests the 1,269 functions from `SDL_dynapi.sym`.
 `ci/coverage.zig` fails unless each one is accounted for:
@@ -1684,9 +1713,9 @@ targets and a review of the ledger for 1.0 follow it.
   on every target. A program built for two of this package's targets meets
   both answers, and handles the one it did not expect.
 - **What only Android, iOS or the GDK has does not compile elsewhere.** No
-  target of this package has those functions, so an `error.NotSupported` from
-  one could only ever be that, on every run, and the mistake would show as the
-  program runs and not as it is built. A program for those platforms chooses
+  desktop target has those functions, so an `error.NotSupported` from
+  one could only ever be that there, on every run, and the mistake would show as
+  the program runs and not as it is built. A program for those platforms chooses
   its code by target anyway, for the Java, UIKit or GDK calls around these.
   Naming them compiles everywhere (BINDING.md, "One platform's functions").
   Two more that SDL's header shows to the GDK alone, `SDL_GDKSuspendGPU` and

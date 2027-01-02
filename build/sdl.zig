@@ -6,8 +6,9 @@
 //! cmake/sdlcompilers.cmake). Each table was checked against what SDL
 //! 3.4.22's CMake configure produces with its defaults for that target:
 //! macOS with Xcode's SDK, and Windows with the mingw-w64 headers Zig ships,
-//! for x86_64 and aarch64. The one CMake option that differs is
-//! SDL_HIDAPI_LIBUSB, which is off (see below).
+//! for x86_64 and aarch64; iOS with Xcode's SDKs, for an arm64 device and an
+//! arm64 simulator, which come out the same. The one CMake option that differs
+//! is SDL_HIDAPI_LIBUSB, which is off (see below).
 //!
 //! Left out, and why
 //! =================
@@ -31,7 +32,8 @@
 //! Every target:
 //! - libusb backend of HIDAPI (SDL_HIDAPI_LIBUSB): needs `libusb.h`. That
 //!   header is not in Apple's SDK or in mingw-w64. HIDAPI itself is compiled,
-//!   on its native backend (IOKit on macOS, hid.dll on Windows).
+//!   on its native backend (IOKit on macOS, CoreBluetooth on iOS, hid.dll on
+//!   Windows).
 //!   misc/SDL_libusb.c is compiled, as on every CMake build. Without
 //!   HAVE_LIBUSB it is a stub.
 //! - OpenVR video driver (SDL_VIDEO_DRIVER_OPENVR): SDL's CMake has it off
@@ -57,7 +59,7 @@ pub const Options = struct {
 /// The static library `SDL3`, compiled from the `sdl` dependency for `target`.
 /// It installs SDL's public headers (include/SDL3 and the generated
 /// SDL_revision.h), so a module that links it can `#include <SDL3/SDL.h>`.
-/// For macOS, the module that links it also needs `addAppleSdk`.
+/// For macOS and iOS, the module that links it also needs `addAppleSdk`.
 pub fn library(
     b: *std.Build,
     sdl: *std.Build.Dependency,
@@ -67,15 +69,15 @@ pub fn library(
 ) *std.Build.Step.Compile {
     const os = target.result.os.tag;
     switch (os) {
-        .macos, .windows, .linux => {},
+        .macos, .ios, .windows, .linux => {},
         else => std.process.fatal(
-            "zplatform: SDL is built for linux, macos and windows only; the target OS is {t}",
+            "zplatform: SDL is built for linux, macos, windows and ios only; the target OS is {t}",
             .{os},
         ),
     }
     // Zig gives Android as Linux with an ABI of its own.
     if (target.result.abi.isAndroid()) std.process.fatal(
-        "zplatform: SDL is built for linux, macos and windows only; the target is Android",
+        "zplatform: SDL is built for linux, macos, windows and ios only; the target is Android",
         .{},
     );
     if (os == .windows and target.result.abi != .gnu and target.result.abi != .msvc) {
@@ -84,7 +86,7 @@ pub fn library(
             .{target.result.abi},
         );
     }
-    const apple_sdk: ?[]const u8 = if (os == .macos) appleSdk(b) else null;
+    const apple_sdk = appleSdk(b, target.result);
 
     const module = b.createModule(.{
         .target = target,
@@ -102,10 +104,10 @@ pub fn library(
     // not as the build is configured: a tool that reads the build for every
     // target, or one that types its Zig alone, needs no SDK.
     const host = b.graph.host.result.os.tag;
-    if (os == .macos and apple_sdk == null) lib.step.dependOn(&b.addFail(b.fmt(
-        "zplatform: a macOS target needs Apple's macOS SDK, which only a macOS host has " ++
-            "(found with `xcrun --show-sdk-path`); this host is {t}",
-        .{host},
+    if (appleSdkName(target.result)) |name| if (apple_sdk == null) lib.step.dependOn(&b.addFail(b.fmt(
+        "zplatform: the target {t} needs Apple's {s} SDK, which `xcrun --sdk {s} --show-sdk-path` does not find here; " ++
+            "only a macOS host can have it ({s}); this host is {t}",
+        .{ os, name, name, if (os == .ios) "with Xcode" else "with Xcode or its Command Line Tools", host },
     )).step);
     if (os == .windows and target.result.abi == .msvc and host != .windows) lib.step.dependOn(&b.addFail(b.fmt(
         "zplatform: an msvc target needs the Windows SDK, which only a Windows host has; " ++
@@ -166,19 +168,32 @@ pub fn library(
 
     const src = sdl.path("src");
     module.addCSourceFiles(.{ .root = src, .files = &common_sources, .flags = &c_flags });
+    if (os != .ios) module.addCSourceFiles(.{ .root = src, .files = &desktop_sources, .flags = &c_flags });
 
     switch (os) {
-        .macos => {
-            if (apple_sdk) |sdk| addSdkPaths(b, module, sdk);
+        .macos, .ios => {
+            if (apple_sdk) |sdk| addSdkPaths(b, module, sdk, os);
 
-            config_h.addValues(macos_config);
+            config_h.addValues(apple_config);
             // CheckPTHREAD: Darwin is not one of its named platforms, so it
             // takes the default branch, "-D_REENTRANT".
             module.addCMacro("_REENTRANT", "1");
-            module.addCSourceFiles(.{ .root = src, .files = &macos_c_sources, .flags = &(c_flags ++ apple_flags) });
-            module.addCSourceFiles(.{ .root = src, .files = &macos_objc_sources, .flags = &(c_flags ++ apple_flags ++ objc_flags) });
-            for (macos_frameworks) |name| module.linkFramework(name, .{});
-            for (macos_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
+            addAppleSources(module, src, &apple_c_sources, &apple_objc_sources);
+            for (apple_frameworks) |name| module.linkFramework(name, .{});
+            for (apple_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
+            if (os == .macos) {
+                config_h.addValues(macos_config);
+                addAppleSources(module, src, &macos_c_sources, &macos_objc_sources);
+                for (macos_frameworks) |name| module.linkFramework(name, .{});
+                for (macos_weak_frameworks) |name| module.linkFramework(name, .{ .weak = true });
+            } else {
+                config_h.addValues(ios_config);
+                addAppleSources(module, src, &ios_c_sources, &ios_objc_sources);
+                for (ios_frameworks) |name| module.linkFramework(name, .{});
+                // The Objective-C runtime. clang's driver links it for
+                // -fobjc-arc, and on macOS Cocoa brings it along.
+                module.linkSystemLibrary("objc", .{});
+            }
         },
         .windows => {
             config_h.addValues(windows_config);
@@ -222,29 +237,65 @@ pub fn library(
     return lib;
 }
 
-/// For a macOS target, adds Apple's SDK (headers, frameworks, libraries) to
-/// `module`'s search paths; for any other target, does nothing. SDL's module
-/// has them, but search paths do not travel with a static library: the module
-/// of every compilation that links SDL3 for macOS needs them too, or a cross
-/// build (x86_64 from an arm64 Mac) cannot find the frameworks at link time.
-/// A native build finds the SDK by itself; adding it again is harmless.
+/// Compiles SDL's C and Objective-C sources for an Apple system.
+fn addAppleSources(module: *std.Build.Module, src: std.Build.LazyPath, c: []const []const u8, objc: []const []const u8) void {
+    module.addCSourceFiles(.{ .root = src, .files = c, .flags = &(c_flags ++ apple_flags) });
+    module.addCSourceFiles(.{ .root = src, .files = objc, .flags = &(c_flags ++ apple_flags ++ objc_flags) });
+}
+
+/// For a macOS or iOS target, adds Apple's SDK (headers, frameworks,
+/// libraries) to `module`'s search paths; for any other target, does nothing.
+/// SDL's module has them, but search paths do not travel with a static
+/// library: the module of every compilation that links SDL3 for them needs
+/// them too, or a cross build (iOS, or x86_64 macOS from an arm64 Mac) cannot
+/// find the frameworks at link time. A native build finds the SDK by itself;
+/// adding it again is harmless.
 pub fn addAppleSdk(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget) void {
-    if (target.result.os.tag != .macos) return;
-    if (appleSdk(b)) |sdk| addSdkPaths(b, module, sdk);
+    if (appleSdk(b, target.result)) |sdk| addSdkPaths(b, module, sdk, target.result.os.tag);
 }
 
-fn addSdkPaths(b: *std.Build, module: *std.Build.Module, sdk: []const u8) void {
-    module.addSystemIncludePath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/include" })));
+fn addSdkPaths(b: *std.Build, module: *std.Build.Module, sdk: []const u8, os: std.Target.Os.Tag) void {
+    module.addSystemIncludePath(sdkHeaders(b, sdk));
     module.addSystemFrameworkPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "System/Library/Frameworks" })));
+    // UIKit re-exports frameworks that are in this folder. Apple's linker
+    // searches it by itself, Zig's does not.
+    if (os == .ios) module.addSystemFrameworkPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "System/Library/SubFrameworks" })));
     module.addLibraryPath(b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/lib" })));
+    // For libc Zig links a libSystem of its own, which has macOS's symbols and
+    // none for an iOS device. By this name it takes the SDK's.
+    if (os == .ios) module.linkSystemLibrary("System.B", .{ .use_pkg_config = .no });
 }
 
-/// The path of Apple's macOS SDK, from `xcrun`, found as the build is
-/// configured; null on another host, which has none.
-fn appleSdk(b: *std.Build) ?[]const u8 {
+/// The C headers of the Apple SDK at `sdk`.
+pub fn sdkHeaders(b: *std.Build, sdk: []const u8) std.Build.LazyPath {
+    return b.graph.cwdRelativePath(b.pathJoin(&.{ sdk, "usr/include" }));
+}
+
+/// The path of Apple's SDK for `target`, from `xcrun`, found as the build is
+/// configured. Null for a target that is not Apple's, on a host that is no
+/// Mac, and on a Mac without that SDK: Apple's Command Line Tools hold
+/// macOS's alone, and Xcode iOS's too.
+pub fn appleSdk(b: *std.Build, target: std.Target) ?[]const u8 {
+    const name = appleSdkName(target) orelse return null;
     if (b.graph.host.result.os.tag != .macos) return null;
-    const out = b.run(&.{ "xcrun", "--sdk", "macosx", "--show-sdk-path" });
-    return std.mem.trimEnd(u8, out, "\r\n");
+    switch (b.runFallible(&.{ "xcrun", "--sdk", name, "--show-sdk-path" }, .{ .stderr_behavior = .ignore })) {
+        .success => |out| return std.mem.trimEnd(u8, out, "\r\n"),
+        .spawn_failed, .bad_exit_code, .crashed => {
+            // A later build looks again: the SDK may be installed by then.
+            b.graph.poisonCache();
+            return null;
+        },
+    }
+}
+
+/// The name `xcrun` knows the SDK of `target` by, or null for a target that
+/// needs no SDK of Apple's.
+fn appleSdkName(target: std.Target) ?[]const u8 {
+    return switch (target.os.tag) {
+        .macos => "macosx",
+        .ios => if (target.abi == .simulator) "iphonesimulator" else "iphoneos",
+        else => null,
+    };
 }
 
 /// Lets SDL include the Windows SDK's WinRT headers on the msvc ABI. They are
@@ -296,7 +347,7 @@ pub const c_flags = [_][]const u8{
 };
 
 /// CMakeLists.txt adds these on Apple: SDL calls APIs that are deprecated in
-/// current SDKs on purpose, to keep older macOS versions working.
+/// current SDKs on purpose, to keep older system versions working.
 const apple_flags = [_][]const u8{
     "-Wno-deprecated-declarations",
 };
@@ -310,11 +361,11 @@ const objc_flags = [_][]const u8{
 // Translation units, relative to SDL's src/
 
 /// Compiled for every target: the sources SDL's CMake compiles on macOS,
-/// Windows and Linux alike. That covers the core, the portable drivers
+/// Windows, Linux and iOS alike. That covers the core, the portable drivers
 /// (dummy, disk, offscreen, virtual joystick, HIDAPI joystick, generic
-/// storage and async I/O, Steam storage), every renderer file and the Vulkan
-/// GPU backend. Renderer files for other platforms compile to nothing without
-/// their SDL_VIDEO_RENDER_* key, as they do in SDL's CMake build.
+/// storage and async I/O), every renderer file and the Vulkan GPU backend.
+/// Renderer files for other platforms compile to nothing without their
+/// SDL_VIDEO_RENDER_* key, as they do in SDL's CMake build.
 pub const common_sources = [_][]const u8{
     "SDL.c",
     "SDL_assert.c",
@@ -432,7 +483,6 @@ pub const common_sources = [_][]const u8{
     "locale/SDL_locale.c",
     "main/SDL_main_callbacks.c",
     "main/SDL_runapp.c",
-    "main/generic/SDL_sysmain_callbacks.c",
     "misc/SDL_libusb.c",
     "misc/SDL_url.c",
     "power/SDL_power.c",
@@ -486,7 +536,6 @@ pub const common_sources = [_][]const u8{
     "stdlib/SDL_strtokr.c",
     "storage/SDL_storage.c",
     "storage/generic/SDL_genericstorage.c",
-    "storage/steam/SDL_steamstorage.c",
     "thread/SDL_thread.c",
     "time/SDL_time.c",
     "timer/SDL_timer.c",
@@ -528,15 +577,18 @@ pub const common_sources = [_][]const u8{
     "video/yuv2rgb/yuv_rgb_std.c",
 };
 
-/// macOS, C.
-const macos_c_sources = [_][]const u8{
+/// macOS, Windows and Linux. iOS has its own callback entry point
+/// (`ios_objc_sources`) and no Steam.
+const desktop_sources = [_][]const u8{
+    "main/generic/SDL_sysmain_callbacks.c",
+    "storage/steam/SDL_steamstorage.c",
+};
+
+/// macOS and iOS, C.
+const apple_c_sources = [_][]const u8{
     "filesystem/posix/SDL_sysfsops.c",
-    "haptic/darwin/SDL_syshaptic.c",
-    "joystick/darwin/SDL_iokitjoystick.c",
     "loadso/dlopen/SDL_sysloadso.c",
-    "power/macos/SDL_syspower.c",
     "process/posix/SDL_posixprocess.c",
-    "sensor/dummy/SDL_dummysensor.c",
     "thread/pthread/SDL_syscond.c",
     "thread/pthread/SDL_sysmutex.c",
     "thread/pthread/SDL_sysrwlock.c",
@@ -547,17 +599,30 @@ const macos_c_sources = [_][]const u8{
     "timer/unix/SDL_systimer.c",
 };
 
-/// macOS, Objective-C (compiled with -fobjc-arc).
-const macos_objc_sources = [_][]const u8{
+/// macOS and iOS, Objective-C (compiled with -fobjc-arc, as the two lists of
+/// their own below).
+const apple_objc_sources = [_][]const u8{
     "audio/coreaudio/SDL_coreaudio.m",
     "camera/coremedia/SDL_camera_coremedia.m",
-    "dialog/cocoa/SDL_cocoadialog.m",
     "filesystem/cocoa/SDL_sysfilesystem.m",
     "gpu/metal/SDL_gpu_metal.m",
     "joystick/apple/SDL_mfijoystick.m",
     "locale/macos/SDL_syslocale.m",
-    "misc/macos/SDL_sysurl.m",
     "render/metal/SDL_render_metal.m",
+};
+
+/// macOS alone, C.
+const macos_c_sources = [_][]const u8{
+    "haptic/darwin/SDL_syshaptic.c",
+    "joystick/darwin/SDL_iokitjoystick.c",
+    "power/macos/SDL_syspower.c",
+    "sensor/dummy/SDL_dummysensor.c",
+};
+
+/// macOS alone, Objective-C.
+const macos_objc_sources = [_][]const u8{
+    "dialog/cocoa/SDL_cocoadialog.m",
+    "misc/macos/SDL_sysurl.m",
     "tray/cocoa/SDL_tray.m",
     "video/cocoa/SDL_cocoaclipboard.m",
     "video/cocoa/SDL_cocoaevents.m",
@@ -573,6 +638,37 @@ const macos_objc_sources = [_][]const u8{
     "video/cocoa/SDL_cocoavideo.m",
     "video/cocoa/SDL_cocoavulkan.m",
     "video/cocoa/SDL_cocoawindow.m",
+};
+
+/// iOS alone, C. SDL has no file dialog, haptic device or tray there; a
+/// gamepad rumbles through CoreHaptics (joystick/apple).
+const ios_c_sources = [_][]const u8{
+    "dialog/dummy/SDL_dummydialog.c",
+    "haptic/dummy/SDL_syshaptic.c",
+    "tray/dummy/SDL_tray.c",
+};
+
+/// iOS alone, Objective-C.
+const ios_objc_sources = [_][]const u8{
+    "hidapi/ios/hid.m",
+    "main/ios/SDL_sysmain_callbacks.m",
+    "misc/ios/SDL_sysurl.m",
+    "power/uikit/SDL_syspower.m",
+    "sensor/coremotion/SDL_coremotionsensor.m",
+    "video/uikit/SDL_uikitappdelegate.m",
+    "video/uikit/SDL_uikitclipboard.m",
+    "video/uikit/SDL_uikitevents.m",
+    "video/uikit/SDL_uikitmessagebox.m",
+    "video/uikit/SDL_uikitmetalview.m",
+    "video/uikit/SDL_uikitmodes.m",
+    "video/uikit/SDL_uikitopengles.m",
+    "video/uikit/SDL_uikitopenglview.m",
+    "video/uikit/SDL_uikitpen.m",
+    "video/uikit/SDL_uikitvideo.m",
+    "video/uikit/SDL_uikitview.m",
+    "video/uikit/SDL_uikitviewcontroller.m",
+    "video/uikit/SDL_uikitvulkan.m",
+    "video/uikit/SDL_uikitwindow.m",
 };
 
 /// Windows, C.
@@ -643,14 +739,10 @@ const windows_cpp_sources = [_][]const u8{
 // ---------------------------------------------------------------------------
 // Link dependencies
 
-/// CMakeLists.txt, APPLE branch: the frameworks SDL links on macOS.
-const macos_frameworks = [_][]const u8{
+/// CMakeLists.txt, APPLE branch: the frameworks SDL links on macOS and iOS.
+const apple_frameworks = [_][]const u8{
     "CoreMedia",
     "CoreVideo",
-    "Cocoa",
-    "IOKit",
-    "ForceFeedback",
-    "Carbon",
     "CoreAudio",
     "AudioToolbox",
     "AVFoundation",
@@ -660,11 +752,31 @@ const macos_frameworks = [_][]const u8{
     "QuartzCore",
 };
 
-/// Weakly linked, as SDL's CMake does: UniformTypeIdentifiers (macOS 11+) and
-/// CoreHaptics (macOS 10.15+).
+/// Weakly linked, as SDL's CMake does: CoreHaptics (macOS 10.15+, iOS 13+).
+const apple_weak_frameworks = [_][]const u8{
+    "CoreHaptics",
+};
+
+/// The frameworks SDL links on macOS alone.
+const macos_frameworks = [_][]const u8{
+    "Cocoa",
+    "IOKit",
+    "ForceFeedback",
+    "Carbon",
+};
+
+/// Weakly linked, as SDL's CMake does: UniformTypeIdentifiers (macOS 11+).
 const macos_weak_frameworks = [_][]const u8{
     "UniformTypeIdentifiers",
-    "CoreHaptics",
+};
+
+/// The frameworks SDL links on iOS alone.
+const ios_frameworks = [_][]const u8{
+    "CoreBluetooth",
+    "CoreGraphics",
+    "CoreMotion",
+    "OpenGLES",
+    "UIKit",
 };
 
 /// CMakeLists.txt, WINDOWS branch: "Libraries for Win32 native and MinGW",
@@ -695,10 +807,10 @@ const windows_libraries = [_][]const u8{
 /// That is the C library common to them and the drivers both build (dummy,
 /// disk, offscreen, HIDAPI, virtual joystick, OpenGL, OpenGL ES 2 over EGL,
 /// Vulkan, the GPU renderer, Steam storage, dummy camera). Every other key is
-/// off here. The OS tables below turn on what their OS adds. Keys whose
-/// template line also expands `@KEY@` are off or null here, so the line
-/// expands to the same thing as an unset CMake variable. Linux does not start
-/// from it (build/linux/config.zig).
+/// off here. The OS tables below turn on what their OS adds, and iOS's turns
+/// off what it lacks. Keys whose template line also expands `@KEY@` are off or
+/// null here, so the line expands to the same thing as an unset CMake
+/// variable. Linux does not start from it (build/linux/config.zig).
 const base_config = .{
     .SDL_PLATFORM_PRIVATE = false,
     .HAVE_GCC_ATOMICS = true,
@@ -1190,11 +1302,11 @@ const SimdConfig = struct {
     SDL_DISABLE_NEON: bool,
 };
 
-/// macOS (x86_64 and aarch64 alike): the keys SDL's CMake turns on beyond the
-/// base table. SDL_SYSTEM_ICONV defaults off on Apple, so HAVE_ICONV stays
-/// off and SDL uses its own iconv. MFi is on because GameController and
-/// CoreHaptics are both in the SDK.
-const macos_config = .{
+/// macOS and iOS: the keys SDL's CMake turns on for both beyond the base
+/// table. SDL_SYSTEM_ICONV defaults off on Apple, so HAVE_ICONV stays off and
+/// SDL uses its own iconv. MFi is on because GameController and CoreHaptics
+/// are in both SDKs.
+const apple_config = .{
     .HAVE_ALLOCA_H = true,
     .HAVE_ICONV_H = true,
     .HAVE_DLOPEN = true,
@@ -1220,29 +1332,52 @@ const macos_config = .{
     .HAVE_GETPAGESIZE = true,
     .HAVE_PTHREAD_SETNAME_NP = true,
     .HAVE_O_CLOEXEC = true,
-    .HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR = true,
-    .HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP = true,
     .SDL_AUDIO_DRIVER_COREAUDIO = true,
-    .SDL_JOYSTICK_IOKIT = true,
     .SDL_JOYSTICK_MFI = true,
-    .SDL_HAPTIC_IOKIT = true,
     .SDL_PROCESS_POSIX = true,
-    .SDL_SENSOR_DUMMY = true,
     .SDL_LOADSO_DLOPEN = true,
     .SDL_THREAD_PTHREAD = true,
     .SDL_THREAD_PTHREAD_RECURSIVE_MUTEX = true,
     .SDL_TIME_UNIX = true,
     .SDL_TIMER_UNIX = true,
-    .SDL_VIDEO_DRIVER_COCOA = true,
     .SDL_VIDEO_RENDER_METAL = true,
-    .SDL_VIDEO_OPENGL_CGL = true,
     .SDL_VIDEO_METAL = true,
     .SDL_GPU_METAL = true,
-    .SDL_POWER_MACOSX = true,
     .SDL_FILESYSTEM_COCOA = true,
     .SDL_FSOPS_POSIX = true,
     .SDL_CAMERA_DRIVER_COREMEDIA = true,
     .DYNAPI_NEEDS_DLOPEN = true,
+};
+
+/// macOS (x86_64 and aarch64 alike), applied on top of `apple_config`.
+const macos_config = .{
+    .HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR = true,
+    .HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP = true,
+    .SDL_JOYSTICK_IOKIT = true,
+    .SDL_HAPTIC_IOKIT = true,
+    .SDL_SENSOR_DUMMY = true,
+    .SDL_VIDEO_DRIVER_COCOA = true,
+    .SDL_VIDEO_OPENGL_CGL = true,
+    .SDL_POWER_MACOSX = true,
+};
+
+/// iOS (device and simulator alike), applied on top of `apple_config`. The keys
+/// the base table has on and iOS does not are desktop OpenGL, EGL, whose place
+/// EAGL takes there, and Steam storage.
+const ios_config = .{
+    .SDL_HAPTIC_DUMMY = true,
+    .SDL_SENSOR_COREMOTION = true,
+    .SDL_VIDEO_DRIVER_UIKIT = true,
+    .SDL_VIDEO_OPENGL_ES = true,
+    .SDL_POWER_UIKIT = true,
+    .SDL_DIALOG_DUMMY = true,
+    .SDL_TRAY_DUMMY = true,
+    .SDL_IPHONE_KEYBOARD = true,
+    .SDL_IPHONE_LAUNCHSCREEN = true,
+    .SDL_VIDEO_RENDER_OGL = false,
+    .SDL_VIDEO_OPENGL = false,
+    .SDL_VIDEO_OPENGL_EGL = false,
+    .SDL_STORAGE_STEAM = false,
 };
 
 /// Windows, gnu ABI (x86_64 and aarch64 alike): the keys SDL's CMake turns on

@@ -132,7 +132,9 @@ pub fn RunError(comptime App: type) type {
 /// - gives the app no pointer into the caller's stack, and neither the `io`
 ///   nor the arena of `std.process.Init`, which Zig ends when `main` returns.
 ///   The app itself lives in storage `run` keeps for `App`;
-/// - has no `defer zplatform.quit()` in `main`: it would stop the running app.
+/// - has no `defer zplatform.quit()` in `main`: it would stop the running app;
+/// - calls `run`, where the target must enter through SDL (`main_needed`),
+///   from the function it gives `runMain` or `exportMain`.
 ///
 /// One `run` of an `App` at a time, from the call until `quit` has returned;
 /// a second stops the program, in every build.
@@ -176,8 +178,8 @@ pub fn MainFunction(comptime main_fn: anytype) type {
 /// `main`, as the program's only work. `main_fn` is a `fn () !void` or
 /// `fn () void`, called with no arguments: the program reads its own from
 /// `std.process`. Returns `main_fn`'s error, or `error.SdlFailed` when the
-/// platform entry failed before calling it. Tested on desktop; it has never
-/// run on iOS, tvOS or the GDK.
+/// platform entry failed before calling it. Tested on desktop, and run by hand
+/// on iOS; it has never run on tvOS or the GDK.
 pub fn runMain(comptime main_fn: anytype) (ErrorOf(main_fn) || Error)!void {
     const Main = MainFunction(main_fn);
     const code = c.sdl_main.SDL_RunApp(0, null, Main.main, null);

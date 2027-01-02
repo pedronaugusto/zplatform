@@ -907,6 +907,8 @@ const package_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.
     .{ .aarch64, .linux, .gnu },
     .{ .aarch64, .macos, .none },
     .{ .x86_64, .macos, .none },
+    .{ .aarch64, .ios, .none },
+    .{ .aarch64, .ios, .simulator },
     .{ .x86_64, .windows, .gnu },
     .{ .aarch64, .windows, .gnu },
     .{ .x86_64, .windows, .msvc },
@@ -917,9 +919,9 @@ const package_targets = [_]struct { std.Target.Cpu.Arch, std.Target.Os.Tag, std.
 comptime {
     // The mirror check proves each `raw_also` pairing on the target it is
     // compiled for, and the check is compiled only for the targets this
-    // host builds (no msvc but on Windows). Zig's own C type sizes, read
-    // here for every target, cover the rest: `unsigned short` is
-    // 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
+    // host builds (no msvc but on Windows, no iOS but on a Mac). Zig's own C
+    // type sizes, read here for every target, cover the rest: `unsigned
+    // short` is 16 bits (`usb.VendorId`, `usb.ProductId`) and `int` 32
     // (`sensor.Type`) on each.
     for (package_targets) |triple| {
         const arch, const tag, const abi = triple;

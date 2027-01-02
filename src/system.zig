@@ -8,10 +8,9 @@
 //! compile time, before the SDL function is called: SDL itself ignores the
 //! X11 hook there and says nothing (UPSTREAM.md).
 //!
-//! What SDL has for a system this package does not build it for is in a
-//! namespace of that system: `android`, `ios` and `gdk`. A call to one of
-//! those compiled for another target is a compile error that says where the
-//! function exists.
+//! What SDL has on Android, iOS or Microsoft's GDK alone is in a namespace of
+//! that system: `android`, `ios` and `gdk`. A call to one of those compiled
+//! for another target is a compile error that says where the function exists.
 
 const std = @import("std");
 const builtin = @import("builtin");

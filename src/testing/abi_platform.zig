@@ -1,6 +1,6 @@
 //! The ABI check of what SDL's headers declare for one platform alone, which
-//! no target of this package shows: Android's functions and constants, iOS's
-//! and the GDK's, against the raw layer. `build/abi.zig` builds it once for
+//! no desktop target shows: Android's functions and constants, iOS's and the
+//! GDK's, against the raw layer. `build/abi.zig` builds it once for
 //! each, over SDL's headers translated with that platform's define set on a
 //! target Zig has headers for, since the declarations need nothing of the
 //! platform's SDK. `sdl_lists` names what the headers put behind the define,
