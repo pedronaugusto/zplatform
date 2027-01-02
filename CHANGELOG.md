@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Added
+
+- The example `callbacks`, an app made of SDL's callbacks: the shape a phone needs.
+
 ## [0.4.0] - 2026-12-31
 
 ### Breaking

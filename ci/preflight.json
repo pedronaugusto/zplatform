@@ -9,6 +9,7 @@
   "docs": {
     "zig build docs -- window": {"source": "examples/window.zig", "region": "window", "imports": ["zplatform"]},
     "zig build docs -- text_input": {"source": "examples/text_input.zig", "region": "text_input", "imports": ["zplatform"]},
+    "zig build docs -- callbacks": {"source": "examples/callbacks.zig", "region": "callbacks", "imports": ["zplatform"]},
     "zig build docs -- properties": {"source": "examples/properties.zig", "region": "properties", "imports": ["zplatform"]},
     "zig build docs -- raw": {"source": "examples/raw.zig", "region": "raw", "imports": ["zplatform"]},
     "zig build docs -- memory": {"source": "examples/memory.zig", "region": "memory", "imports": ["std", "zplatform"]},

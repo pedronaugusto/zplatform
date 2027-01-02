@@ -571,7 +571,7 @@ fn swiftShader(b: *std.Build, target: std.Target) error{ NotPinned, LazyDependen
 }
 
 /// The examples under examples/, by file name.
-const examples = [_][]const u8{ "window", "text_input", "properties", "raw", "memory" };
+const examples = [_][]const u8{ "window", "callbacks", "text_input", "properties", "raw", "memory" };
 
 /// The files of src/testing/device_stream_misuse/, each with the end of
 /// the compile error it must fail with.

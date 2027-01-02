@@ -189,6 +189,91 @@ pub fn main() !void {
 ```
 <!-- END GENERATED -->
 
+### An app made of callbacks
+
+SDL can call the app and not the app SDL: `app.run` starts it with `init`, gives
+it each event as it arrives and asks it for each frame, until one of them says
+that it ends. A phone needs this shape, since its system keeps the loop, and a
+desktop takes it too. `app.runMain` enters the program as the system wants it:
+on iOS it starts the application object, and on a desktop it calls `start`.
+
+<!-- BEGIN GENERATED zig build docs -- callbacks -->
+```zig
+const zplatform = @import("zplatform");
+
+const app = zplatform.app;
+const events = zplatform.events;
+const render = zplatform.render;
+const video = zplatform.video;
+
+const Square = struct {
+    window: *video.Window,
+    renderer: *render.Renderer,
+    x: f32 = 160,
+    y: f32 = 240,
+    frames: u32 = 0,
+
+    pub fn init(_: void) !Square {
+        try zplatform.init(.{ .video = true });
+        const made = try render.createWindowAndRenderer(.{
+            .title = "zplatform",
+            .width = 640,
+            .height = 480,
+            .flags = .{ .resizable = true, .high_pixel_density = true },
+        }, .{});
+        return .{ .window = made.window, .renderer = made.renderer };
+    }
+
+    pub fn event(self: *Square, got: *const events.Event) !app.Flow {
+        switch (got.kind()) {
+            .quit => return .success,
+            // SDL gives a finger's touches as the mouse's too.
+            .mouse_motion => |mouse| self.moveTo(mouse.x, mouse.y),
+            .mouse_button_down => |mouse| self.moveTo(mouse.x, mouse.y),
+            .render_device_lost => return error.RendererLost,
+            else => {},
+        }
+        return .@"continue";
+    }
+
+    pub fn iterate(self: *Square) !app.Flow {
+        const renderer = self.renderer;
+        // The mouse is in the window's units, and a phone has two or three
+        // pixels to each.
+        const density = try self.window.getPixelDensity();
+        try renderer.setScale(density, density);
+        try renderer.setDrawColor(.{ .r = 16, .g = 16, .b = 24, .a = 255 });
+        try renderer.clear();
+        try renderer.setDrawColor(.{ .r = 240, .g = 200, .b = 80, .a = 255 });
+        try renderer.renderFillRect(.{ .x = self.x - 40, .y = self.y - 40, .w = 80, .h = 80 });
+        try renderer.present();
+        // An app runs until `.quit`; on a desktop this one also stops after
+        // 120 frames.
+        self.frames += 1;
+        return if (!app.main_needed and self.frames == 120) .success else .@"continue";
+    }
+
+    pub fn quit(self: *Square, _: app.Outcome) void {
+        self.renderer.destroy();
+        self.window.destroy();
+    }
+
+    fn moveTo(self: *Square, x: f32, y: f32) void {
+        self.x = x;
+        self.y = y;
+    }
+};
+
+pub fn main() !void {
+    try app.runMain(start);
+}
+
+fn start() !void {
+    try app.run(Square, {});
+}
+```
+<!-- END GENERATED -->
+
 ### Properties
 
 An options struct has a field for what SDL can be asked for on every system.
