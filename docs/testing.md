@@ -34,7 +34,8 @@ whole gate as CI does. The `test` step holds:
 - the build's own tests, in Debug whatever the mode, as they test nothing that
   ships: SDL's configuration on Linux and on Android, the Linux headers and the
   files of `third_party/` they come from (below), `add` over an SDL from
-  elsewhere in both its forms (`ci/given_sdl.zig`), the header harvester's, the
+  elsewhere in both its forms (`ci/given_sdl.zig`), linked for Linux and Windows
+  too on any host, the header harvester's, the
   ABI drift program's, and the std names the ledger gives as
   replacements. On a Mac with Xcode, a C file is compiled for each of Apple's
   targets while `SDKROOT` names another system's SDK;

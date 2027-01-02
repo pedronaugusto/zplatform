@@ -61,9 +61,10 @@ pub const Library = struct {
     /// The folder of its public headers, which holds `SDL3`. SDL 3.4 or a newer
     /// SDL 3 serves. An older one is refused as zplatform is compiled.
     headers: std.Build.LazyPath,
-    /// The static or the shared library. Null links none: the program brings
-    /// SDL's symbols some other way. A static one does not say which libraries of
-    /// the system it needs: link those to the program as well.
+    /// The static or the shared library, linked with the C library. Null links
+    /// neither: the program brings SDL's symbols some other way. A static one does
+    /// not say which libraries of the system it needs: link those to the program as
+    /// well.
     file: ?std.Build.LazyPath = null,
 };
 
@@ -138,7 +139,14 @@ pub fn add(b: *std.Build, options: Options) Added {
         },
         .library => |library| {
             added.module = handedIn(p, options, sdl_target.over(p, library.headers, options.gdk, refused));
-            if (library.file) |file| added.module.addObjectFile(file);
+            if (library.file) |file| {
+                added.module.addObjectFile(file);
+                // Every SDL stands on the C library, and the file does not say
+                // so: on a Mac it is there by itself, and nowhere else. HIDAPI's
+                // Android half is C++ besides.
+                added.module.link_libc = true;
+                if (android_target) added.module.link_libcpp = true;
+            }
         },
         .source => |given| {
             var source = given;
@@ -581,6 +589,20 @@ pub fn dev(b: *std.Build, tools: type) void {
             // A port's C takes the NDK's C library from `add`, as it names none.
             const port = add(b, .{ .target = other, .optimize = mode, .sdl = .{ .source = portSdl(p, sdl, other, mode) } });
             dependOnLinked(android_step, port.library.?);
+            // An SDL that is built already: this package's own, as another's.
+            const built = b.addLibrary(.{ .name = b.fmt("given-{s}", .{name}), .linkage = .dynamic, .root_module = b.createModule(.{
+                .root_source_file = p.path("examples/callbacks.zig"),
+                .target = other,
+                .optimize = mode,
+            }) });
+            built.link_z_defs = true;
+            const lib = b.dependency("zplatform", .{ .target = other, .optimize = mode }).artifact("SDL3");
+            add(b, .{ .target = other, .optimize = mode, .sdl = .{ .library = .{
+                .headers = sdl.path("include"),
+                .file = lib.getEmittedBin(),
+            } } }).addTo(built);
+            linkAsSdl(built.root_module, lib.root_module);
+            dependOnLinked(android_step, built);
         }
         for (if (mine) both_steps else both_steps[0..1]) |step| {
             if (ios.isDevice(other.result))
@@ -679,6 +701,27 @@ pub fn dev(b: *std.Build, tools: type) void {
             const run = b.addRunArtifact(program);
             run.expectExitCode(0);
             tool_tests.dependOn(&run.step);
+        }
+        // Both again for the systems that any host links for, with the small SDL:
+        // what a host has by itself hides what is not said.
+        for ([_]std.Target.Query{
+            .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .gnu },
+            .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl },
+            .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
+        }) |query| {
+            const other = b.resolveTargetQuery(query);
+            const port = portSdl(p, sdl, other, optimize);
+            for ([_]Sdl{
+                .{ .library = .{ .headers = sdl.path("include"), .file = sdl_build.compile(p, port).getEmittedBin() } },
+                .{ .source = portSdl(p, sdl, other, optimize) },
+            }) |given_sdl| {
+                const program = b.addExecutable(.{
+                    .name = b.fmt("given-{t}-{t}-{t}", .{ given_sdl, query.os_tag.?, query.abi.? }),
+                    .root_module = b.createModule(.{ .root_source_file = p.path("ci/given_sdl.zig"), .target = other, .optimize = optimize }),
+                });
+                add(b, .{ .target = other, .optimize = optimize, .sdl = given_sdl }).addTo(program);
+                dependOnLinked(tool_tests, program);
+            }
         }
     }
 
@@ -976,7 +1019,7 @@ fn instrument(b: *std.Build, p: *std.Build, program: *std.Build.Module) void {
 fn linkAsSdl(program: *std.Build.Module, sdl: *std.Build.Module) void {
     for (sdl.frameworks.keys(), sdl.frameworks.values()) |name, options| program.linkFramework(name, options);
     for (sdl.link_objects.items) |object| switch (object) {
-        .system_lib => |library| program.linkSystemLibrary(library.name, .{}),
+        .system_lib => |library| program.linkSystemLibrary(library.name, .{ .use_pkg_config = library.use_pkg_config }),
         else => {},
     };
 }

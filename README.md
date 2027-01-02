@@ -780,8 +780,9 @@ zplatform.addTo(app);
 
 `.sdl = .{ .source = ... }` takes what `commonSdl` returns, SDL's portable files
 and a configuration without any system's drivers, to which the port adds its
-own. A static library that is built already does not say what it needs of the
-system: link those libraries to the program as well. `.gdk = true` says that a Windows program is for the GDK.
+own. zplatform links the C library with one that is built already. A static one
+does not say what else it needs of the system: link those libraries to the
+program as well. `.gdk = true` says that a Windows program is for the GDK.
 
 zplatform has no code of any kit's, and no such build has been tried: it supports
 no console. What is checked is the seam, with an SDL of each form on the
