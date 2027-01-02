@@ -13,7 +13,7 @@ const builtin = @import("builtin");
 
 /// Whether haptics can start.
 pub fn udev(comptime loadso: type) bool {
-    if (builtin.target.os.tag != .linux) return true;
+    if (builtin.target.os.tag != .linux or builtin.target.abi.isAndroid()) return true;
     // SDL's names for it (src/core/linux/SDL_udev.c:39).
     return loads(loadso, "libudev.so.1") or loads(loadso, "libudev.so.0");
 }

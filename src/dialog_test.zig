@@ -9,6 +9,7 @@ const err = @import("error.zig");
 const hints = @import("hints.zig");
 const init = @import("init.zig");
 const properties = @import("properties.zig");
+const target = @import("target.zig");
 const video = @import("video.zig");
 const creation_properties = @import("testing/creation_properties.zig");
 const headless = @import("testing/headless.zig");
@@ -195,7 +196,7 @@ test "a filter with no name or pattern never reaches SDL" {
 
 test "a save dialog's file name that is not UTF-8 never reaches the desktop portal" {
     try headless.setUp();
-    if (builtin.target.os.tag != .linux) return error.SkipZigTest;
+    if (!target.linux) return error.SkipZigTest;
     // The check alone: here a `show` function could open a dialog
     // (`refuseDialogs`).
     try expectError(error.InvalidUtf8, dialog_options.checkTexts(dialog.SaveFileOptions{ .location = "/tmp/caf\xe9.txt" }));

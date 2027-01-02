@@ -14,8 +14,10 @@ const expectEqualSlices = std.testing.expectEqualSlices;
 const expectEqualStrings = std.testing.expectEqualStrings;
 const expectError = std.testing.expectError;
 
-/// Whether SDL converts with the C library's iconv here.
-const system = builtin.target.os.tag == .linux;
+/// Whether SDL converts with the C library's iconv here. Android has one from
+/// API level 28 on.
+const system = builtin.target.os.tag == .linux and
+    (!builtin.target.abi.isAndroid() or builtin.target.os.version_range.linux.android >= 28);
 
 const Progress = iconv.Progress;
 

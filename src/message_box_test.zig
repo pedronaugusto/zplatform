@@ -1,10 +1,10 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const c = @import("c.zig");
 const environment = @import("environment.zig");
 const err = @import("error.zig");
 const init = @import("init.zig");
 const message_box = @import("message_box.zig");
+const target = @import("target.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
 
@@ -103,7 +103,7 @@ const Variable = struct {
 
 test "a box closed without a button answers with the Escape button, or -1" {
     try headless.setUp();
-    if (builtin.target.os.tag != .linux or builtin.target.abi.isAndroid()) return error.SkipZigTest;
+    if (!target.linux) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     // On Wayland SDL shows a box through zenity, which prints the button's

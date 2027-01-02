@@ -18,6 +18,7 @@ const c = @import("../c.zig");
 const callback = @import("../callback.zig");
 const err = @import("../error.zig");
 const ownership = @import("../ownership.zig");
+const target = @import("../target.zig");
 
 /// What a watch calls: the app's context and its method.
 pub const Watcher = struct {
@@ -43,7 +44,13 @@ var guard: SpinLock = .{};
 /// Takes `guard`. A try at a time, since a thread that waits in SDL's lock
 /// owes SDL its memory at its end on Windows.
 fn enter() void {
-    while (!guard.tryLock()) std.Thread.yield() catch std.atomic.spinLoopHint();
+    while (!guard.tryLock()) {
+        if (comptime !target.std_threads) {
+            // A wait that a thread of a lower priority can run in, since a
+            // console's system may give the processor to no other.
+            c.timer.SDL_Delay(1);
+        } else std.Thread.yield() catch std.atomic.spinLoopHint();
+    }
 }
 
 /// What SDL is given for a watch: the callback's userdata.

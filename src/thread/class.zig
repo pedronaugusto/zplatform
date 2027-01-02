@@ -44,7 +44,7 @@ fn offMain() noreturn {
     @branchHint(.cold);
     std.debug.panic(
         "zplatform: a function SDL allows only on the main thread was called on thread {d}",
-        .{std.Thread.getCurrentId()},
+        .{c.thread.SDL_GetCurrentThreadID()},
     );
 }
 
@@ -52,30 +52,30 @@ fn offMain() noreturn {
 /// (a GPU command buffer, a renderer). A handle stores one and calls `check`
 /// in every method. Zero-sized in ReleaseFast and ReleaseSmall.
 pub const Owner = struct {
-    id: if (enabled) std.Thread.Id else void,
+    id: if (enabled) c.thread.SDL_ThreadID else void,
 
     /// The calling thread, as the owner.
     pub fn current() Owner {
-        return .{ .id = if (enabled) std.Thread.getCurrentId() else {} };
+        return .{ .id = if (enabled) c.thread.SDL_GetCurrentThreadID() else {} };
     }
 
     /// Whether the calling thread is the owner. Always true in ReleaseFast
     /// and ReleaseSmall, where nothing is recorded.
     pub fn isCurrent(self: Owner) bool {
         if (!enabled) return true;
-        return self.id == std.Thread.getCurrentId();
+        return self.id == c.thread.SDL_GetCurrentThreadID();
     }
 
     /// Stops the program, naming both threads, when called off the owning
     /// thread. It is empty in ReleaseFast and ReleaseSmall.
     pub inline fn check(self: Owner) void {
         if (!enabled) return;
-        const here = std.Thread.getCurrentId();
+        const here = c.thread.SDL_GetCurrentThreadID();
         if (self.id != here) wrongThread(self.id, here);
     }
 };
 
-fn wrongThread(owner: std.Thread.Id, here: std.Thread.Id) noreturn {
+fn wrongThread(owner: c.thread.SDL_ThreadID, here: c.thread.SDL_ThreadID) noreturn {
     @branchHint(.cold);
     std.debug.panic(
         "zplatform: an object created on thread {d} was used on thread {d}; SDL binds it to the thread that created it",

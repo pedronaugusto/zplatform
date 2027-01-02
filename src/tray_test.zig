@@ -20,6 +20,7 @@ const err = @import("error.zig");
 const hints = @import("hints.zig");
 const init = @import("init.zig");
 const render = @import("render.zig");
+const target = @import("target.zig");
 const tray = @import("tray.zig");
 const tray_record = @import("tray/record.zig");
 const Surface = @import("surface.zig").Surface;
@@ -203,7 +204,7 @@ fn refuseTrays() !void {
 }
 
 fn allowTrays() void {
-    if (builtin.target.os.tag == .linux) hints.reset("SDL_ENABLE_GTK") catch {};
+    if (target.linux) hints.reset("SDL_ENABLE_GTK") catch {};
 }
 
 test "a tray needs video" {
@@ -238,7 +239,7 @@ test "a tray whose tooltip is not UTF-8, or whose icon cannot be converted, is r
 
 test "on Linux a tray without GTK is refused, with a reason" {
     try headless.setUp();
-    if (builtin.target.os.tag != .linux) return error.SkipZigTest;
+    if (!target.linux) return error.SkipZigTest;
     try refuseTrays();
     defer allowTrays();
     try init.init(.{ .video = true });

@@ -51,6 +51,7 @@ const callback = @import("callback.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
+const target = @import("target.zig");
 const thread_class = @import("thread/class.zig");
 const tray_record = @import("tray/record.zig");
 const PixelFormat = @import("pixels.zig").Format;
@@ -591,7 +592,7 @@ fn convertIcon(icon: ?*Surface) Error!?*Surface {
 /// (`src/tray/unix/SDL_tray.c:296`, `:337`).
 const icon_is_a_file = switch (builtin.target.os.tag) {
     .macos, .ios, .windows => false,
-    else => true,
+    else => !target.android,
 };
 
 fn rawIcon(icon: ?*Surface) ?*c.surface.SDL_Surface {

@@ -10,6 +10,7 @@ const init = @import("init.zig");
 const iostream = @import("iostream.zig");
 const joystick = @import("joystick.zig");
 const loadso = @import("loadso.zig");
+const target = @import("target.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 const input_libraries = @import("testing/input_libraries.zig");
@@ -553,7 +554,7 @@ test "a mapping with nothing after its name is refused, and a file's line of one
     const line = try mappingFor(&text, guid, "platform:" ++ switch (builtin.target.os.tag) {
         .macos => "macOS",
         .ios => "iOS",
-        .linux => "Linux",
+        .linux => if (target.android) "Android" else "Linux",
         .windows => "Windows",
         else => @compileError("name this platform as SDL_GetPlatform does"),
     }, "\n");

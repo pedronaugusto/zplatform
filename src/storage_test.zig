@@ -1,5 +1,4 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const c = @import("c.zig");
 const callback = @import("callback.zig");
 const directory_walk = @import("directory_walk.zig");
@@ -8,6 +7,7 @@ const filesystem = @import("filesystem.zig");
 const hints = @import("hints.zig");
 const ownership = @import("ownership.zig");
 const storage = @import("storage.zig");
+const target = @import("target.zig");
 const headless = @import("testing/headless.zig");
 
 const EnumerationResult = filesystem.EnumerationResult;
@@ -241,7 +241,7 @@ test "a user storage is the pref path's directory" {
     try headless.setUp();
     // macOS and Windows ask the system for the place, which no test may
     // write to.
-    if (builtin.target.os.tag != .linux) return error.SkipZigTest;
+    if (!target.linux) return error.SkipZigTest;
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var buffer: [128]u8 = undefined;

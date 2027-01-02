@@ -19,6 +19,7 @@ const c = @import("c.zig");
 const callback = @import("callback.zig");
 const err = @import("error.zig");
 const mirror = @import("mirror.zig");
+const target = @import("target.zig");
 const thread = @import("thread.zig");
 const thread_class = @import("thread/class.zig");
 const video = @import("video.zig");
@@ -33,7 +34,6 @@ pub const gdk = @import("system/gdk.zig");
 const Error = err.Error;
 
 const on_windows = builtin.target.os.tag == .windows;
-const on_linux = builtin.target.os.tag == .linux and !builtin.target.abi.isAndroid();
 
 /// The container a program runs in, as SDL's `SDL_Sandbox`. The enum is
 /// open, since a later SDL may know more of them.
@@ -293,7 +293,7 @@ pub fn setX11EventHook(context: anytype) err.NotSupported!X11EventHook {
     thread_class.main();
     const adapter = callback.view(EventAdapter(@TypeOf(context)), context);
     const pending = callback.stored(EventHook, "event", adapter);
-    if (comptime !on_linux) return error.NotSupported;
+    if (comptime !target.linux) return error.NotSupported;
     c.system.SDL_SetX11EventHook(pending.function, pending.userdata);
     const hook: X11EventHook = .{ .token = pending.commit(), .serial = nextSerial(), .previous = event_hook };
     event_hook = .{ .function = pending.function, .userdata = pending.userdata, .serial = hook.serial };
@@ -362,7 +362,7 @@ pub fn getDxgiOutputInfo(display: video.DisplayId) (Error || err.NotSupported)!D
 /// than a second, and which may set a higher nice value than was asked for.
 /// Call it once as the thread starts. Any thread may call it.
 pub fn setLinuxThreadPriority(id: std.Thread.Id, nice: c_int) (Error || err.NotSupported)!void {
-    if (comptime !on_linux) return error.NotSupported;
+    if (comptime !target.linux) return error.NotSupported;
     return err.ok(c.system.SDL_SetLinuxThreadPriority(id, nice));
 }
 
@@ -401,7 +401,7 @@ pub const LinuxScheduling = enum(c_int) {
 ///
 /// Any thread may call it.
 pub fn setLinuxThreadPriorityAndPolicy(id: std.Thread.Id, priority: thread.Priority, scheduling: LinuxScheduling) (Error || err.NotSupported)!void {
-    if (comptime !on_linux) return error.NotSupported;
+    if (comptime !target.linux) return error.NotSupported;
     // safe: SDL numbers its four priorities from 0, which an int holds.
     const level: c_int = @intCast(@backingInt(priority));
     return err.ok(c.system.SDL_SetLinuxThreadPriorityAndPolicy(id, level, @backingInt(scheduling)));

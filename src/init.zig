@@ -9,6 +9,7 @@
 const app = @import("app.zig");
 const c = @import("c.zig");
 const err = @import("error.zig");
+const main_thread = @import("main_thread.zig");
 const thread_class = @import("thread/class.zig");
 
 const Error = err.Error;
@@ -62,7 +63,8 @@ pub const InitFlags = packed struct(c.init.SDL_InitFlags) {
 pub fn init(flags: InitFlags) InitError!void {
     thread_class.main();
     if (!app.isMainReady()) return error.MainNotReady;
-    return err.ok(c.init.SDL_Init(@backingInt(flags)));
+    try err.ok(c.init.SDL_Init(@backingInt(flags)));
+    main_thread.made();
 }
 
 /// Ends one `init` of each subsystem in `flags`; one whose starts have all

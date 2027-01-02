@@ -43,7 +43,6 @@
 //! a caller's buffer, allocating nothing.
 
 const std = @import("std");
-const builtin = @import("builtin");
 const aegis = @import("aegis");
 const c = @import("c.zig");
 const err = @import("error.zig");
@@ -409,7 +408,7 @@ pub const Device = struct {
     pub fn getFeatureReport(self: Device, buffer: []u8) Error![]u8 {
         self.owner.check();
         requireReportId(buffer);
-        if (builtin.target.os.tag != .linux or target.android)
+        if (!target.linux)
             return buffer[0..try count(c.hidapi.SDL_hid_get_feature_report(self.handle, buffer.ptr, buffer.len))];
         // On Linux SDL moves a report by one byte, past the room it was told of
         // (UPSTREAM.md), so it is given one byte more than that.

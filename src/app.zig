@@ -28,6 +28,7 @@ const c = @import("c.zig");
 const callbacks = @import("app/callbacks.zig");
 const err = @import("error.zig");
 const log = @import("log.zig");
+const main_record = @import("main_thread.zig");
 const main_thread = @import("app/main_thread.zig");
 const metadata = @import("app/metadata.zig");
 const target = @import("target.zig");
@@ -87,6 +88,7 @@ pub fn isMainReady() bool {
 /// I/O, `hid.init` and file dialogs need where SDL is not started first.
 pub fn setMainReady() void {
     c.sdl_main.SDL_SetMainReady();
+    main_record.made();
     markReady();
 }
 

@@ -1,5 +1,5 @@
 //! Which of the systems that have functions of their own this build is for:
-//! Android, Apple's UIKit systems, and Microsoft's GDK. Internal: the API's
+//! Android, Apple's UIKit systems, Microsoft's GDK and the consoles. Internal: the API's
 //! files ask here, so that each question has one answer.
 //!
 //! Zig's target answers for Android and Apple's systems. Nothing in it tells
@@ -11,6 +11,10 @@ const sdl_target = @import("sdl_target");
 
 /// Android, where SDL's headers define `SDL_PLATFORM_ANDROID`.
 pub const android = builtin.target.abi.isAndroid();
+
+/// Linux with its desktop's libraries, which Android, a Linux to Zig, has none
+/// of.
+pub const linux = builtin.target.os.tag == .linux and !android;
 
 /// iOS itself, iPadOS included, where SDL's headers define
 /// `SDL_PLATFORM_IOS` and neither `SDL_PLATFORM_TVOS` nor
@@ -27,3 +31,12 @@ pub const uikit = switch (builtin.target.os.tag) {
 /// Windows with Microsoft's GDK, on the desktop or on Xbox, where SDL's
 /// headers define `SDL_PLATFORM_GDK`.
 pub const gdk = builtin.target.os.tag == .windows and sdl_target.gdk;
+
+/// Whether the package may use `std.Thread` here. It may not on a console:
+/// `std` has no threads for one, or has Windows's where an Xbox has not all
+/// of Windows. SDL's threads are there on each.
+pub const std_threads = switch (builtin.target.os.tag) {
+    .windows => !gdk,
+    .ps3, .ps4, .ps5, .psp, .vita, .@"3ds", .@"switch" => false,
+    else => true,
+};

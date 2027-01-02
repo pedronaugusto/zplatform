@@ -9,6 +9,7 @@ const c = @import("../c.zig");
 const callback = @import("../callback.zig");
 const err = @import("../error.zig");
 const mirror = @import("../mirror.zig");
+const target = @import("../target.zig");
 const Properties = @import("../properties.zig").Properties;
 const Window = @import("../video/window.zig").Window;
 
@@ -126,7 +127,7 @@ pub fn checkTexts(options: anytype) err.InvalidUtf8!void {
     const location = options.location orelse return;
     switch (builtin.target.os.tag) {
         .macos => try err.utf8(location),
-        .linux => if (@TypeOf(options) == SaveFileOptions) {
+        .linux => if (target.linux and @TypeOf(options) == SaveFileOptions) {
             const name = if (std.mem.findScalarLast(u8, location, '/')) |slash| slash + 1 else 0;
             try err.utf8(location[name..]);
         },

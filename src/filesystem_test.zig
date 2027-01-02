@@ -5,6 +5,7 @@ const directory_walk = @import("directory_walk.zig");
 const err = @import("error.zig");
 const filesystem = @import("filesystem.zig");
 const ownership = @import("ownership.zig");
+const target = @import("target.zig");
 const allocation = @import("testing/allocation.zig");
 const headless = @import("testing/headless.zig");
 
@@ -120,7 +121,7 @@ test "the pref path is created under XDG_DATA_HOME" {
     try headless.setUp();
     // macOS and Windows ask the system for the place, which no test may
     // write to.
-    if (builtin.target.os.tag != .linux) return error.SkipZigTest;
+    if (!target.linux) return error.SkipZigTest;
     var scratch: Scratch = .init();
     defer scratch.cleanup();
 

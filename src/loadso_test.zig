@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const err = @import("error.zig");
 const loadso = @import("loadso.zig");
+const target = @import("target.zig");
 const headless = @import("testing/headless.zig");
 
 const expect = std.testing.expect;
@@ -17,11 +18,11 @@ const Abs = *const fn (c_int) callconv(.c) c_int;
 const c_library: [:0]const u8 = switch (builtin.target.os.tag) {
     .windows => "msvcrt.dll",
     .macos, .ios => "/usr/lib/libSystem.B.dylib",
-    else => "libc.so.6",
+    else => if (target.android) "libc.so" else "libc.so.6",
 };
 
 /// A program linked statically against musl has no loader to load with.
-const has_loader = builtin.target.os.tag != .linux or builtin.target.abi.isGnu();
+const has_loader = !target.linux or builtin.target.abi.isGnu();
 
 test "a system library loads, and a function in it runs" {
     try headless.setUp();

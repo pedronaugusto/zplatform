@@ -44,6 +44,7 @@ const mirror = @import("mirror.zig");
 const ownership = @import("ownership.zig");
 const properties = @import("properties.zig");
 const span = @import("span.zig");
+const target = @import("target.zig");
 
 const Error = err.Error;
 const DeviceError = joystick.DeviceError;
@@ -946,7 +947,7 @@ const nothing_mapped = "*,*,platform:" ++ switch (builtin.target.os.tag) {
     .macos => "macOS",
     .ios => "iOS",
     .windows => "Windows",
-    else => "Linux",
+    else => if (target.android) "Android" else "Linux",
 } ++ ",";
 
 /// Reads every open gamepad's state and queues its events, as an event

@@ -51,7 +51,7 @@ test "the checks are on in Debug and ReleaseSafe, and cost nothing in ReleaseFas
     const safe = optimize == .debug or optimize == .safe;
     try expectEqual(safe, thread_class.enabled);
     if (safe) {
-        try expectEqual(@sizeOf(std.Thread.Id), @sizeOf(thread_class.Owner));
+        try expectEqual(@sizeOf(c.thread.SDL_ThreadID), @sizeOf(thread_class.Owner));
     } else {
         try expectEqual(@as(usize, 0), @sizeOf(thread_class.Owner));
     }

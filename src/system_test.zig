@@ -7,6 +7,7 @@ const events = @import("events.zig");
 const init = @import("init.zig");
 const keyboard = @import("keyboard.zig");
 const system = @import("system.zig");
+const target = @import("target.zig");
 const video = @import("video.zig");
 const headless = @import("testing/headless.zig");
 const windows = @import("testing/windows.zig");
@@ -19,7 +20,6 @@ const expectError = std.testing.expectError;
 const EventType = events.EventType;
 
 const on_windows = builtin.target.os.tag == .windows;
-const on_linux = builtin.target.os.tag == .linux and !builtin.target.abi.isAndroid();
 
 test "a desktop system is no tablet and no television, and its sandbox is one SDL names" {
     try headless.setUp();
@@ -30,7 +30,7 @@ test "a desktop system is no tablet and no television, and its sandbox is one SD
     switch (sandbox) {
         .none => {},
         .macos => try expect(builtin.target.os.tag == .macos),
-        .flatpak, .snap, .unknown_container => try expect(on_linux),
+        .flatpak, .snap, .unknown_container => try expect(target.linux),
         _ => return error.TestUnexpectedResult,
     }
 }
@@ -174,7 +174,7 @@ test "setWindowsMessageHook: hooks nest on Windows, and are not supported elsewh
 
 test "setX11EventHook: hooks nest on Linux, and are not supported elsewhere" {
     try headless.setUp();
-    try expectHook(on_linux, system.X11Event, setEvent);
+    try expectHook(target.linux, system.X11Event, setEvent);
 }
 
 fn setMessage(context: *Hooked) err.NotSupported!system.WindowsMessageHook {
@@ -269,11 +269,11 @@ const Worker = struct {
         system.setLinuxThreadPriority(id, 10) catch |e| {
             self.by_nice = e;
         };
-        if (on_linux) self.nice = niceOf(id);
+        if (target.linux) self.nice = niceOf(id);
         system.setLinuxThreadPriorityAndPolicy(id, .low, .nice) catch |e| {
             self.by_priority = e;
         };
-        if (on_linux) self.low = niceOf(id);
+        if (target.linux) self.low = niceOf(id);
     }
 };
 
@@ -286,11 +286,11 @@ test "a way of scheduling a Linux thread is the kernel's number for its policy" 
 
 test "a thread's nice value is set on Linux, for that thread alone, and not supported elsewhere" {
     try headless.setUp();
-    const here = if (on_linux) niceOf(std.Thread.getCurrentId()) else 0;
+    const here = if (target.linux) niceOf(std.Thread.getCurrentId()) else 0;
     var worker: Worker = .{};
     const thread = try std.Thread.spawn(.{}, Worker.run, .{&worker});
     thread.join();
-    if (!on_linux) {
+    if (!target.linux) {
         try expectEqual(@as(?anyerror, error.NotSupported), worker.by_nice);
         try expectEqual(@as(?anyerror, error.NotSupported), worker.by_priority);
         return;

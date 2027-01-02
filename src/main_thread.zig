@@ -11,7 +11,9 @@
 
 const std = @import("std");
 const aegis = @import("aegis");
+const c = @import("c.zig");
 const err = @import("error.zig");
+const target = @import("target.zig");
 const thread_class = @import("thread/class.zig");
 
 const Record = enum(u8) { unknown, made };
@@ -19,6 +21,12 @@ const Record = enum(u8) { unknown, made };
 /// `made` once SDL is known to have a main thread, which it then keeps,
 /// through `zplatform.quit` too.
 var record: aegis.Atomic(Record) = .init(.unknown);
+
+/// Notes that SDL has its main thread: `zplatform.init` and
+/// `app.setMainReady` call it once SDL has recorded their caller.
+pub fn made() void {
+    record.store(.made, .release);
+}
 
 /// Whether SDL has recorded its main thread. It asks SDL, so a program that
 /// starts SDL through the raw layer or from C is seen too.
@@ -29,8 +37,14 @@ var record: aegis.Atomic(Record) = .init(.unknown);
 /// are both main only while there is no record. The answer yes is kept, so
 /// this happens once in a program that starts SDL first. Fails when the
 /// system starts no thread.
+///
+/// On a console the package starts no thread of its own, and SDL's would be
+/// what makes the record. There the answer is whether SDL has a subsystem
+/// started, which is no for a program that called `SDL_SetMainReady` or
+/// `SDL_Init(0)` past the package.
 pub fn isRecorded() err.Error!bool {
     if (record.load(.acquire) == .made) return true;
+    if (comptime !target.std_threads) return isStarted();
     if (thread_class.isMain()) {
         var other_is_main = true;
         const other = std.Thread.spawn(.{}, ask, .{&other_is_main}) catch {
@@ -42,6 +56,11 @@ pub fn isRecorded() err.Error!bool {
     }
     record.store(.made, .release);
     return true;
+}
+
+/// Whether SDL has a subsystem started, which takes a main thread.
+pub fn isStarted() bool {
+    return c.init.SDL_WasInit(0) != 0;
 }
 
 fn ask(answer: *bool) void {
